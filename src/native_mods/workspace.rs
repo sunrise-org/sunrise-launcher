@@ -721,8 +721,15 @@ fn remove_slot_log(work: &Path) -> io::Result<()> {
     dir.remove_file("build.log")
 }
 
+/// The SDK's output failed a check. The message names the check's line, so a report or build
+/// log says which of the many checks it was.
+#[track_caller]
 fn invalid() -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, "invalid native SDK output")
+    let at = std::panic::Location::caller();
+    io::Error::new(
+        io::ErrorKind::InvalidData,
+        format!("invalid native SDK output (check at line {})", at.line()),
+    )
 }
 
 // The SDK preserves linked library basenames (e.g. libx.so -> libx.so.1). Only a
