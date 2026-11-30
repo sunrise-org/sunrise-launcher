@@ -898,10 +898,11 @@ fn windows_bound_x64_fallback_survives_pending_retry_and_committed_replay() {
     let mut reopened = Profile::open(&home, None).unwrap();
     assert_eq!(retry(&mut reopened).unwrap().0, active);
     install_candidate(&archive, "arm64");
-    assert!(
-        retry(&mut reopened).is_err(),
-        "accepted a different runtime binary"
-    );
+    let (active_after, _, proof) = retry(&mut reopened).unwrap();
+    let result = reopened.verified_handoff_for(&active_after, proof, &cancellation, |_| {
+        Ok::<(), String>(())
+    });
+    assert!(result.is_err(), "accepted a different runtime binary");
     assert_eq!(reopened.active().unwrap(), Some(active));
 }
 
