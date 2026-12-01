@@ -91,13 +91,19 @@ impl Launcher {
             None => proxy,
         };
         let version = self.launcher_update_row(cx);
+        let mut rows = vec![version];
+        // A copy that cannot replace itself never installs on its own, so it does not offer the
+        // switch; its update row already says how to get a new launcher.
+        if backend::self_update_allowed() && !backend::package_managed_launcher() {
+            rows.push(self.launcher_auto_update_row(cx));
+        }
         div()
             .flex()
             .flex_col()
             .gap(px(14.))
             .child(group(vec![language]))
             .child(group(vec![proxy]))
-            .child(group(vec![version]))
+            .child(group(rows))
     }
 
     /// This launcher's version and its own update: the state of the staged download, and the
@@ -230,5 +236,26 @@ impl Launcher {
                     .children(action)
                     .children(retry_download),
             )
+    }
+
+    /// The switch for automatic updates: a newer launcher downloads in the background and goes in
+    /// as the window closes, so the next start runs it without a boot-time download or restart.
+    fn launcher_auto_update_row(&mut self, cx: &mut Context<Self>) -> Div {
+        let on = self.settings.auto_updates_launcher();
+        row(
+            tr("Install updates automatically"),
+            tr("A new version downloads in the background and goes in when you close the launcher. The next start runs it."),
+            div().child(
+                switch("alt-auto-update", on).on_click(cx.listener(
+                    move |this, _: &ClickEvent, _, cx| {
+                        this.settings.auto_update_launcher = Some(!on);
+                        this.save_settings();
+                        // A release found before the switch was on has no download yet.
+                        this.start_auto_update();
+                        cx.notify();
+                    },
+                )),
+            ),
+        )
     }
 }

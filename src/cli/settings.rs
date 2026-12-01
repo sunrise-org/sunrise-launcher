@@ -2,12 +2,13 @@
 use super::*;
 
 /// The keys `settings` sets.
-pub(super) const SETTING_KEYS: [&str; 19] = [
+pub(super) const SETTING_KEYS: [&str; 20] = [
     "selected-version",
     "minecraft-dir",
     "server-dir",
     "prune-old-versions",
     "keep-versions",
+    "auto-update",
     // Accepted for older scripts although the redesign has no opening animation.
     "opening-animation",
     "cat",
@@ -52,6 +53,7 @@ pub(super) fn set_setting(s: &mut backend::Settings, key: &str, value: &str) -> 
                 ),
             }
         }
+        "auto-update" => s.auto_update_launcher = Some(on_off(value)?),
         // The redesign has no opening animation; the choice is kept so an older settings file
         // and a script that sets it keep working unchanged.
         "opening-animation" => s.skip_opening = !on_off(value)?,

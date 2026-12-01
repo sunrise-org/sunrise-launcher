@@ -68,6 +68,25 @@ impl Wait {
     }
 }
 
+/// The release automatic updates download: the newest one, when the player leaves them on, this
+/// copy may replace itself, and nothing is downloading, staged or waiting for a restart. A
+/// version the player hid stays hidden.
+fn auto_update_release<'a>(
+    state: &SelfUpdate,
+    found: Option<&'a Release>,
+    dismissed: Option<&str>,
+    allowed: bool,
+    managed: bool,
+    cannot_replace: bool,
+) -> Option<&'a Release> {
+    if !allowed || managed || cannot_replace || !matches!(state, SelfUpdate::Idle) {
+        return None;
+    }
+    let release = found?;
+    let version = backend::launcher_version(&release.tag)?;
+    (dismissed != Some(version)).then_some(release)
+}
+
 pub(super) struct Offer<'a> {
     release: &'a Release,
     pub(super) version: &'a str,
@@ -288,6 +307,7 @@ impl Launcher {
             ),
         }
         self.reconcile_launcher_offer();
+        self.start_auto_update();
     }
 
     pub(super) fn cancel_launcher_restart(&mut self) {
@@ -367,21 +387,7 @@ impl Launcher {
                     self.open_sheet(Sheet::LauncherUpdate);
                     return;
                 }
-                let release = offer.release.clone();
-                self.self_update = SelfUpdate::Downloading(release.clone(), 0.);
-                let stop = native_mods::Cancellation::default();
-                self.update_stop = Some(stop.clone());
-                let tx = self.tx.clone();
-                std::thread::spawn(move || {
-                    let progress = |p| {
-                        let _ = tx.send(Msg::LauncherProgress(p));
-                    };
-                    let _ = tx.send(Msg::LauncherUpdated(backend::stage_update_cancellable(
-                        &release,
-                        Some(&stop),
-                        progress,
-                    )));
-                });
+                self.download_launcher_update(offer.release.clone());
             }
             Status::Ready => {}
             Status::Downloading(_) | Status::Discarding | Status::Disabled | Status::Stuck(_) => {
@@ -389,6 +395,47 @@ impl Launcher {
             }
         }
         self.restart_for_launcher_update = true;
+    }
+
+    /// Fetches a release into a stage in the background. The caller decides whether the launcher
+    /// restarts as soon as nothing needs it (the player asked) or closes normally and lets the
+    /// next start pick up the update.
+    fn download_launcher_update(&mut self, release: Release) {
+        self.self_update = SelfUpdate::Downloading(release.clone(), 0.);
+        let stop = native_mods::Cancellation::default();
+        self.update_stop = Some(stop.clone());
+        let tx = self.tx.clone();
+        std::thread::spawn(move || {
+            let progress = |p| {
+                let _ = tx.send(Msg::LauncherProgress(p));
+            };
+            let _ = tx.send(Msg::LauncherUpdated(backend::stage_update_cancellable(
+                &release,
+                Some(&stop),
+                progress,
+            )));
+        });
+    }
+
+    /// Starts the background download of a found release without being asked, when the player
+    /// leaves automatic updates on and this copy may replace itself. It never arms a restart:
+    /// the staged update goes in as the window closes (see `update_handoff::finish_on_quit`).
+    pub(super) fn start_auto_update(&mut self) {
+        if !self.settings.auto_updates_launcher() {
+            return;
+        }
+        let Some(release) = auto_update_release(
+            &self.self_update,
+            self.updates.launcher.as_ref(),
+            self.settings.dismissed_launcher_update.as_deref(),
+            backend::self_update_allowed(),
+            backend::package_managed_launcher(),
+            backend::cannot_replace_itself(),
+        ) else {
+            return;
+        };
+        let release = release.clone();
+        self.download_launcher_update(release);
     }
 
     pub(super) fn launcher_update_finished(
@@ -795,6 +842,100 @@ mod tests {
             offer.action(None, false).as_deref(),
             Some("Restart to update")
         );
+    }
+
+    /// Automatic updates download the newest release only when nothing else owns the slot, this
+    /// copy can replace itself, and the player did not hide that version.
+    #[test]
+    fn automatic_updates_take_the_newest_release_unless_hidden_or_impossible() {
+        let found = release("v1.3.0");
+        let idle = SelfUpdate::Idle;
+        let latest = Some(&found);
+        fn tag(release: Option<&Release>) -> Option<&str> {
+            release.map(|r| r.tag.as_str())
+        }
+        assert_eq!(
+            tag(auto_update_release(&idle, latest, None, true, false, false)),
+            Some("v1.3.0")
+        );
+        assert_eq!(
+            tag(auto_update_release(
+                &idle, latest, None, false, false, false
+            )),
+            None
+        );
+        assert_eq!(
+            tag(auto_update_release(&idle, latest, None, true, true, false)),
+            None
+        );
+        assert_eq!(
+            tag(auto_update_release(&idle, latest, None, true, false, true)),
+            None
+        );
+        // Hiding this version keeps it out; hiding another one changes nothing.
+        assert_eq!(
+            tag(auto_update_release(
+                &idle,
+                latest,
+                Some("1.3.0"),
+                true,
+                false,
+                false
+            )),
+            None
+        );
+        assert_eq!(
+            tag(auto_update_release(
+                &idle,
+                latest,
+                Some("1.2.0"),
+                true,
+                false,
+                false
+            )),
+            Some("v1.3.0")
+        );
+        for state in [
+            SelfUpdate::Downloading(found.clone(), 0.5),
+            SelfUpdate::Ready(found.clone()),
+            SelfUpdate::Discarding,
+            SelfUpdate::Stuck(None),
+            SelfUpdate::Failed(found.clone(), "offline".into()),
+        ] {
+            assert_eq!(
+                tag(auto_update_release(
+                    &state, latest, None, true, false, false
+                )),
+                None
+            );
+        }
+        // A tag without a version is nothing to offer.
+        let unversioned = release("nightly");
+        assert_eq!(
+            tag(auto_update_release(
+                &idle,
+                Some(&unversioned),
+                None,
+                true,
+                false,
+                false
+            )),
+            None
+        );
+        assert_eq!(
+            tag(auto_update_release(&idle, None, None, true, false, false)),
+            None
+        );
+    }
+
+    #[test]
+    fn automatic_launcher_updates_are_on_unless_turned_off() {
+        assert!(Settings::parse("{}").auto_updates_launcher());
+        assert!(!Settings::parse(r#"{"auto_update_launcher":false}"#).auto_updates_launcher());
+        // A bad value falls back to on without losing the rest of the file.
+        let kept = Settings::parse(r#"{"auto_update_launcher":"soon","scenery":false}"#);
+        assert!(kept.auto_updates_launcher());
+        assert!(!kept.scenery());
     }
 
     #[test]

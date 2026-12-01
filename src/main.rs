@@ -141,7 +141,8 @@ enum SelfUpdate {
     Downloading(Release, f32),
     /// A rejected manifest invalidated the download; its worker still owns the stage.
     Discarding,
-    /// Downloaded and checked. Only an explicit update request hands it to the installer.
+    /// Downloaded and checked. The player's Update request restarts into it now; automatic
+    /// updates hand it to the installer as the window closes instead.
     Ready(Release),
     /// A newer launcher can't go in here: this copy can't replace itself
     /// (`backend::cannot_replace_itself`), or the installer said why (the error). The player
@@ -417,7 +418,13 @@ fn shut_down(cx: &mut App) {
     }
     servers_page::stop_on_quit();
     telemetry::send_before_exit();
-    sunrise_launcher::update_handoff::forget();
+    // A stage left by automatic updates goes in as this process exits, so the next start runs the
+    // new launcher. Asking for an update restarts now instead: `start_now` has taken the stage.
+    let settings = Settings::load();
+    sunrise_launcher::update_handoff::finish_on_quit(
+        settings.auto_updates_launcher(),
+        settings.dismissed_launcher_update.as_deref(),
+    );
     cx.quit()
 }
 

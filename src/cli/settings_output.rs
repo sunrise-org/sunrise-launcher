@@ -26,6 +26,7 @@ fn settings_json_with_paths(
         "server_dir": backend::server_dir(None),
         "prune_old_versions": s.auto_prune(),
         "keep_versions": s.keep_newest(),
+        "auto_update_launcher": s.auto_updates_launcher(),
         // There is no opening animation any more; false says it never plays. Kept so a script
         // written for the old launcher still finds the key.
         "opening_animation": false,

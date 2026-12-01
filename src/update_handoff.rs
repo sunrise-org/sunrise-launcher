@@ -6,9 +6,12 @@
 //! process holds, which closes with it). If the launcher in place is already that version or newer
 //! it changes nothing. Otherwise it checks the signed SHA-256 again and puts the new launcher in
 //! place ([`backend::place_checked`], the same code `sunrise-launcher update` uses), then starts
-//! it. When that fails it starts the old one again, which says why ([`take_failure`]). Nothing
-//! goes in without Update: a window closed with an update staged drops it ([`forget`]), and the
-//! next start checks again.
+//! it. When that fails it starts the old one again, which says why ([`take_failure`]).
+//!
+//! With automatic launcher updates on, the download starts without a press and goes in as the
+//! window closes ([`finish_on_quit`]): the next start runs it, with no restart and no boot-time
+//! download. With them off, nothing goes in without Update: a window closed with a staged update
+//! drops it ([`forget`]), and the next start checks again.
 //!
 //! `main` handles the command before the CLI parser, so MCP and the completions never list it.
 //! Every launcher keeps it: the installer is whatever launcher file is in place when Update is
@@ -34,6 +37,10 @@ const WAIT: Duration = Duration::from_secs(60);
 /// The update Update hands over ([`start_now`]).
 static PENDING: Mutex<Option<Staged>> = Mutex::new(None);
 
+fn take_pending() -> Option<Staged> {
+    PENDING.lock().unwrap_or_else(|e| e.into_inner()).take()
+}
+
 pub fn set_pending(staged: Option<Staged>) {
     *PENDING.lock().unwrap_or_else(|e| e.into_inner()) = staged;
 }
@@ -41,18 +48,47 @@ pub fn set_pending(staged: Option<Staged>) {
 /// Drops a staged update without installing it, and its stage: the window quits for the data move,
 /// whose worker copies the data folder the stage is in. The launcher it restarts checks again.
 pub fn forget() {
-    let staged = PENDING.lock().unwrap_or_else(|e| e.into_inner()).take();
+    let staged = take_pending();
     if let Some(staged) = staged {
         backend::remove_stage(&backend::update_work_dir(), &staged.payload);
     }
+}
+
+/// As the window closes: with `auto_update` set, installs a staged update for the next start
+/// without restarting; otherwise drops it as [`forget`] always did. A version the player hid is
+/// dropped, not installed. Returns whether an installer was started. A spawn that fails can't be
+/// reported now (the window is going away): the stage is removed and the next start checks again.
+pub fn finish_on_quit(auto_update: bool, dismissed: Option<&str>) -> bool {
+    if !auto_update {
+        forget();
+        return false;
+    }
+    let Some(staged) = take_pending() else {
+        return false;
+    };
+    if !still_wanted(&staged.tag, dismissed) {
+        backend::remove_stage(&backend::update_work_dir(), &staged.payload);
+        return false;
+    }
+    match hand_over(&staged, false) {
+        Ok(()) => true,
+        Err(error) => {
+            crate::elog!("Could not start the launcher update on quit: {error}");
+            false
+        }
+    }
+}
+
+/// Whether automatic updates may install `tag`: yes unless the player hid that version.
+fn still_wanted(tag: &str, dismissed: Option<&str>) -> bool {
+    !dismissed.is_some_and(|hidden| backend::launcher_version(tag) == Some(hidden))
 }
 
 /// Update was pressed: starts the installer for the staged update with a restart (true; the
 /// caller quits right after), or reports that none is staged (false: the file in place already is
 /// the new launcher, another window or `sunrise-launcher update` put it there).
 pub fn start_now() -> Result<bool, String> {
-    let staged = PENDING.lock().unwrap_or_else(|e| e.into_inner()).take();
-    match staged {
+    match take_pending() {
         Some(staged) => hand_over(&staged, true).map(|()| true),
         None => Ok(false),
     }
@@ -256,6 +292,14 @@ fn failure_to_show(text: &str, version: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A version the player hid is not installed by automatic updates, even with its stage ready.
+    #[test]
+    fn a_hidden_version_stays_out_of_automatic_installs() {
+        assert!(still_wanted("v1.3.0", None));
+        assert!(still_wanted("v1.3.0", Some("1.2.0")));
+        assert!(!still_wanted("v1.3.0", Some("1.3.0")));
+    }
 
     /// A failure is shown to the launcher it failed to replace, and not to one already at that
     /// release or past it; a file without the tag line, from an older installer, still shows.

@@ -259,6 +259,11 @@ pub struct Settings {
     /// The launcher version the player reduced to a dot in the top bar.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dismissed_launcher_update: Option<String>,
+    /// The launcher keeps itself current: a new release downloads in the background and goes in
+    /// as the window closes, so the next start runs it. Unset is on (read it with
+    /// [`Settings::auto_updates_launcher`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub auto_update_launcher: Option<bool>,
     /// The window's language. Unset follows the system's (`i18n::Language::system`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub language: Option<crate::i18n::Language>,
@@ -318,6 +323,11 @@ impl Settings {
     /// Whether Home shows its scenery: on unless the player turned it off.
     pub fn scenery(&self) -> bool {
         self.scenery_on.unwrap_or(true)
+    }
+
+    /// Whether the launcher downloads and installs its own updates without being asked.
+    pub fn auto_updates_launcher(&self) -> bool {
+        self.auto_update_launcher.unwrap_or(true)
     }
 }
 
@@ -431,7 +441,11 @@ impl Settings {
                 fields.remove("accent");
             }
             // A boolean flag that isn't yes or no falls back to false, not a reason to lose the rest.
-            for key in ["sidebar_expanded", "horizon_import_prompted"] {
+            for key in [
+                "sidebar_expanded",
+                "horizon_import_prompted",
+                "auto_update_launcher",
+            ] {
                 if fields.get(key).is_some_and(|v| !v.is_boolean()) {
                     fields.remove(key);
                 }
