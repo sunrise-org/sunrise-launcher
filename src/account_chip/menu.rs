@@ -412,6 +412,12 @@ impl Launcher {
                 tr("Manage accounts"),
                 Action::Manage,
             ))
+            .child(act(
+                "account-menu-settings",
+                "settings-01",
+                tr("Settings"),
+                Action::Settings,
+            ))
             // As the dropdown's menu: it fades in from 4 px nearer the chip.
             .with_animation(
                 "account-menu-in",

@@ -76,6 +76,7 @@ fn adding_keeps_the_menu_and_every_other_action_closes_it() {
     for closes in [
         Action::PlayAs("a1".into()),
         Action::Manage,
+        Action::Settings,
         Action::SignInAgain("a1".into()),
         Action::CopyUuid("a1".into()),
         Action::ManageSkin("a1".into()),
