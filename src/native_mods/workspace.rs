@@ -538,14 +538,6 @@ impl Workspace {
             } else if let Some(target) = registry_target.as_ref().filter(|_| dependency) {
                 registry_library(&work, target, &cargo_home, &file)?
             } else {
-                // Which library, and from where: none of the places a built library may come
-                // from holds it.
-                let _ = super::append_log(&format!(
-                    "The build tool reported a library from an unexpected place: {name} in {}",
-                    file.parent()
-                        .map(|p| p.display().to_string())
-                        .unwrap_or_default()
-                ));
                 return Err(invalid());
             };
             let sha256 = sha256_file(&source).map_err(io::Error::other)?;
@@ -729,15 +721,8 @@ fn remove_slot_log(work: &Path) -> io::Result<()> {
     dir.remove_file("build.log")
 }
 
-/// The SDK's output failed a check. The message names the check's line, so a report or build
-/// log says which of the many checks it was.
-#[track_caller]
 fn invalid() -> io::Error {
-    let at = std::panic::Location::caller();
-    io::Error::new(
-        io::ErrorKind::InvalidData,
-        format!("invalid native SDK output (check at line {})", at.line()),
-    )
+    io::Error::new(io::ErrorKind::InvalidData, "invalid native SDK output")
 }
 
 // The SDK preserves linked library basenames (e.g. libx.so -> libx.so.1). Only a

@@ -43,7 +43,7 @@ pub(crate) fn require_unreferenced_build(tag: &str) -> Result<(), crate::native_
 // A repaint's shared snapshot is brief, but it can otherwise win the same-process
 // race with Switch or receipt acknowledgement. Only serialize entry with the local
 // reader; the kernel claim still controls exclusion with other processes and cache work.
-static DISPLAY_PUBLICATION: std::sync::RwLock<()> = std::sync::RwLock::new(());
+static DISPLAY_PUBLICATION: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 pub struct ReferencePublication {
     _fence: sunrise_launcher_smod::runtime_leases::Publication,
@@ -64,7 +64,7 @@ impl ReferencePublication {
             runtime_leases::Registry,
         };
         let readers = DISPLAY_PUBLICATION
-            .write()
+            .lock()
             .map_err(|error| unsettled!(error))?;
         // This guard is never handed off. Release it explicitly even if an unrelated
         // concurrent fork still has a transient copy of the file descriptor.
@@ -536,7 +536,7 @@ pub(crate) fn try_display_active_at(
         locks::LockMode,
         runtime_leases::{Error, Registry},
     };
-    let _reader = match DISPLAY_PUBLICATION.try_read() {
+    let _reader = match DISPLAY_PUBLICATION.try_lock() {
         Ok(guard) => guard,
         Err(std::sync::TryLockError::WouldBlock) => return Err(DisplayActiveError::Publishing),
         Err(std::sync::TryLockError::Poisoned(_)) => {
