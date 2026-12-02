@@ -1,19 +1,19 @@
-//! The sidebar's own rows: the account at the top with the search under it, and at the foot the
-//! three places that aren't a profile (Browse, Skins, Settings), each with a line saying what it
-//! holds. Help & community is a section of Settings. Folded, each is its icon with its name as
+//! The sidebar's own rows: the account at the top, a slim Settings row and the search under it,
+//! and at the foot the two places that aren't a profile (Browse, Skins), each with a line saying
+//! what it holds. Help & community is a section of Settings. Folded, each is its icon with its name as
 //! the tooltip.
 use super::*;
 use crate::sheets::Sheet;
 use crate::widgets::focus::Reach;
 use gpui::FontWeight;
 
-/// The account block's height open, and the row a folded sidebar's account and search take.
-const ACCOUNT: f32 = 52.;
+/// The account row's height open, and the row a folded sidebar's account and search take.
+const ACCOUNT: f32 = 36.;
 const FOLDED_ROW: f32 = 36.;
 /// A place row's height at the foot (its name over its line).
 const PLACE: f32 = 56.;
 /// The face (or Microsoft's mark) in the account block.
-const FACE: f32 = 22.;
+const FACE: f32 = 20.;
 
 /// One of the places at the foot: its icon, name, the line under it, and where it goes.
 struct Place {
@@ -24,7 +24,7 @@ struct Place {
     page: Page,
 }
 
-const PLACES: [Place; 3] = [
+const PLACES: [Place; 2] = [
     Place {
         id: "nav-discover",
         icon: "compass-01",
@@ -38,13 +38,6 @@ const PLACES: [Place; 3] = [
         name: crate::i18n::tr_key("Skins"),
         line: crate::i18n::tr_key("Your look and cape"),
         page: Page::Skins,
-    },
-    Place {
-        id: "sidebar-settings",
-        icon: "settings-01",
-        name: crate::i18n::tr_key("Settings"),
-        line: crate::i18n::tr_key("Launcher and game"),
-        page: Page::Settings,
     },
 ];
 
@@ -61,14 +54,19 @@ impl Launcher {
                 .get(&a.uuid)
                 .is_some_and(|s| s.state == crate::account::session::State::SignInRequired)
         });
-        let (name, line) = match who {
-            _ if nobody => (tr("Sign in").to_string(), tr("Microsoft account")),
-            Some(a) if signed_out => (a.name.clone(), tr("Sign in again")),
-            Some(a) => (a.name.clone(), tr("Microsoft account")),
-            None => (tr("Choose who plays").to_string(), tr("Microsoft account")),
+        let name = match who {
+            _ if nobody => tr("Sign in").to_string(),
+            Some(a) => a.name.clone(),
+            None => tr("Choose who plays").to_string(),
+        };
+        // A sign-in that ran out shows as a dot, with what it means in the tooltip.
+        let tip = if signed_out {
+            format!("{name} · {}", tr("Sign in again"))
+        } else {
+            name.clone()
         };
         let face = if nobody {
-            crate::microsoft::logo(18.)
+            crate::microsoft::logo(16.)
         } else {
             let uuid = who.map(|a| a.uuid.clone());
             div()
@@ -91,12 +89,15 @@ impl Launcher {
             .items_center()
             .gap(px(10.))
             .h(px(if labelled { ACCOUNT } else { FOLDED_ROW }))
+            .when(signed_out || !labelled, |d| {
+                d.tooltip(crate::widgets::tooltip::tip(tip.clone()))
+            })
             .px(px(if labelled {
                 10.
             } else {
                 (CLOSED_ROW - FACE) / 2.
             }))
-            .mb(px(10.))
+            .mb(px(4.))
             .rounded(crate::tokens::r(crate::tokens::R_CONTROL))
             .bg(rgb(if menu_open {
                 p.selected
@@ -111,41 +112,26 @@ impl Launcher {
                     .inset_0(),
             )
             .child(icon_slot(face).w(px(FACE)))
-            .when(!labelled, |d| {
-                d.tooltip(crate::widgets::tooltip::tip(name.clone()))
-            })
             .when(labelled, |d| {
                 d.child(
                     div()
                         .flex_1()
                         .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .child(
-                            div()
-                                .truncate()
-                                .text_size(px(tokens::BODY))
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(rgb(p.chrome_text))
-                                .child(name),
-                        )
-                        .child(
-                            div()
-                                .truncate()
-                                .text_size(px(tokens::CAPTION))
-                                .text_color(rgb(if signed_out {
-                                    p.warning
-                                } else {
-                                    p.chrome_muted
-                                }))
-                                .child(line),
-                        ),
+                        .truncate()
+                        .text_size(px(tokens::LABEL))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(p.chrome_text))
+                        .child(name),
                 )
-                .child(crate::widgets::icons::line(
-                    "arrow-right-01",
-                    14.,
-                    crate::widgets::focus::c(p.chrome_muted),
-                ))
+                .when(signed_out, |d| {
+                    d.child(
+                        div()
+                            .flex_none()
+                            .size(px(7.))
+                            .rounded_full()
+                            .bg(rgb(p.warning)),
+                    )
+                })
             });
         block.on_click(cx.listener(move |this, _, _, cx| {
             if this.accounts.accounts.is_empty() {
@@ -197,7 +183,52 @@ impl Launcher {
         }))
     }
 
-    /// The places at the foot: Browse, Skins and Settings, each its name over what it holds.
+    /// Settings, a slim row under the account: its icon and name. Folded, the icon alone.
+    pub(super) fn settings_row(&mut self, open: f32, cx: &mut Context<Self>) -> Stateful<Div> {
+        let p = palette();
+        let selected = self.ui.page == Page::Settings;
+        let labelled = open >= 1.;
+        let ink = if selected {
+            p.chrome_text
+        } else {
+            p.chrome_muted
+        };
+        let row = div()
+            .id("sidebar-settings")
+            .reach()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(10.))
+            .h(px(32.))
+            .mb(px(6.))
+            .px(px(if labelled { 10. } else { 0. }))
+            .when(!labelled, |d| d.justify_center())
+            .rounded(crate::tokens::r(crate::tokens::R_CONTROL))
+            .cursor_pointer()
+            .text_size(px(tokens::LABEL))
+            .text_color(rgb(ink))
+            .when(selected, |d| d.bg(rgb(p.selected)))
+            .when(!selected, |d| {
+                d.hover(move |s| s.bg(rgb(p.chrome_raised)).text_color(rgb(p.chrome_text)))
+            })
+            .child(crate::widgets::icons::line(
+                "settings-01",
+                16.,
+                crate::widgets::focus::c(ink),
+            ));
+        let row = if labelled {
+            row.child(tr("Settings"))
+        } else {
+            row.tooltip(crate::widgets::tooltip::tip(tr("Settings")))
+        };
+        row.on_click(cx.listener(|this, _, _, cx| {
+            this.navigate(Page::Settings);
+            cx.notify();
+        }))
+    }
+
+    /// The places at the foot: Browse and Skins, each its name over what it holds.
     pub(super) fn places(&mut self, open: f32, cx: &mut Context<Self>) -> Div {
         let active = self.ui.page.active_tab();
         let mut column = div().flex().flex_col().flex_none().mt(px(8.));

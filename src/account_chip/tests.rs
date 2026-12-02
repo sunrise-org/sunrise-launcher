@@ -111,12 +111,12 @@ fn the_sign_in_opened_to_add_an_account_is_titled_so() {
 
 #[test]
 fn the_menu_hangs_under_the_account_and_stays_inside_the_window() {
-    let chip = Bounds::new(gpui::point(px(12.), px(12.)), gpui::size(px(208.), px(52.)));
-    assert_eq!(place(Some(chip), 1280.), (70., 12.));
+    let chip = Bounds::new(gpui::point(px(12.), px(12.)), gpui::size(px(208.), px(36.)));
+    assert_eq!(place(Some(chip), 1280.), (54., 12.));
     // A window too narrow for the menu beside the chip: it keeps its margin on the right.
     let far = Bounds::new(gpui::point(px(700.), px(0.)), gpui::size(px(80.), px(40.)));
     assert_eq!(place(Some(far), 800.), (46., 800. - MENU_WIDTH - EDGE));
-    assert_eq!(place(None, 800.), (EDGE + 52. + GAP, EDGE));
+    assert_eq!(place(None, 800.), (EDGE + 36. + GAP, EDGE));
 }
 
 /// #709: GPUI can deliver the next row's enter before the old row's leave. The delayed leave of

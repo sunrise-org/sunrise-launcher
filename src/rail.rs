@@ -138,9 +138,9 @@ impl Launcher {
             .map_or(at_rest, |fade| fade.value(now).clamp(0., 1.))
     }
 
-    /// The sidebar: the account and the search at the top, the profiles (which take the room
-    /// that is left), then the launcher's update notice when there is one, and Browse, Skins
-    /// and Settings at the foot.
+    /// The sidebar: the account, Settings and the search at the top, the profiles (which take
+    /// the room that is left), then the launcher's update notice when there is one, and Browse
+    /// and Skins at the foot.
     pub(super) fn sidebar(&mut self, cx: &mut Context<Self>) -> Div {
         let open = self.rail_open();
         let p = palette();
@@ -161,6 +161,7 @@ impl Launcher {
             .bg(rgb(p.chrome))
             .text_color(rgb(p.chrome_text))
             .child(self.account_block(open, cx))
+            .child(self.settings_row(open, cx))
             .child(self.find_row(open, cx))
             .child(div().h(px(10.)).flex_none())
             .child(self.profiles_section(look, cx))

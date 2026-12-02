@@ -218,7 +218,7 @@ pub(crate) fn place(chip: Option<Bounds<Pixels>>, window_width: f32) -> (f32, f3
             f32::from(chip.bottom()) + GAP,
             f32::from(chip.left()).clamp(EDGE, most),
         ),
-        None => (EDGE + 52. + GAP, EDGE),
+        None => (EDGE + 36. + GAP, EDGE),
     }
 }
 
