@@ -43,12 +43,16 @@ impl ManualBadge {
 
 /// `6814` → `6.8k downloads`.
 pub(super) fn downloads(n: u64) -> String {
-    let n = match n {
+    trf("{count} downloads", &[("count", &count_short(n))])
+}
+
+/// A count as few characters as it reads in: 453, 74.6k, 32.6M.
+pub(super) fn count_short(n: u64) -> String {
+    match n {
         0..1_000 => n.to_string(),
         1_000..1_000_000 => format!("{:.1}k", n as f64 / 1e3),
         _ => format!("{:.1}M", n as f64 / 1e6),
-    };
-    trf("{count} downloads", &[("count", &n)])
+    }
 }
 
 pub(super) fn size(bytes: u64) -> String {

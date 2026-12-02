@@ -709,7 +709,7 @@ impl Launcher {
     }
 
     /// One pack's tile: its icon, name, author and summary, how well it runs and its downloads,
-    /// Add (a data pack's "Add…" asks which worlds first) or Installed. A press opens its page.
+    /// Install (a data pack's "Install…" asks which worlds first) or Installed. A press opens its page.
     fn pack_tile(
         &mut self,
         n: usize,
@@ -729,7 +729,11 @@ impl Launcher {
         } else if !support.installable() {
             None
         } else {
-            let label = if data { tr("Add…") } else { tr("Add") };
+            let label = if data {
+                tr("Install…")
+            } else {
+                tr("Install")
+            };
             let b = secondary(format!("alt-pack-add-{}", n), label);
             Some(if seen.working {
                 dim(b).into_any_element()

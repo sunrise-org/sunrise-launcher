@@ -139,23 +139,40 @@ fn tile_head(
                 .min_w_0()
                 .flex()
                 .flex_col()
+                // Two lines before it cuts: names that differ only at their end (two
+                // "Complementary Shaders") stay told apart.
                 .child(
                     div()
                         .font_weight(FontWeight::SEMIBOLD)
-                        .truncate()
+                        .line_clamp(2)
+                        .text_ellipsis()
                         .child(name.to_owned()),
                 )
                 .child(muted(author.to_owned()).truncate()),
         )
 }
 
+/// The downloads in a tile's foot: the download mark and the count, kept whole while the words
+/// before it truncate.
+fn downloads_mark(n: u64) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(3.))
+        .child(crate::widgets::icons::line(
+            "download-04",
+            12.,
+            c(palette().muted),
+        ))
+        .child(super::model::count_short(n))
+}
+
 /// A tile's foot for a mod that fits: a green dot and the version, then what kind of mod it is
-/// and, when the registry counts them, its downloads. One line that truncates when crowded.
+/// and, when the registry counts them, its downloads. The words truncate when crowded; the
+/// count stays whole.
 pub(super) fn fit_foot(version: &str, kind: &str, downloads: Option<u64>) -> Div {
-    let text = match downloads {
-        Some(n) => format!("{version} · {kind} · {}", super::model::downloads(n)),
-        None => format!("{version} · {kind}"),
-    };
+    let text = format!("{version} · {kind}");
     div()
         .flex()
         .items_center()
@@ -169,7 +186,8 @@ pub(super) fn fit_foot(version: &str, kind: &str, downloads: Option<u64>) -> Div
                 .rounded_full()
                 .bg(c(palette().success)),
         )
-        .child(div().truncate().child(text))
+        .child(div().min_w_0().truncate().child(text))
+        .children(downloads.map(downloads_mark))
 }
 
 /// A tile's foot for a pack: a dot (green when it runs fully here, else the warning colour), how
@@ -177,7 +195,6 @@ pub(super) fn fit_foot(version: &str, kind: &str, downloads: Option<u64>) -> Div
 /// of the profile's worlds hold it. One line that truncates when crowded.
 pub(super) fn pack_foot(works: bool, label: Option<&str>, downloads: u64, worlds: usize) -> Div {
     let mut parts: Vec<String> = label.map(str::to_owned).into_iter().collect();
-    parts.push(super::model::downloads(downloads));
     match worlds {
         0 => {}
         1 => parts.push(tr("In 1 world").to_owned()),
@@ -195,7 +212,10 @@ pub(super) fn pack_foot(works: bool, label: Option<&str>, downloads: u64, worlds
         .text_size(px(tokens::SMALL))
         .text_color(c(palette().muted))
         .child(div().flex_none().size(px(7.)).rounded_full().bg(c(dot)))
-        .child(div().truncate().child(parts.join(" · ")))
+        .when(!parts.is_empty(), |d| {
+            d.child(div().min_w_0().truncate().child(parts.join(" · ")))
+        })
+        .child(downloads_mark(downloads))
 }
 
 /// "Installed", where a card's control would be.
