@@ -8,7 +8,8 @@
 //! stands at both edges and the middle stays low and quiet behind the profile's name: the left
 //! half of the picture is drawn from the banner's left edge and the right half from its right
 //! edge, and the column where they meet is carried across any width between them. The picture
-//! stands on the banner's bottom edge; a taller banner carries its top row (sky) up.
+//! stands on the banner's bottom edge; a taller banner carries its top row (sky) up, and a
+//! banner narrower than the scene draws it with smaller blocks.
 use gpui::{canvas, div, fill, point, px, rgb, size, Bounds, Div, ParentElement, Pixels, Styled};
 use std::sync::OnceLock;
 
@@ -146,6 +147,9 @@ pub(crate) fn banner_art_at(id: &str, block: f32) -> Option<Div> {
 
 /// Paints `scene` into `bounds`, standing on its bottom edge.
 fn paint(scene: &Scene, bounds: Bounds<Pixels>, block_size: f32, window: &mut gpui::Window) {
+    // On a banner narrower than the scene the blocks shrink so the whole scene still fits:
+    // its two halves never overlap, and the sky carries on above it.
+    let block_size = block_size.min(f32::from(bounds.size.width) / scene.cols as f32);
     let left = f32::from(bounds.left());
     let right = f32::from(bounds.right());
     let bottom = f32::from(bounds.bottom());
