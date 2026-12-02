@@ -9,12 +9,7 @@ impl Launcher {
         startup_checks: bool,
     ) -> Self {
         crate::eta::preload_timings();
-        // A press on something that then leaves the page (a row that opens its page, a tab)
-        // would leave the keyboard on nothing, and Tab dead until the next click.
-        cx.on_focus_lost(window, |this, window, cx| {
-            window.focus(&this.root_focus, cx)
-        })
-        .detach();
+        let (appearance, activation) = Self::watch_window(window, cx);
         let (tx, rx) = wake::channel();
         // A build that reaches native mods nobody reviewed waits on the window's warning.
         let asks = tx.clone();
@@ -24,19 +19,15 @@ impl Launcher {
                 .is_ok()
                 && answer.recv().unwrap_or(false)
         });
-        let appearance = cx.observe_window_appearance(window, |this, window, cx| {
-            this.theme = this.settings_theme(window);
-            cx.notify();
-        });
-        let window_handle = window.window_handle();
         #[cfg(feature = "frame-stats")]
         perf::frame_overlay(window);
-        // The pump: on its tick, or at once when a worker says something (`wake.rs`).
+        // The pump: on its tick, or at once when a worker says something (`wake.rs`). It reads
+        // the window each time: a launcher kept while a game ran may be drawing in a new one.
         cx.spawn(async move |this, cx| loop {
             let tick = cx.background_executor().timer(wake::TICK);
             futures_util::future::select(std::pin::pin!(tick), std::pin::pin!(wake::woken())).await;
             if this
-                .update(cx, |this, cx| this.drain(window_handle, cx))
+                .update(cx, |this, cx| this.drain(this.window, cx))
                 .is_err()
             {
                 break;
@@ -204,14 +195,7 @@ impl Launcher {
             tx,
             rx,
             _appearance: appearance,
-            // Coming back to the window, the profiles are read again: `sunrise-launcher
-            // instance rename` and the other commands change `instances.json` behind it.
-            _activation: cx.observe_window_activation(window, |this, window, cx| {
-                if window.is_window_active() {
-                    this.refresh_instances_list();
-                }
-                cx.notify()
-            }),
+            _activation: activation,
             perf: perf::Perf::new("session"),
             install_started: None,
             prepare_started: None,
@@ -229,7 +213,8 @@ impl Launcher {
             game_packs: packs_page::Packs::default(),
             world_packs: datapacks_page::WorldPacks::default(),
             launch: None,
-            aside: while_playing::Aside::new(window.window_handle()),
+            window: window.window_handle(),
+            aside: Default::default(),
             side_servers: sunrise_launcher::servers::list(),
             scale: window.scale_factor(),
         };
@@ -449,5 +434,42 @@ impl Launcher {
         std::thread::spawn(move || {
             let _ = tx.send(Msg::Links(backend::links()));
         });
+    }
+}
+
+impl Launcher {
+    /// What the launcher follows on its window: focus, light or dark, and coming back to it.
+    fn watch_window(window: &mut Window, cx: &mut Context<Self>) -> (Subscription, Subscription) {
+        // A press on something that then leaves the page (a row that opens its page, a tab)
+        // would leave the keyboard on nothing, and Tab dead until the next click.
+        cx.on_focus_lost(window, |this, window, cx| {
+            window.focus(&this.root_focus, cx)
+        })
+        .detach();
+        let appearance = cx.observe_window_appearance(window, |this, window, cx| {
+            this.theme = this.settings_theme(window);
+            cx.notify();
+        });
+        // Coming back to the window, the profiles are read again: `sunrise-launcher
+        // instance rename` and the other commands change `instances.json` behind it.
+        let activation = cx.observe_window_activation(window, |this, window, cx| {
+            if window.is_window_active() {
+                this.refresh_instances_list();
+            }
+            cx.notify()
+        });
+        (appearance, activation)
+    }
+
+    /// A new window for a launcher kept while a game ran (`background`): it follows this
+    /// one now, in the look this one shows.
+    pub(crate) fn attach_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.window = window.window_handle();
+        (self._appearance, self._activation) = Self::watch_window(window, cx);
+        titlebar::apply_appearance(window, self.settings.appearance);
+        self.theme = self.settings_theme(window);
+        self.scale = window.scale_factor();
+        window.focus(&self.root_focus, cx);
+        cx.notify();
     }
 }

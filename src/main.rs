@@ -295,6 +295,9 @@ struct Launcher {
     /// The toast last drawn (`toast`), by its number.
     toast_seen: Option<(u64, bool)>,
     root_focus: FocusHandle,
+    /// The window it draws in: a new one when the window closed while a game ran and the player
+    /// opened the launcher again (`app::background`).
+    window: gpui::AnyWindowHandle,
     /// Microsoft accounts (accounts.json), the sign-in under way and what it last showed.
     accounts: Accounts,
     auth_status: HashMap<String, account::session::Status>,

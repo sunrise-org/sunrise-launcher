@@ -276,6 +276,7 @@ impl Launcher {
         if changed {
             cx.notify();
         }
+        self.tick_windowless(cx);
     }
 }
 
