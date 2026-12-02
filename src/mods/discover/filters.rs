@@ -525,23 +525,6 @@ impl Launcher {
         }
     }
 
-    /// The sort menu; `inset`, it sits at the end of the band's search field.
-    pub(in crate::mods) fn discover_sort_menu(
-        &self,
-        id: &'static str,
-        items: Vec<Item>,
-        picks: Vec<Pick>,
-        inset: bool,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let menu = self.discover_dropdown(id, Menu::Sort, items, picks, cx);
-        if inset {
-            menu.inset().build()
-        } else {
-            menu.build()
-        }
-    }
-
     /// The dropdown behind [`Self::discover_menu`], wired to `which` but not yet built.
     fn discover_dropdown(
         &self,
@@ -582,22 +565,30 @@ impl Launcher {
     }
 }
 
-/// The band's search: one tall field across the middle of the band, with the sort menu set
-/// in at its end.
-pub(in crate::mods) fn band_search(search: Stateful<Div>, sort: Div) -> Div {
+/// The band's search: one tall field across the middle of the band.
+pub(in crate::mods) fn band_search(search: Stateful<Div>) -> Div {
     let field = search
         .w_full()
         .min_w(px(0.))
         .max_w(px(BAND_SEARCH))
         .h(px(46.))
         .pl(px(14.))
-        .pr(px(6.))
         .gap(px(12.))
-        .text_size(px(tokens::BODY))
-        // A hairline sets the sort off from the search, which it sits at the end of.
-        .child(div().flex_none().w(px(1.)).h(px(22.)).bg(c(palette().line)))
-        .child(sort);
+        .text_size(px(tokens::BODY));
     div().flex().justify_center().w_full().child(field)
+}
+
+/// The line over the results (how many, or where they come from) with the sort menu at its
+/// right end.
+pub(in crate::mods) fn results_head(line: Option<AnyElement>, sort: Div) -> Div {
+    div()
+        .flex()
+        .flex_none()
+        .items_center()
+        .justify_between()
+        .gap(px(12.))
+        .child(div().min_w_0().children(line))
+        .child(sort)
 }
 
 /// A menu's options as the dropdown's items and what each does.

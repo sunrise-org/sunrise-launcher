@@ -99,13 +99,19 @@ impl Launcher {
         );
         let sort_now = f.sort;
         let (sort_items, sort_picks) = menu_parts(sort_options(sort_now));
+        let sort_menu = self.discover_menu(
+            "alt-sort-menu",
+            Menu::Sort,
+            sort_items,
+            sort_picks,
+            None,
+            cx,
+        );
         let wide = self.discover_sidebar_shown();
-        let sort_menu = self.discover_sort_menu("alt-sort-menu", sort_items, sort_picks, wide, cx);
-        let wide = self.discover_sidebar_shown();
-        // Wide, the search and the sort stand in the page's band; narrow, in the filter row.
-        let (band, filter_row) = if wide {
-            let band = band_search(search, sort_menu);
-            (Some(band), None)
+        // Wide, the search stands in the page's band and the sort at the head of the results;
+        // narrow, both are in the filter row.
+        let (band, filter_row, head_sort) = if wide {
+            (Some(band_search(search)), None, Some(sort_menu))
         } else {
             let row = self.filter_bar(
                 search,
@@ -118,7 +124,7 @@ impl Launcher {
                 sort_menu,
                 cx,
             );
-            (None, Some(row))
+            (None, Some(row), None)
         };
         let page = self.discover_shell(KindTab::Mods, band, cx);
         let mut body = div()
@@ -130,17 +136,20 @@ impl Launcher {
             .gap(px(14.))
             .children(filter_row)
             .children(self.discover_notices(cx));
-        if matched > 0 {
-            let count = CountLine {
+        let count = (matched > 0).then(|| {
+            count_line(CountLine {
                 total: matched,
                 fitting: fitting_shown,
                 other: other_shown,
                 show_all: f.show_all,
                 profile: &profile_name,
                 build: build_label.as_deref(),
-            };
-            body = body.child(count_line(count));
-        }
+            })
+        });
+        body = match head_sort {
+            Some(sort) => body.child(results_head(count.map(IntoElement::into_any_element), sort)),
+            None => body.children(count),
+        };
         let (grid, ungrouped_cards) = self.discover_list(&shown, &cards, cx);
         // Competing ports sharing an in-game ID render as alternatives, never as one install.
         let port_groups = self.discover_port_groups();

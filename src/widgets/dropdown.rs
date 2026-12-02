@@ -667,7 +667,6 @@ pub(crate) struct Dropdown {
     items: Vec<Item>,
     open: bool,
     fill: bool,
-    inset: bool,
     mark: Option<AnyElement>,
     under: Option<SharedString>,
     max_width: Option<f32>,
@@ -698,8 +697,6 @@ type Made = Rc<dyn Fn(String, &mut Window, &mut App)>;
 
 /// A field with a line under its text is this tall.
 const TWO_LINES: f32 = 42.;
-/// An inset field's height: it sits inside a taller one.
-const INSET_HEIGHT: f32 = 34.;
 
 /// The index a pick of the "create" row comes through as.
 const CREATE_ROW: usize = usize::MAX;
@@ -711,7 +708,6 @@ impl Dropdown {
             items,
             open,
             fill: false,
-            inset: false,
             mark: None,
             under: None,
             max_width: None,
@@ -725,13 +721,6 @@ impl Dropdown {
     /// As wide as its parent, not as its labels.
     pub(crate) fn fill(mut self) -> Dropdown {
         self.fill = true;
-        self
-    }
-
-    /// Set inside another field (the sort at the end of Browse's search): no edge of its own,
-    /// a raised fill and a shorter height.
-    pub(crate) fn inset(mut self) -> Dropdown {
-        self.inset = true;
         self
     }
 
@@ -823,20 +812,6 @@ impl Dropdown {
         let press = self.toggle.clone();
         let field = trigger(self.id.clone(), self.open, face, true, self.fill)
             .when_some(self.max_width, |d, w| d.max_w(px(w)))
-            .when(self.inset, |d| {
-                let p = palette();
-                d.h(px(INSET_HEIGHT))
-                    .px(px(10.))
-                    .border_color(gpui::transparent_black())
-                    .bg(gpui::transparent_black())
-                    .text_size(px(tokens::LABEL))
-                    .text_color(c(p.muted))
-                    .hover(move |s| {
-                        s.border_color(gpui::transparent_black())
-                            .bg(c(p.hover))
-                            .text_color(c(p.text))
-                    })
-            })
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(move |_, window, cx| press(window, cx));
         let field = with_keys(field, self.open, self.toggle.clone(), self.close.clone());
@@ -845,9 +820,7 @@ impl Dropdown {
             .flex()
             .flex_col()
             .when(self.fill, |d| d.w_full())
-            .when(!self.fill && !self.inset, |d| d.flex_none().self_start())
-            // Set into a taller field, it sits on that field's middle.
-            .when(self.inset, |d| d.flex_none().self_center())
+            .when(!self.fill, |d| d.flex_none().self_start())
             .child(field)
     }
 

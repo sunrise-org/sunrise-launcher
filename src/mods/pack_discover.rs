@@ -13,7 +13,8 @@
 //! it stays blocked while the game or another change runs, and holds Play and setup changes
 //! through the shared busy flag (`mutating`).
 use super::discover::{
-    band_search, filter_column, menu_parts, FilterColumn, FilterRow, KindTab, MenuOption, Pick,
+    band_search, filter_column, menu_parts, results_head, FilterColumn, FilterRow, KindTab,
+    MenuOption, Pick,
 };
 use super::state::Menu;
 use super::ui::{added_mark, browse_tile, c, card, dim, muted, pack_foot, tile_columns, TileText};
@@ -241,7 +242,7 @@ impl Launcher {
     }
 
     /// The sort dropdown. Each choice searches again.
-    fn pack_sort_menu(&self, inset: bool, cx: &mut Context<Self>) -> Div {
+    fn pack_sort_menu(&self, cx: &mut Context<Self>) -> Div {
         let sort_now = browser::details::Filters {
             sort: self.mods_state.packs.filters.sort,
             ..Default::default()
@@ -261,7 +262,7 @@ impl Launcher {
             })
             .collect();
         let (items, picks) = menu_parts(options);
-        self.discover_sort_menu("alt-sort-menu", items, picks, inset, cx)
+        self.discover_menu("alt-sort-menu", Menu::Sort, items, picks, None, cx)
     }
 
     /// The filter row of a narrow window, the one Mods › Discover draws: a category of the
@@ -295,7 +296,7 @@ impl Launcher {
             category_menu,
             self.mods_state.packs.filters.show_all,
             flip_pack_fit,
-            self.pack_sort_menu(false, cx),
+            self.pack_sort_menu(cx),
             cx,
         )
     }
@@ -539,12 +540,13 @@ impl Launcher {
         }
         let search = self.discover_search(KindTab::from_scope(scope), focus, window, cx);
         let wide = self.discover_sidebar_shown();
-        // Wide, the search and the sort stand in the page's band; narrow, in the filter row.
-        let (band, filter_row) = if wide {
-            let band = band_search(search, self.pack_sort_menu(true, cx));
-            (Some(band), None)
+        // Wide, the search stands in the page's band and the sort at the head of the results;
+        // narrow, both are in the filter row.
+        let (band, filter_row, from) = if wide {
+            let head = results_head(Some(from), self.pack_sort_menu(cx)).into_any_element();
+            (Some(band_search(search)), None, head)
         } else {
-            (None, Some(self.pack_filter_bar(search, cx)))
+            (None, Some(self.pack_filter_bar(search, cx)), from)
         };
         let page = self.discover_shell(KindTab::from_scope(scope), band, cx);
         let body = self.pack_body(shared.as_deref(), cx);
