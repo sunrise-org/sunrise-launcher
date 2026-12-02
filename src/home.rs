@@ -31,33 +31,15 @@ impl Launcher {
     /// Which design the banner draws, if any: the theme's own, Sunrise's night for Sunrise in
     /// the dark look. None for Sunrise's day (its painted banner), a theme of the player's own,
     /// the player's picture or scenery turned off.
-    /// The scene a short band (Browse's) stands: the theme's blocky design drawn with `block`
-    /// px blocks, or Sunrise's painted day banner in the light look.
-    pub(crate) fn band_scene(&self, block: f32) -> Option<Div> {
-        use sunrise_launcher::themes::{resolve, Resolved};
-        if let Some(design) = self.banner_design_at(block) {
-            return Some(design);
-        }
-        let day = self.settings.background.is_none()
-            && self.settings.scenery()
-            && !self.theme.dark
-            && matches!(resolve(self.settings.theme.as_deref()), Resolved::Builtin(t) if t.is_sunrise());
-        day.then(|| {
-            div().absolute().inset_0().child(
-                gpui::img("banner-light.svg")
-                    .size_full()
-                    .object_fit(gpui::ObjectFit::Cover),
-            )
-        })
-    }
-
     pub(crate) fn banner_design_id(&self) -> Option<&'static str> {
-        use sunrise_launcher::themes::{resolve, Resolved, DAWN_THEME};
+        use sunrise_launcher::themes::{resolve, Resolved, DAWN_LIGHT_THEME, DAWN_THEME};
         if self.settings.background.is_some() || !self.settings.scenery() {
             return None;
         }
         match resolve(self.settings.theme.as_deref()) {
+            // Sunrise's two looks: its badlands by night, and by day.
             Resolved::Builtin(t) if t.is_sunrise() && self.theme.dark => Some(DAWN_THEME.id),
+            Resolved::Builtin(t) if t.is_sunrise() => Some(DAWN_LIGHT_THEME.id),
             Resolved::Builtin(t) if !t.is_sunrise() => Some(t.id),
             _ => None,
         }

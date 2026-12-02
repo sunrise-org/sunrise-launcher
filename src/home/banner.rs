@@ -14,8 +14,9 @@ use sunrise_launcher::backend::HeaderAlign;
 const BANNER_HEIGHT: f32 = 50. * crate::home::banner_art::BLOCK;
 /// Play's width (Figma).
 const PLAY_WIDTH: f32 = 196.;
-/// The art's size, and the dark strip along its bottom (Sunrise's day banner,
-/// `assets/media/banner-light.svg`, the path `M0 193.818L1036 187.2V208H0Z`): the darkest band,
+/// Where a scene (a theme of the player's own) has its ground: the art's size, and the dark
+/// strip along its bottom as Sunrise's old painted banner had it (the path
+/// `M0 193.818L1036 187.2V208H0Z`): the darkest band,
 /// under the trees, which the page's colour fades into on the left. Its top edge runs from
 /// `GROUND_TOP_LEFT` at the left to `GROUND_TOP_RIGHT` at the right; the trees stand above it,
 /// their feet at 176 to 189. The designs (`banner_art`) have no strip: their art comes down to

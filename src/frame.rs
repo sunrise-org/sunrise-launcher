@@ -118,45 +118,19 @@ impl Launcher {
         // The scenery (or the player's picture) stands in the profile banner, not behind the
         // window: the window is the flat chrome and the page one solid panel.
         self.ui.home.art = (page == Page::Home && self.settings.scenery()).then(|| {
-            // Sunrise's day draws its painted banner (mountains and pines that fade into the
-            // light panel themselves); a picture or another theme stands its scene.
-            let sunrise = photo.is_none()
-                && matches!(
-                    sunrise_launcher::themes::resolve(self.settings.theme.as_deref()),
-                    sunrise_launcher::themes::Resolved::Builtin(t) if t.is_sunrise()
-                );
-            if sunrise && !self.theme.dark {
-                crate::home::Art::Fading(
-                    div().absolute().inset_0().child(
-                        gpui::img("banner-light.svg")
-                            .size_full()
-                            .object_fit(gpui::ObjectFit::Cover),
-                    ),
-                )
-            } else {
-                // A built-in theme with a banner design (Sunrise's night among them, whichever
-                // of its two themes is picked) draws it in place of its scene (a sky shows only
-                // stars in a banner's height); a picture or any other theme stands its scene.
-                let design = photo.is_none().then(|| {
-                    match sunrise_launcher::themes::resolve(self.settings.theme.as_deref()) {
-                        sunrise_launcher::themes::Resolved::Builtin(t) if t.is_sunrise() => {
-                            crate::home::banner_art(sunrise_launcher::themes::DAWN_THEME.id)
-                        }
-                        sunrise_launcher::themes::Resolved::Builtin(t) => {
-                            crate::home::banner_art(t.id)
-                        }
-                        _ => None,
-                    }
-                });
-                match design.flatten() {
-                    Some(art) => crate::home::Art::Fading(art),
-                    None => crate::home::Art::Scene(self.ui.backdrop.render(
-                        &self.settings,
-                        &self.theme,
-                        photo.clone(),
-                        window,
-                    )),
-                }
+            // A built-in theme draws its blocky banner (Sunrise's by night or by day); a picture
+            // or a theme of the player's own stands its scene.
+            let design = photo
+                .is_none()
+                .then(|| self.banner_design_id().and_then(crate::home::banner_art));
+            match design.flatten() {
+                Some(art) => crate::home::Art::Fading(art),
+                None => crate::home::Art::Scene(self.ui.backdrop.render(
+                    &self.settings,
+                    &self.theme,
+                    photo.clone(),
+                    window,
+                )),
             }
         });
         crate::selectable::begin();

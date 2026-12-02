@@ -8,11 +8,6 @@ pub struct Assets;
 
 impl gpui::AssetSource for Assets {
     fn load(&self, path: &str) -> gpui::Result<Option<Cow<'static, [u8]>>> {
-        if path == "banner-light.svg" {
-            return Ok(Some(Cow::Borrowed(include_bytes!(
-                "../assets/media/banner-light.svg"
-            ))));
-        }
         if let Some(bytes) = crate::profile_dialog::launcher_logo_asset(path) {
             return Ok(Some(Cow::Borrowed(bytes)));
         }

@@ -1,6 +1,6 @@
-//! The banner art of the built-in themes that have a design (Sunrise's night, Midnight, Grove,
-//! Amethyst, Ember, Graphite, Parchment): each scene drawn in square blocks, Minecraft-style.
-//! Sunrise's day keeps its painted banner, and any theme without a design its own scene.
+//! The banner art of the built-in themes (Sunrise's night and its day, Daybreak, Midnight,
+//! Grove, Amethyst, Ember, Graphite, Parchment): each scene drawn in square blocks,
+//! Minecraft-style. A theme of the player's own stands its scene.
 //!
 //! A scene is stored as a small picture with one pixel per block
 //! (`assets/media/banners/blocky/<theme>.png`, 175 × 50) and drawn as solid blocks `BLOCK` px
@@ -21,6 +21,10 @@ const PICTURES: &[(&str, &[u8])] = &[
     (
         "dawn",
         include_bytes!("../../assets/media/banners/blocky/dawn.png"),
+    ),
+    (
+        "dawn_light",
+        include_bytes!("../../assets/media/banners/blocky/daybreak.png"),
     ),
     (
         "midnight",
