@@ -65,7 +65,7 @@ impl Launcher {
         &mut self,
         recovery: Option<sunrise_launcher::managed_play::ModRecovery>,
     ) {
-        if self.client.is_some()
+        if self.selected_running()
             || (self.launch_busy() && (recovery.is_some() || !self.registry_accepts_play()))
         {
             return;
@@ -138,7 +138,7 @@ impl Launcher {
         // The GPU is the same for every profile: the game home's setting and the crashed run's.
         let home = backend::game_home();
         let mut homes = vec![home.clone()];
-        homes.extend(self.client_home.clone().filter(|h| *h != home));
+        homes.extend(self.log_home.clone().filter(|h| *h != home));
         let mut switched = false;
         for home in homes {
             match backend::switch_from_auto(&home, api) {
@@ -450,7 +450,7 @@ impl Launcher {
     fn why_not_now(&self, tag: &str) -> Option<String> {
         if self.can_start(tag) {
             None
-        } else if self.client.is_some() || self.starting_client.is_some() {
+        } else if self.selected_running() || self.starting_client.is_some() {
             Some(tr("The game is already running.").into())
         } else if self.preparing {
             Some(tr("Wait for the preparation to finish, then press Play.").into())
@@ -465,7 +465,7 @@ impl Launcher {
     /// Whether `tag` can start now ([`starts_now`]): prepared, no preparation under way, no game
     /// running or starting.
     pub(crate) fn can_start(&self, tag: &str) -> bool {
-        let running = self.client.is_some() || self.starting_client.is_some();
+        let running = self.selected_running() || self.starting_client.is_some();
         starts_now(backend::is_prepared(tag), self.preparing, running)
     }
 
@@ -516,6 +516,7 @@ impl Launcher {
         self.play_install_recovery = None;
         self.native_error = None;
         self.prepare_log.clear();
+        self.log_home = self.selected_instance().map(|i| i.home.clone());
         self.client_started =
             Some(std::time::SystemTime::now() - std::time::Duration::from_secs(2));
         self.play_pressed = Some(Instant::now());
@@ -618,7 +619,7 @@ impl Launcher {
                 if let Ok(game) = *result {
                     // The admitted child owns its claims now. Closing the window does
                     // not stop it; drain its streams until this launcher exits.
-                    backend::monitor_game(game.child, tx, game.runtime);
+                    backend::monitor_game(game.child, tx, game.runtime, 0);
                 }
             }
         });
@@ -636,6 +637,7 @@ impl Launcher {
             return;
         }
         self.prepare_log.clear();
+        self.log_home = self.selected_instance().map(|i| i.home.clone());
         // A little earlier than the spawn: file times can be coarse.
         self.client_started =
             Some(std::time::SystemTime::now() - std::time::Duration::from_secs(2));

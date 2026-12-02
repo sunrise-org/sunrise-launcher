@@ -219,7 +219,8 @@ impl Launcher {
 
     /// Why `profile` can't be copied now: the game is running from its folder.
     pub(super) fn copy_lock_for(&self, profile: &Instance) -> Option<&'static str> {
-        (self.client_home.as_ref() == Some(&profile.home) && self.client.is_some())
+        self.game_in(&profile.home)
+            .is_some()
             .then(|| tr("Stop the game before copying the profile it is using."))
     }
 

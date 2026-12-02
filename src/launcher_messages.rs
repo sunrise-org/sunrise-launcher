@@ -188,7 +188,7 @@ impl Launcher {
                 | Msg::JarConsent { .. }
                 | Msg::JarClient { .. }
                 | Msg::Line(_, _)
-                | Msg::ClientObservationLost(_) => self.on_session_message(msg, window, cx),
+                | Msg::ClientObservationLost(_, _) => self.on_session_message(msg, window, cx),
                 Msg::SwitchProgress(_)
                 | Msg::SwitchDetail(_)
                 | Msg::SwitchQuestion(_, _)

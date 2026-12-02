@@ -49,11 +49,20 @@ impl Launcher {
                         });
                         self.finish_switch_preparation();
                     }
-                    Job::Client => {
-                        self.client = None;
+                    Job::Client(id) => {
+                        // Another launcher's or an already forgotten game: nothing to do.
+                        let Some(game) = self.take_game(id) else {
+                            return;
+                        };
+                        // Its lines stay this session's last run of its profile.
+                        self.prepare_log = game.log;
+                        self.log_home = game.home.clone();
                         self.refresh_open_storage_builds();
-                        // Any session file the game didn't read (it crashed first).
-                        account::discard_unread_sessions();
+                        // Any session file the game didn't read (it crashed first); not while
+                        // another game is starting, whose file may not be read yet.
+                        if self.starting_client.is_none() {
+                            account::discard_unread_sessions();
+                        }
                         self.come_back(cx);
                         // The game saved: last played, sizes and pictures changed.
                         self.worlds.stale();
@@ -61,7 +70,7 @@ impl Launcher {
                         self.screenshots.stale();
                         self.game_packs.stale();
                         let mut other_profile = None;
-                        if let Some((played, started)) = self.client_run.take() {
+                        if let Some((played, started)) = game.run {
                             self.finishing_game += 1;
                             if self.selected_instance().is_some_and(|selected| {
                                 selected.id != played.id
@@ -92,10 +101,9 @@ impl Launcher {
                             });
                         }
                         // The run's own game folder: an instance's or a pack's keeps its reports.
-                        let home = self.client_home.clone().unwrap_or_else(backend::game_home);
-                        let report = self
-                            .client_started
-                            .take()
+                        let home = game.home.clone().unwrap_or_else(backend::game_home);
+                        let report = game
+                            .started
                             .and_then(|since| backend::crash_report_since(&home, since));
                         // Don't restart over a crash report (even if the download is still running).
                         if error.is_some() || report.is_some() {
@@ -270,13 +278,15 @@ impl Launcher {
                         account::check_launch_account(&self.accounts, uuid)
                             .map_err(|refused| refused.in_window())?;
                     }
-                    self.client_home = cmd.get_current_dir().map(|d| d.to_path_buf());
-                    backend::spawn(Job::Client, cmd, self.tx.clone())
+                    let home = cmd.get_current_dir().map(|d| d.to_path_buf());
+                    let id = self.next_game_id();
+                    backend::spawn(Job::Client(id), cmd, self.tx.clone())
+                        .map(|running| (id, running, home))
                 });
                 match started {
-                    Ok(r) => {
-                        self.client = Some(r);
-                        self.client_run = run.map(|instance| (*instance, Instant::now()));
+                    Ok((id, running, home)) => {
+                        let run = run.map(|instance| (*instance, Instant::now()));
+                        self.add_game(id, running, home, run);
                         // Do not hide or minimize the window when the registry has
                         // something the player needs to see about this run.
                         if self.play_registry_notices.is_empty() {
@@ -293,7 +303,7 @@ impl Launcher {
             // Old versions log their session; it never reaches the window.
             Msg::Line(_, line) if line.contains("Session ID is") => {}
             Msg::Line(job, line) => {
-                if job == Job::Client && line.starts_with(perf::GAME_FIRST_FRAME) {
+                if matches!(job, Job::Client(_)) && line.starts_with(perf::GAME_FIRST_FRAME) {
                     if let Some(pressed) = self.play_pressed.take() {
                         self.perf
                             .record_since("launcher.play_to_game_frame_ms", pressed);
@@ -303,16 +313,27 @@ impl Launcher {
                     self.follow_switch_preparation();
                 }
                 // The MCP server keeps its own server's log; the launcher's are the preparer's
-                // and the game's.
-                if job != Job::Server {
-                    console_page::keep_line(&mut self.prepare_log, &mut self.log_revision, line);
+                // and each game's own.
+                match job {
+                    Job::Server => {}
+                    Job::Client(id) => {
+                        if let Some(game) = self.games.iter_mut().find(|g| g.id == id) {
+                            console_page::keep_line(&mut game.log, &mut self.log_revision, line);
+                        }
+                    }
+                    Job::Prepare => {
+                        console_page::keep_line(&mut self.prepare_log, &mut self.log_revision, line)
+                    }
                 }
             }
-            Msg::ClientObservationLost(error) => {
+            Msg::ClientObservationLost(job, error) => {
                 self.cancel_launcher_restart();
-                self.client = None;
-                self.client_run = None;
-                self.client_started = None;
+                if let Job::Client(id) = job {
+                    if let Some(game) = self.take_game(id) {
+                        self.prepare_log = game.log;
+                        self.log_home = game.home;
+                    }
+                }
                 self.come_back(cx);
                 self.client_error = Some(error);
             }

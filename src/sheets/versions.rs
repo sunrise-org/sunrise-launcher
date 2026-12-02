@@ -86,7 +86,7 @@ impl Launcher {
     }
 
     pub(crate) fn can_repair_now(&self, tag: &str) -> bool {
-        !self.launch_busy() && self.client.is_none() && !self.removing.iter().any(|t| t == tag)
+        !self.launch_busy() && !self.any_game() && !self.removing.iter().any(|t| t == tag)
     }
 
     /// The list the picker shows for `instance`, whose Play target is `plays`.
@@ -342,7 +342,7 @@ impl Launcher {
                 button.opacity(0.45).cursor_default().tab_stop(false)
             })
         });
-        let idle = !self.launch_busy() && self.client.is_none();
+        let idle = !self.launch_busy() && !self.any_game();
         let mut cache_action = None;
         let mut plan = None;
         let mut keep_tag = None;

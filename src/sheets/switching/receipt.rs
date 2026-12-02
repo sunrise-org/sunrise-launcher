@@ -27,7 +27,7 @@ impl Launcher {
     }
 
     pub(super) fn read_receipt(&mut self, home: &Path, explicit: bool, cx: &mut Context<Self>) {
-        if !explicit && (self.launch_busy() || self.client.is_some()) {
+        if !explicit && (self.launch_busy() || self.selected_running()) {
             return;
         }
         let hint = managed_play::build_changes_hint(home);

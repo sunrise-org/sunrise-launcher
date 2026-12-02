@@ -625,7 +625,7 @@ impl Launcher {
             mutating: (self.mutating() && !self.ui.home.tabs.quiet) || self.switch_busy(),
             registry: self.registry_stage(),
             registry_accepts_play: self.registry_accepts_play(),
-            running: self.client.is_some(),
+            running: self.selected_running(),
             install_stoppable: self.install_stop.is_some(),
             prepare_stoppable: self.prepare_stop.is_some(),
             // Only the admitted worker (not a pack's legacy start) holds a stop.
@@ -642,7 +642,7 @@ impl Launcher {
             located: !self.location_unavailable,
             ..self.launch_activity()
         };
-        let refused = self.client.is_some()
+        let refused = self.selected_running()
             || (self.launch_busy() && !self.registry_accepts_play())
             || self.location_unavailable;
         facts.blocked().filter(|_| refused)
@@ -736,11 +736,13 @@ impl Launcher {
         if debounced(self.ui.play_pressed, now) {
             return;
         }
-        if self.client.is_some() {
+        // Play on a profile whose game runs stops that game; another profile's Play starts
+        // its own beside it.
+        if self.selected_running() {
             if stop_asks(self.launch_facts().view().main) {
                 self.ask_to_stop_game();
-            } else if let Some(client) = &self.client {
-                client.kill();
+            } else if let Some(game) = self.selected_game() {
+                game.running.kill();
             }
             return;
         }
@@ -911,13 +913,11 @@ impl Launcher {
                             self.owner = Some(true);
                         }
                         self.refresh_installed();
-                        self.client_home = Some(game.instance.home.clone());
-                        self.client_run = Some((game.instance, Instant::now()));
-                        self.client = Some(backend::monitor_game(
-                            game.child,
-                            self.tx.clone(),
-                            game.runtime,
-                        ));
+                        let id = self.next_game_id();
+                        let home = Some(game.instance.home.clone());
+                        let running =
+                            backend::monitor_game(game.child, self.tx.clone(), game.runtime, id);
+                        self.add_game(id, running, home, Some((game.instance, Instant::now())));
                         if self.play_registry_notices.is_empty() {
                             self.step_aside(cx);
                         }
@@ -973,7 +973,9 @@ impl Launcher {
     }
 }
 
+mod games;
 mod stop_game;
+pub(crate) use games::Game;
 #[cfg(test)]
 mod tests;
 pub(crate) mod waiting;

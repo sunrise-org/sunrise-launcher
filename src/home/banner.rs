@@ -338,7 +338,7 @@ impl Launcher {
         let build_open = self.ui.sheet == Some(Sheet::Build);
         // While work runs, the chooser does nothing: it looks off and says why.
         let blocked: Option<SharedString> =
-            (self.launch_busy() || self.client.is_some()).then(|| {
+            (self.launch_busy() || self.selected_running()).then(|| {
                 self.play_blocked_reason()
                     .unwrap_or_else(|| tr("Wait for the current work to finish."))
                     .into()
@@ -416,7 +416,7 @@ impl Launcher {
             change
         };
         change.on_click(cx.listener(|this, _, _, cx| {
-            if !this.launch_busy() && this.client.is_none() {
+            if !this.launch_busy() && !this.selected_running() {
                 this.open_sheet(Sheet::Build);
             }
             cx.notify();
@@ -560,13 +560,18 @@ impl Launcher {
         } else {
             (p.text, p.accent_ink)
         };
-        let other_running = self
-            .client_run
-            .as_ref()
+        // The other profiles playing now, by name.
+        let others: Vec<&str> = self
+            .games
+            .iter()
+            .filter_map(|game| game.run.as_ref())
             .filter(|(running, _)| {
                 running.id != instance.id || running.incarnation != instance.incarnation
             })
-            .map(|(running, _)| trf("Playing: {profile}", &[("profile", &running.name)]));
+            .map(|(running, _)| running.name.as_str())
+            .collect();
+        let other_running = (!others.is_empty())
+            .then(|| trf("Playing: {profile}", &[("profile", &others.join(", "))]));
         let tone = state_tone(view);
         let said = view.said.clone().filter(|_| tone.is_none());
         let build_said = self.build_said();

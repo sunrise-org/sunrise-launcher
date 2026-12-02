@@ -52,7 +52,7 @@ fn dispatch_enable(
 impl Launcher {
     /// Why nothing may change now: the game, a launch step or a build is under way.
     pub(crate) fn mods_locked(&self) -> Option<&'static str> {
-        if self.client.is_some()
+        if self.selected_running()
             || self.starting_client.is_some()
             || self.starting_play.is_some()
             || self.play_admission.is_some()

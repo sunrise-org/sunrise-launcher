@@ -85,10 +85,13 @@ fn menu_row(
 impl Launcher {
     /// Why a world can't be copied, renamed or deleted now: the game holds its profile's worlds.
     pub(crate) fn world_lock(&self) -> Option<SharedString> {
-        (self.client.is_some()
-            && self.worlds.home.is_some()
-            && self.client_home.as_ref() == self.worlds.home.as_ref())
-        .then(|| tr("Stop the game before changing the worlds of the profile it is using.").into())
+        self.worlds
+            .home
+            .as_deref()
+            .is_some_and(|home| self.game_in(home).is_some())
+            .then(|| {
+                tr("Stop the game before changing the worlds of the profile it is using.").into()
+            })
     }
 
     /// The profile whose worlds the tab shows.

@@ -355,7 +355,7 @@ impl Logged {
         prelaunch_log: std::collections::VecDeque<String>,
     ) -> Self {
         let (tx, rx) = std::sync::mpsc::channel();
-        Self::keep(monitor_game(child, tx, runtime), rx, prelaunch_log)
+        Self::keep(monitor_game(child, tx, runtime, 0), rx, prelaunch_log)
     }
 
     fn keep(
@@ -379,7 +379,7 @@ impl Logged {
                         }
                     }
                     Msg::Exit(_, result) => *recover(&e) = Some(result),
-                    Msg::ClientObservationLost(error) => *recover(&e) = Some(Err(error)),
+                    Msg::ClientObservationLost(_, error) => *recover(&e) = Some(Err(error)),
                     _ => {}
                 }
             }

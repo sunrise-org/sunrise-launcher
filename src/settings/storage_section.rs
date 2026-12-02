@@ -159,8 +159,7 @@ impl Launcher {
             cache.push(line);
         }
         let notes = [
-            self.client
-                .is_some()
+            self.any_game()
                 .then(|| hint(tr("A game is running. Files it may use are kept."))),
             busy.then(|| hint(tr("Counting, or clearing…"))),
         ];

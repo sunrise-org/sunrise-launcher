@@ -348,7 +348,7 @@ impl Launcher {
 
     pub(super) fn launcher_update_wait(&self) -> Option<Wait> {
         Wait::for_activity(
-            self.client.is_some() || self.starting_client.is_some() || self.starting_pack.is_some(),
+            self.any_game() || self.starting_client.is_some() || self.starting_pack.is_some(),
             self.importing_build,
             &self.servers,
             self.launch_busy()

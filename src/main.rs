@@ -278,7 +278,10 @@ struct Launcher {
     /// so it moves when a line arrives even while `prepare_log` is full and its length stays.
     log_revision: u64,
     prepare_error: Option<String>,
-    client: Option<Running>,
+    /// The games running now, one per profile at most (`launch_state/games.rs`).
+    games: Vec<launch_state::Game>,
+    /// The last number given to a game (`Job::Client`).
+    next_game: u64,
     /// Game exits still recording play time or running a profile's post-exit command.
     finishing_game: usize,
     client_error: Option<String>,
@@ -287,10 +290,12 @@ struct Launcher {
     play_install_recovery: Option<(std::path::PathBuf, String)>,
     /// The latest Play's registry warnings, shown until dismissed or a new Play is accepted.
     play_registry_notices: Vec<String>,
-    /// When the running client started, to tell its crash report from older ones.
+    /// When the game being started started, to tell its crash report from older ones; it goes
+    /// with the game once it runs.
     client_started: Option<std::time::SystemTime>,
-    /// The folder the running game keeps its settings in: the game home, or a modpack's.
-    client_home: Option<std::path::PathBuf>,
+    /// Whose run `prepare_log` is: the profile folder of the start under way, or of the last
+    /// game that ended.
+    log_home: Option<std::path::PathBuf>,
     crash: Option<Crash>,
     /// The Servers page (`servers_page.rs`).
     servers: servers_page::Servers,
@@ -351,8 +356,6 @@ struct Launcher {
     /// are made at (`picture_cache`).
     window_long_side: f32,
     scale_factor: f32,
-    /// The instance the running game plays and when it started: its play time grows on exit.
-    client_run: Option<(instances::Instance, Instant)>,
     /// Settings' Game arguments field: the line, whether it has focus, and its focus handle.
     args_input: line_edit::LineEdit,
     args_focused: bool,

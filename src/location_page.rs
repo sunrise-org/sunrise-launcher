@@ -72,7 +72,7 @@ impl Launcher {
             || self.importing_build
             || self.native_step.is_some()
             || self.preparing
-            || self.client.is_some()
+            || self.any_game()
             || self.starting_client.is_some()
             || self.starting_pack.is_some()
             || self.registry_stage().is_some()

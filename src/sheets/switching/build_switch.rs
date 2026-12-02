@@ -78,7 +78,7 @@ impl Launcher {
             self.begin_switch(tag, Some(choice));
             return;
         }
-        if self.launch_busy() || self.client.is_some() {
+        if self.launch_busy() || self.selected_running() {
             return;
         }
         let target = match Target::of(&instance) {
@@ -124,7 +124,7 @@ impl Launcher {
         choice: Option<BuildChoice>,
         policy: SwitchPolicy,
     ) {
-        if self.launch_busy() || self.client.is_some() || self.removing.contains(&tag) {
+        if self.launch_busy() || self.selected_running() || self.removing.contains(&tag) {
             return;
         }
         let Some(instance) = self.selected_instance().cloned() else {

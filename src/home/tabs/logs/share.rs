@@ -47,8 +47,9 @@ impl Launcher {
     ) {
         let source = match self.log_is_run(&home) {
             true => Ok(self
-                .prepare_log
-                .iter()
+                .run_log(&home)
+                .into_iter()
+                .flatten()
                 .map(String::as_str)
                 .collect::<Vec<_>>()
                 .join("\n")

@@ -247,7 +247,7 @@ impl Launcher {
             Some("waiting for the profile's mods to be read")
         } else if mods_off == 0 && held_on == 0 {
             Some("not needed, no wanted mod is left out")
-        } else if self.launch_busy() || self.switch_busy() || self.client.is_some() {
+        } else if self.launch_busy() || self.switch_busy() || self.selected_running() {
             Some("waiting, something else is under way")
         } else {
             None

@@ -11,7 +11,7 @@ impl Launcher {
     /// Also called for world and server destinations. Never send a destination through the
     /// legacy shortcuts, which skip some of the checks on the main Play action.
     pub(crate) fn play_game(&mut self, destination: launcher_play::PlayDestination) {
-        if self.client.is_some() || (self.launch_busy() && !self.registry_accepts_play()) {
+        if self.selected_running() || (self.launch_busy() && !self.registry_accepts_play()) {
             return;
         }
         // A switch flipped on a Home card is still writing (a moment): the game must not start
@@ -72,7 +72,7 @@ impl Launcher {
             self.defer_registry_play(&instance, intent);
             return;
         }
-        if self.client.is_some() || self.launch_busy() {
+        if self.selected_running() || self.launch_busy() {
             return;
         }
         self.start_managed_client(instance, intent, None);
@@ -91,7 +91,7 @@ impl Launcher {
         intent: launcher_play::PlayIntent,
         home: &std::path::Path,
     ) {
-        if self.client.is_some() || self.launch_busy() {
+        if self.selected_running() || self.launch_busy() {
             return;
         }
         let Some(instance) = self

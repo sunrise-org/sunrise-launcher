@@ -27,7 +27,8 @@ pub enum Msg {
     Line(Job, String),
     Exit(Job, Result<(), String>),
     /// A relayed game acknowledged creation, but its actual exit was not observed.
-    ClientObservationLost(String),
+    /// A game's exit couldn't be confirmed: which game, and why.
+    ClientObservationLost(Job, String),
     /// Boxed: two releases, the largest message by far.
     Updates(Box<Updates>),
     LauncherChecked(Box<Result<Option<Release>, LauncherCheckError>>),

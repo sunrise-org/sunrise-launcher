@@ -4,7 +4,7 @@ use crate::widgets::button::{primary, secondary};
 
 impl Launcher {
     pub(crate) fn begin_provider_switch(&mut self, switch: PortSwitch) {
-        if self.launch_busy() || self.client.is_some() || self.switch_busy() {
+        if self.launch_busy() || self.selected_running() || self.switch_busy() {
             return;
         }
         let Some(instance) = self.selected_instance().cloned() else {

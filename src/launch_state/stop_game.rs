@@ -6,23 +6,24 @@ use crate::widgets::button::{danger, secondary};
 use gpui::rgb;
 
 impl Launcher {
-    /// Asks before killing the running game; with none running there is nothing to ask.
+    /// Asks before killing the selected profile's game; with none running there is nothing to
+    /// ask.
     pub(crate) fn ask_to_stop_game(&mut self) {
-        if self.client.is_some() {
+        if self.selected_running() {
             self.open_sheet(Sheet::StopGame);
         }
     }
 
     fn confirm_stop_game(&mut self) {
         self.close_sheet();
-        if let Some(client) = &self.client {
-            client.kill();
+        if let Some(game) = self.selected_game() {
+            game.running.kill();
         }
     }
 
     /// The dialog, or nothing once the game has ended by itself.
     pub(crate) fn stop_game_sheet(&mut self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
-        self.client.as_ref()?;
+        self.selected_game()?;
         let body = div()
             .flex()
             .flex_col()

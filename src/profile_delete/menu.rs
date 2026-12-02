@@ -315,7 +315,7 @@ impl Launcher {
 
     /// Why `profile` can't be deleted now: its game is running, or other work holds the profiles.
     fn delete_lock_for(&self, profile: &Instance) -> Option<&'static str> {
-        if self.client_home.as_ref() == Some(&profile.home) && self.client.is_some() {
+        if self.game_in(&profile.home).is_some() {
             return Some(tr("Stop the game before deleting the profile it is using."));
         }
         self.profile_lock()

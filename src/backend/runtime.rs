@@ -13,7 +13,9 @@ use std::sync::{Arc, Mutex};
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Job {
     Prepare,
-    Client,
+    /// A game, by the number the launcher gave it: several can run at once (one per profile),
+    /// and its lines and its end say which.
+    Client(u64),
     Server,
 }
 
@@ -173,8 +175,8 @@ pub(super) fn spawn_prepared(
 }
 
 /// Use the same streams, process monitor and crash reporting for an admitted game's child.
-pub fn monitor_game(child: Child, tx: Sender<Msg>, runtime: RuntimeGuard) -> Running {
-    monitor(Job::Client, child, tx, runtime, None, None)
+pub fn monitor_game(child: Child, tx: Sender<Msg>, runtime: RuntimeGuard, game: u64) -> Running {
+    monitor(Job::Client(game), child, tx, runtime, None, None)
 }
 
 fn monitor(
@@ -246,6 +248,7 @@ fn monitor(
         if relayed {
             if let Err(error) = status {
                 let _ = tx.send(Msg::ClientObservationLost(
+                    job,
                     crate::process::child::unconfirmed_exit(error),
                 ));
                 return;

@@ -239,8 +239,7 @@ impl Launcher {
 
     /// Whether this session has game output for the profile at `home`.
     fn has_run_lines(&self, home: &std::path::Path) -> bool {
-        (!self.prepare_log.is_empty() || self.client.is_some())
-            && self.client_home.as_deref().is_none_or(|run| run == home)
+        self.game_in(home).is_some() || self.run_log(home).is_some()
     }
 
     /// Whether a native mod build or mod install is currently running.
@@ -424,7 +423,10 @@ impl Launcher {
         let logs = &self.ui.home.tabs.logs;
         let search = logs.search.text().trim();
         let (all, revision, nothing): (Vec<&str>, u64, Option<Nothing>) = if self.log_is_run(home) {
-            let lines = self.prepare_log.iter().map(String::as_str).collect();
+            let lines = self
+                .run_log(home)
+                .map(|log| log.iter().map(String::as_str).collect())
+                .unwrap_or_default();
             (lines, self.log_revision, None)
         } else {
             match logs.file.as_ref().map(|f| (&f.tail, f.stamp)) {
