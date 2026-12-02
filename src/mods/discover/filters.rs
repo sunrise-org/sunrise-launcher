@@ -81,7 +81,7 @@ impl Launcher {
     ) -> Div {
         let header = (!self.discover_sidebar_shown()).then(|| self.discover_header(tab, cx));
         // Smaller blocks than the profile's banner: the whole scene fits the short band.
-        let scene = self.banner_design_at(4.);
+        let scene = self.band_scene(4.);
         div()
             .size_full()
             .flex()
