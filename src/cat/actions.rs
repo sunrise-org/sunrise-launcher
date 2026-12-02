@@ -426,5 +426,25 @@ pub(super) fn actions() -> Vec<Action> {
                 whole(3800., Sit, &[]),
             ],
         ),
+        // Two cats back to back raise their tails and cross them into a heart, with a slow
+        // blink. No cat picks it on its own: a pair plays it together (`friend`).
+        act(
+            "heart",
+            Sit,
+            None,
+            vec![
+                over(0., &[]),
+                over(900., HEART),
+                over(1500., HEART),
+                over(1800., &[(TAIL_HEART, 1.), (EYES, 0.)]),
+                over(2400., &[(TAIL_HEART, 1.), (EYES, 0.)]),
+                over(2700., HEART),
+                over(3500., HEART),
+                over(4250., &[]),
+            ],
+        ),
     ]
 }
+
+/// The tail of the heart: raised high, its tip hooked over (as Sunny Lyrics' heart has it).
+const HEART: &[(usize, f32)] = &[(TAIL_HEART, 1.)];

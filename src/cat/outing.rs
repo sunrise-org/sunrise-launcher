@@ -11,16 +11,16 @@ pub(super) const SIZE: f32 = 2.;
 pub(crate) const BELOW_FEET: f32 = 3. * SIZE;
 pub(super) const WIDTH: f32 = W as f32 * SIZE;
 /// A cat acting in place is drawn 12 times a second, a cat on the move 25 times.
-const FRAME: Duration = Duration::from_millis(83);
-const STEP_FRAME: Duration = Duration::from_millis(40);
+pub(super) const FRAME: Duration = Duration::from_millis(83);
+pub(super) const STEP_FRAME: Duration = Duration::from_millis(40);
 /// The cat's lane runs this far under Play's edge, so the cat comes out from behind the button.
 pub(crate) const UNDER: f32 = 8.;
 /// A peek shows the head and chest, and lasts this long.
 pub(super) const PEEK_OUT: f32 = 44.;
 const PEEK: f32 = 4200.;
 /// Walking: pixels a millisecond, and the leg swing that keeps the paws from sliding at that pace.
-const SPEED: f32 = 0.055;
-const STRIDE: f32 = 0.012;
+pub(super) const SPEED: f32 = 0.055;
+pub(super) const STRIDE: f32 = 0.012;
 /// Sleeping on Play: the climb up from behind the button, curling up, and uncurling again, in
 /// ms. A cat that has to leave at once drops back behind the button in `DROP`.
 pub(super) const CLIMB: f32 = 800.;
@@ -82,6 +82,9 @@ pub(super) struct Outing {
     pub(super) bubble: Option<Bubble>,
     /// It is leaving for good (the last of its lines): how long it stays away, in ms.
     away_for: Option<[f32; 2]>,
+    /// Turned round to face Play, its back to a friend, for the heart: it waits like that
+    /// and doesn't leave until the heart is over.
+    pub(super) turned: bool,
 }
 
 fn ease(k: f32) -> f32 {
@@ -99,6 +102,7 @@ impl Outing {
             talk: Talk::default(),
             bubble: None,
             away_for: None,
+            turned: false,
         }
     }
 
@@ -132,6 +136,7 @@ impl Outing {
     pub(super) fn hide(&mut self, now: f32) {
         let away = self.away_for.take().unwrap_or([60000., 200000.]);
         self.bubble = None;
+        self.turned = false;
         self.scene = Scene::Away {
             until: now + self.cat.random.span(away),
         };
@@ -244,11 +249,16 @@ impl Outing {
                 }
             }
             Scene::Visit { at, until } => {
-                self.cat.advance(now);
-                // It goes home when its time is up, but never mid-action and never asleep.
+                // Turned for the heart, it holds still until the heart plays.
+                if !self.turned || self.cat.playing.is_some() {
+                    self.cat.advance(now);
+                }
+                // It goes home when its time is up, but never mid-action, never asleep and
+                // never in the middle of a heart.
                 if (now >= until || at > room)
                     && self.cat.playing.is_none()
                     && self.cat.state == State::Sit
+                    && !self.turned
                 {
                     self.scene = Scene::Walk {
                         from: at,
@@ -319,7 +329,7 @@ impl Outing {
             Scene::Visit { at, .. } => Some(View {
                 out: at,
                 pose: self.cat.pose(now),
-                left: true,
+                left: !self.turned,
                 pettable: self.away_for.is_none(),
                 perch: None,
             }),
@@ -358,6 +368,9 @@ fn until_ms(ms: f32) -> Duration {
     Duration::from_secs_f32(ms.max(0.) / 1000.)
 }
 
+/// A picture of a cat as drawn: its pose, scale and facing, and the image.
+pub(super) type Shown = (Pose, usize, bool, Arc<RenderImage>);
+
 #[derive(Default)]
 pub(crate) struct CatState {
     pub(super) cat: Option<Outing>,
@@ -367,7 +380,12 @@ pub(crate) struct CatState {
     /// The width of the cat's lane as last laid out.
     pub(super) lane: std::rc::Rc<std::cell::Cell<f32>>,
     /// The picture on screen, and the pose, scale and facing it was drawn for.
-    pub(super) shown: Option<(Pose, usize, bool, Arc<RenderImage>)>,
+    pub(super) shown: Option<Shown>,
+    /// A friend that came along on this visit, and its picture.
+    pub(super) friend: Option<super::friend::Friend>,
+    pub(super) friend_shown: Option<Shown>,
+    /// Whether this visit has had its chance of a friend.
+    pub(super) friend_asked: bool,
     /// When the pending wake fires: one timer at a time.
     pub(super) wake: Option<Instant>,
 }
@@ -379,12 +397,18 @@ pub(super) fn cat_out(shown: bool, still: bool) -> bool {
 }
 
 impl CatState {
-    /// The cat is switched off: nothing of it is kept, no timer is due, and the picture it last
-    /// drew is handed back to be dropped.
-    pub(super) fn switch_off(&mut self) -> Option<Arc<RenderImage>> {
+    /// The cat is switched off: nothing of it is kept, no timer is due, and the pictures it
+    /// last drew (its friend's too) are handed back to be dropped.
+    pub(super) fn switch_off(&mut self) -> Vec<Arc<RenderImage>> {
         self.cat = None;
+        self.friend = None;
+        self.friend_asked = false;
         self.seen = None;
         self.wake = None;
-        self.shown.take().map(|(_, _, _, image)| image)
+        [self.shown.take(), self.friend_shown.take()]
+            .into_iter()
+            .flatten()
+            .map(|(_, _, _, image)| image)
+            .collect()
     }
 }

@@ -124,6 +124,8 @@ impl Random {
 pub(super) enum Playing {
     Own(usize),
     Petted(Action),
+    /// One of its actions played with another cat, so at one shared pace, not its own.
+    Together(usize),
 }
 
 pub(super) struct Cat {
@@ -202,7 +204,7 @@ impl Cat {
         self.playing.as_ref().map(|(playing, started)| {
             (
                 match playing {
-                    Playing::Own(i) => &self.actions[*i],
+                    Playing::Own(i) | Playing::Together(i) => &self.actions[*i],
                     Playing::Petted(action) => action,
                 },
                 *started,
@@ -231,10 +233,38 @@ impl Cat {
         })
     }
 
+    /// Starts the action `name` now, whatever the cat was about (the pair's heart). False when
+    /// there is no such action or the cat isn't in the state it starts from.
+    pub(super) fn play(&mut self, name: &str, now: f32) -> bool {
+        let Some(i) = self
+            .actions
+            .iter()
+            .position(|a| a.name == name && a.from == self.state)
+        else {
+            return false;
+        };
+        self.idle = None;
+        self.playing = Some((Playing::Together(i), now));
+        true
+    }
+
+    /// How fast what is playing goes: the cat's own pace, or the shared one of a pair.
+    fn pace(&self) -> f32 {
+        match self.playing {
+            Some((Playing::Together(_), _)) => 1.,
+            _ => self.ways.pace,
+        }
+    }
+
+    /// Resting, with nothing under way: it can be asked to do something together.
+    pub(super) fn ready(&self) -> bool {
+        self.playing.is_none() && self.idle.is_none() && self.state == State::Sit
+    }
+
     /// Moves the cat's day on to `now` (ms): ends an action that is over, starts the next one.
     pub(super) fn advance(&mut self, now: f32) {
         let playing = self.action().map(|(action, started)| {
-            let end = action.keys.last().map_or(0., Key::at) * self.ways.pace;
+            let end = action.keys.last().map_or(0., Key::at) * self.pace();
             (now - started >= end, action.to, action.name)
         });
         if let Some((over, to, name)) = playing {
@@ -296,7 +326,7 @@ impl Cat {
             }
             return base;
         };
-        let t = (now - started) / self.ways.pace;
+        let t = (now - started) / self.pace();
         let keys = &action.keys;
         let mut i = 0;
         while i + 2 < keys.len() && t > keys[i + 1].at() {

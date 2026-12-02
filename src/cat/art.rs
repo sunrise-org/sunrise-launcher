@@ -22,11 +22,13 @@ pub(super) const TAIL_SWAY: usize = 14;
 pub(super) const TAIL_WRAP: usize = 15;
 pub(super) const ANGER: usize = 16;
 pub(super) const WALK: usize = 17;
+/// The tail raised for the heart: up and back, its tip hooked over (0 to 1).
+pub(super) const TAIL_HEART: usize = 18;
 
-pub(super) type Pose = [f32; 18];
+pub(super) type Pose = [f32; 19];
 
 pub(super) const SIT: Pose = {
-    let mut p = [0.; 18];
+    let mut p = [0.; 19];
     p[EYES] = 1.;
     p[TAIL_CURL] = 0.3;
     p[WALK] = -1.;

@@ -258,6 +258,24 @@ fn layout(p: &Pose, coat: &Coat) -> Layout {
     chest.ry += 1.1 * f;
     head.rx += 0.6 * f;
     neck.r += 1.2 * f;
+    // For the heart the tail goes up and back from the haunch in a long line, its tip hooked
+    // over at the top, so two cats back to back cross theirs into the shape.
+    let tail = {
+        let h = p[TAIL_HEART];
+        let base = haunch.x - haunch.rx * 0.75;
+        let raised = [
+            [base, GY - 4.],
+            [base - 8., GY - 11.],
+            [base - 16., GY - 25.],
+            [base - 4., GY - 22.],
+        ];
+        std::array::from_fn(|i| {
+            [
+                lerp(tail[i][0], raised[i][0], h),
+                lerp(tail[i][1], raised[i][1], h),
+            ]
+        })
+    };
     Layout {
         haunch,
         chest,

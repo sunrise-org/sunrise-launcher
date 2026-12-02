@@ -163,7 +163,7 @@ fn the_cat_stays_away_when_switched_off_or_under_reduced_motion() {
         wake: Some(Instant::now() + Duration::from_millis(40)),
         ..CatState::default()
     };
-    assert!(state.switch_off().is_none(), "no picture was drawn yet");
+    assert!(state.switch_off().is_empty(), "no picture was drawn yet");
     assert!(state.cat.is_none() && state.seen.is_none() && state.wake.is_none());
 }
 
@@ -183,10 +183,10 @@ fn a_cat_switched_off_keeps_nothing_and_schedules_nothing() {
         )),
         ..CatState::default()
     };
-    assert!(state.switch_off().is_some());
+    assert_eq!(state.switch_off().len(), 1);
     assert!(state.cat.is_none() && state.seen.is_none() && state.wake.is_none());
     assert!(state.shown.is_none());
-    assert!(state.switch_off().is_none());
+    assert!(state.switch_off().is_empty());
 }
 
 #[test]
@@ -373,4 +373,59 @@ fn every_coat_draws_a_cat_in_each_rest_pose() {
             assert!(opaque > 200, "a coat drew only {opaque} pixels");
         }
     }
+}
+
+#[test]
+fn a_friend_comes_along_makes_the_heart_and_goes_home_with_the_first_cat() {
+    // A seed whose visit brings a friend with a heart.
+    let (mut host, mut friend) = (0..400)
+        .find_map(|seed| {
+            let mut host = Outing::new(&TABBY_WAYS, seed, 0.);
+            host.scene = Scene::Visit {
+                at: 120.,
+                until: 90_000.,
+            };
+            let friend = super::friend::Friend::maybe(&mut host, 120., 900., 0.)?;
+            friend.hearts().then_some((host, friend))
+        })
+        .expect("some visit brings a friend that makes a heart");
+    let (mut now, mut hearted, mut turned) = (0., false, false);
+    while now < 60_000. {
+        host.step(now, 900., false);
+        assert!(
+            friend.step(&mut host, now),
+            "the friend stays while the first cat visits"
+        );
+        turned |= host.turned;
+        let both = [host.cat.action(), friend.cat.action()]
+            .map(|a| a.is_some_and(|(a, _)| a.name == "heart"));
+        if both[0] || both[1] {
+            assert!(
+                both[0] && both[1],
+                "the two play the heart together at {now}"
+            );
+            hearted = true;
+        }
+        now += 40.;
+    }
+    assert!(
+        turned && hearted,
+        "the first cat turned and they made the heart"
+    );
+    assert!(!host.turned, "and it turned back afterwards");
+    // The first cat walks home; the friend follows and is gone once home.
+    host.scene = Scene::Walk {
+        from: 120.,
+        to: 0.,
+        since: now,
+    };
+    let mut gone = false;
+    for _ in 0..400 {
+        now += 40.;
+        if !friend.step(&mut host, now) {
+            gone = true;
+            break;
+        }
+    }
+    assert!(gone, "the friend went home too");
 }

@@ -13,6 +13,7 @@ mod art;
 mod behaviour;
 mod coats;
 mod drawing;
+mod friend;
 mod outing;
 mod talk;
 #[cfg(test)]
@@ -28,6 +29,7 @@ use art::*;
 use behaviour::*;
 use coats::*;
 use drawing::*;
+use friend::Friend;
 pub(crate) use outing::*;
 use talk::bubble_alpha;
 
@@ -61,7 +63,7 @@ impl Launcher {
         // Switched off, or the player asked for less motion: the cat stays away. Nothing of it
         // is kept and no wake is scheduled, so an idle window draws nothing for it.
         if !cat_out(self.settings.show_cat(), crate::motion::still()) {
-            if let Some(image) = self.ui.cat.switch_off() {
+            for image in self.ui.cat.switch_off() {
                 let _ = window.drop_image(image);
             }
             return (lane_box(beside, lane, None), None);
@@ -104,8 +106,25 @@ impl Launcher {
                 outing.hide(now);
             }
             outing.step(now, room, free);
+            // A visit may bring a friend; it goes when the first cat does.
+            match outing.scene {
+                Scene::Visit { at, .. } if !self.ui.cat.friend_asked => {
+                    self.ui.cat.friend_asked = true;
+                    self.ui.cat.friend = Friend::maybe(outing, at, room, now);
+                }
+                Scene::Away { .. } => self.ui.cat.friend_asked = false,
+                _ => {}
+            }
+            if let Some(friend) = &mut self.ui.cat.friend {
+                if !friend.step(outing, now) {
+                    self.ui.cat.friend = None;
+                }
+            }
         }
-        let after = outing.next_change(now);
+        let after = match &self.ui.cat.friend {
+            Some(friend) => outing.next_change(now).min(friend.next_change(now)),
+            None => outing.next_change(now),
+        };
         let outing_bubble = outing.bubble;
         let coat = outing.cat.ways.coat;
         let view = outing
@@ -118,41 +137,29 @@ impl Launcher {
             return (lane_box(beside, lane, None), None);
         };
         let scale = (SIZE * self.scale).round().max(1.) as usize;
-        let image = match &self.ui.cat.shown {
-            Some((drawn, at, left, image))
-                if *drawn == view.pose && *at == scale && *left == view.left =>
-            {
-                image.clone()
-            }
-            _ => {
-                let small = picture(coat, &view.pose);
-                let mut big = vec![0u8; W * scale * H * scale * 4];
-                for (y, row) in big.chunks_exact_mut(W * scale * 4).enumerate() {
-                    for (x, px) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
-                        // The cat is drawn facing right; facing left is its mirror image.
-                        let x = if view.left {
-                            W - 1 - x / scale
-                        } else {
-                            x / scale
-                        };
-                        let from = (y / scale * W + x) * 4;
-                        px.copy_from_slice(&small.0[from..from + 4]);
-                    }
-                }
-                let frame = image::RgbaImage::from_raw((W * scale) as u32, (H * scale) as u32, big)
-                    .expect("the buffer is the picture's size");
-                let image = Arc::new(RenderImage::new([image::Frame::new(frame)]));
-                if let Some((_, _, _, old)) =
-                    self.ui
-                        .cat
-                        .shown
-                        .replace((view.pose, scale, view.left, image.clone()))
-                {
-                    let _ = window.drop_image(old);
-                }
-                image
-            }
-        };
+        let image = cat_image(
+            &mut self.ui.cat.shown,
+            (coat, &view.pose, view.left),
+            scale,
+            window,
+        );
+        // The friend, when it is out and the bar has room (never on Play).
+        let friend = self
+            .ui
+            .cat
+            .friend
+            .as_ref()
+            .filter(|_| view.perch.is_none())
+            .map(|f| (f.cat.ways.coat, f.view(now)));
+        let friend = friend.map(|(coat, seen)| {
+            let image = cat_image(
+                &mut self.ui.cat.friend_shown,
+                (coat, &seen.pose, seen.left),
+                scale,
+                window,
+            );
+            (seen.out, image)
+        });
         let tall = H as f32 * SIZE;
         // The cat's highest opaque row in this very picture, for the bubble to sit above.
         let spot = outing_bubble.and_then(|_| head_spot(&image, scale));
@@ -183,6 +190,18 @@ impl Launcher {
         }
         // Whole cat pixels, so the picture stays crisp as it moves.
         let out = (view.out / SIZE).round() * SIZE;
+        // The friend is behind the first cat.
+        let mut lane = lane;
+        if let Some((friend_out, image)) = friend {
+            let friend_out = (friend_out / SIZE).round() * SIZE;
+            lane = lane.child(
+                div()
+                    .absolute()
+                    .top(px(0.))
+                    .right(px(friend_out + UNDER - WIDTH))
+                    .child(gpui::img(image).w(px(WIDTH)).h(px(tall))),
+            );
+        }
         let cat = div()
             .id("alt-cat")
             .absolute()
@@ -265,6 +284,39 @@ impl Launcher {
         })
         .detach();
     }
+}
+
+/// The picture of a cat in `coat` and `pose` facing left or not, `scale` screen pixels to a cat
+/// pixel: the one in `shown` when it was drawn for the same, else drawn now (and the old one
+/// dropped).
+fn cat_image(
+    shown: &mut Option<Shown>,
+    (coat, pose, left): (&Coat, &Pose, bool),
+    scale: usize,
+    window: &mut Window,
+) -> Arc<RenderImage> {
+    if let Some((drawn, at, facing, image)) = shown {
+        if drawn == pose && *at == scale && *facing == left {
+            return image.clone();
+        }
+    }
+    let small = picture(coat, pose);
+    let mut big = vec![0u8; W * scale * H * scale * 4];
+    for (y, row) in big.chunks_exact_mut(W * scale * 4).enumerate() {
+        for (x, px) in row.as_chunks_mut::<4>().0.iter_mut().enumerate() {
+            // The cat is drawn facing right; facing left is its mirror image.
+            let x = if left { W - 1 - x / scale } else { x / scale };
+            let from = (y / scale * W + x) * 4;
+            px.copy_from_slice(&small.0[from..from + 4]);
+        }
+    }
+    let frame = image::RgbaImage::from_raw((W * scale) as u32, (H * scale) as u32, big)
+        .expect("the buffer is the picture's size");
+    let image = Arc::new(RenderImage::new([image::Frame::new(frame)]));
+    if let Some((_, _, _, old)) = shown.replace((*pose, scale, left, image.clone())) {
+        let _ = window.drop_image(old);
+    }
+    image
 }
 
 /// How far the bubble's tail tip stays above the cat's highest pixel, in px.
