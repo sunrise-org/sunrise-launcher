@@ -13,7 +13,9 @@ pub(crate) const UUID: &str = "069a79f444e94726a5befca90e38aaf5";
 struct Mock {
     /// Polls left before the token endpoint stops saying authorization_pending.
     pending: usize,
-    refresh_refused: Option<u16>,
+    /// The token endpoint refuses every refresh with this status and OAuth error code (none
+    /// when empty).
+    refresh_refused: Option<(u16, &'static str)>,
     entitlements_refused: Option<u16>,
     xerr: Option<u64>,
     owns_game: bool,
@@ -171,7 +173,11 @@ fn route(mock: &mut Mock, method: &str, path: &str, auth: &str, body: &str) -> (
                 )
             }
             Some("refresh_token") if mock.refresh_refused.is_some() => {
-                reply(mock.refresh_refused.unwrap(), json!({}))
+                let (status, code) = mock.refresh_refused.unwrap();
+                match code {
+                    "" => reply(status, json!({})),
+                    code => reply(status, json!({"error": code})),
+                }
             }
             Some("refresh_token") if form("refresh_token").as_deref() == Some("ms-refresh-1") => {
                 reply(

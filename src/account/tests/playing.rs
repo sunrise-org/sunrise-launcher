@@ -557,11 +557,11 @@ fn status_shows_a_token_past_its_exp_claim_as_needing_refresh() {
 
 #[test]
 fn a_refusal_from_the_services_never_plays_on_a_fresh_kept_token() {
-    // Profile or entitlements 401/403: a refusal, not an outage. The kept token is fresh (no
-    // renewal), Play stops, and the account is marked for sign-in so later presses don't keep
-    // sending the rejected token.
+    // Profile or entitlements 401/403 for the kept token and again for the one renewed after it:
+    // a refusal, not an outage. Play stops, and the account is marked for sign-in so later
+    // presses don't keep sending the rejected token.
     for status in [401, 403] {
-        let (m, ep) = mock(|m| m.profile_answers = [status].into());
+        let (m, ep) = mock(|m| m.profile_answers = [status, status].into());
         let store = MemoryStore::default();
         let mut accounts = signed_in(&store, &secrets("mc-token", true));
         let refused = launch_for_game(&ep, Some("test-client"), &store, &mut accounts)
@@ -601,7 +601,8 @@ fn a_refusal_from_the_services_never_plays_on_a_fresh_kept_token() {
             "rejected token is not re-sent"
         );
     }
-    // A refresh refusal (400..=403) also marks sign-in required and stops offline fallback.
+    // A revoked refresh token (`invalid_grant`, whatever the status) also marks sign-in
+    // required and stops offline fallback.
     for status in [400, 401, 403] {
         let store = MemoryStore::default();
         let near = Secrets {
@@ -609,7 +610,7 @@ fn a_refusal_from_the_services_never_plays_on_a_fresh_kept_token() {
             ..secrets("mc-token", true)
         };
         let mut accounts = signed_in(&store, &near);
-        let (_, ep) = mock(|m| m.refresh_refused = Some(status));
+        let (_, ep) = mock(|m| m.refresh_refused = Some((status, "invalid_grant")));
         let refused = launch_accepted(&ep, Some("test-client"), &store, &mut accounts, UUID)
             .expect_err("a refresh refusal needs sign-in");
         assert!(refused
@@ -627,6 +628,61 @@ fn a_refusal_from_the_services_never_plays_on_a_fresh_kept_token() {
     let mut accounts = signed_in(&store, &secrets("mc-token", true));
     let pass = launch_for_game(&ep, Some("test-client"), &store, &mut accounts).unwrap();
     assert_eq!(pass.session.unwrap().1.minecraft_token, "mc-token");
+}
+
+#[test]
+fn a_refused_kept_token_is_renewed_before_the_sign_in_ends() {
+    // The services drop a Minecraft token before its time: the refresh token still works, so
+    // the launcher renews and plays instead of asking the player to sign in again.
+    for status in [401, 403] {
+        let (_, ep) = mock(|m| m.profile_answers = [status].into());
+        let store = MemoryStore::default();
+        let mut accounts = signed_in(&store, &secrets("mc-token", true));
+        let pass = launch_for_game(&ep, Some("test-client"), &store, &mut accounts)
+            .expect("a renewed token plays");
+        assert!(pass.session.is_some());
+        let kept = kept(&store);
+        assert!(!kept.sign_in_required);
+        assert_eq!(kept.refresh_token, "ms-refresh-2", "renewed, not refused");
+        assert_eq!(session::status(&store, UUID).state, session::State::Ready);
+    }
+}
+
+#[test]
+fn a_passing_refresh_error_keeps_the_sign_in() {
+    // OAuth sends every error as a 400: one that isn't about the refresh token itself, or a
+    // refusal with no code at all (a proxy, a captive portal), is an outage. The sign-in stays,
+    // the token still good plays, and the next renewal tries again.
+    for refused in [
+        (400, "temporarily_unavailable"),
+        (400, "server_error"),
+        (400, ""),
+        (403, ""),
+    ] {
+        let store = MemoryStore::default();
+        let near = Secrets {
+            minecraft_expires_at: now() + 1800,
+            ..secrets("mc-token", true)
+        };
+        let mut accounts = signed_in(&store, &near);
+        let (_, ep) = mock(|m| m.refresh_refused = Some(refused));
+        let pass = launch_accepted(&ep, Some("test-client"), &store, &mut accounts, UUID)
+            .unwrap_or_else(|_| panic!("{refused:?} must not end the sign-in"));
+        assert_eq!(pass.session.unwrap().1.minecraft_token, "mc-token");
+        assert!(!kept(&store).sign_in_required, "{refused:?}");
+        let status = session::refresh_with(&ep, Some("test-client"), &store, &notch(), &nowhere());
+        assert_eq!(status.state, session::State::Retry, "{refused:?}");
+        assert!(!kept(&store).sign_in_required, "{refused:?}");
+    }
+    // The answers that do end it, whatever their status.
+    for code in ["interaction_required", "login_required", "consent_required"] {
+        let store = MemoryStore::default();
+        let _accounts = signed_in(&store, &secrets("mc-token", true));
+        let (_, ep) = mock(|m| m.refresh_refused = Some((400, code)));
+        let status = session::refresh_with(&ep, Some("test-client"), &store, &notch(), &nowhere());
+        assert_eq!(status.state, session::State::SignInRequired, "{code}");
+        assert!(kept(&store).sign_in_required, "{code}");
+    }
 }
 
 #[test]

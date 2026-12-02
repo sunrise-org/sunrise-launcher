@@ -391,14 +391,36 @@ fn refresh_ms(ep: &Endpoints, client_id: &str, refresh: &str) -> Result<MsTokens
         ])),
         "Microsoft",
     )?;
-    // A refresh token issued to another app registration (the launcher's client ID changed
-    // since the player signed in) is refused as the client's; only a new sign-in mends it.
-    match (status, v.get("error").and_then(Value::as_str)) {
-        (400..=403, _) | (_, Some("invalid_client" | "unauthorized_client")) => {
-            Err(SignInError::SignInAgain)
-        }
-        _ => ms_tokens(status, &v),
+    let code = v.get("error").and_then(Value::as_str);
+    if status == 200 && code.is_none() {
+        return ms_tokens(status, &v);
     }
+    // Only an answer that says so ends the sign-in: OAuth sends every error as a 400, the passing
+    // ones (`temporarily_unavailable`, `server_error`) too, and marking the account for a new
+    // sign-in on one of those signed players out once a day, at the daily renewal.
+    eprintln!(
+        "Sunrise: Microsoft refused to renew a sign-in (HTTP {status}, {})",
+        code.unwrap_or("no error code")
+    );
+    if code.is_some_and(needs_new_sign_in) {
+        return Err(SignInError::SignInAgain);
+    }
+    Err(SignInError::Unavailable(oauth_error(&v).to_string()))
+}
+
+/// The token endpoint's error codes that only a new sign-in mends: the refresh token is revoked
+/// or expired (`invalid_grant`), Microsoft wants the player at the browser again (`*_required`),
+/// or it was issued to another app registration, the launcher's client ID having changed since.
+fn needs_new_sign_in(code: &str) -> bool {
+    matches!(
+        code,
+        "invalid_grant"
+            | "interaction_required"
+            | "login_required"
+            | "consent_required"
+            | "invalid_client"
+            | "unauthorized_client"
+    )
 }
 
 // ----- Xbox Live, XSTS, Minecraft ----------------------------------------------------------------
@@ -733,7 +755,8 @@ pub(super) fn check_with(
     // back to them (with Microsoft's rotated refresh token and the refusal), so a renewed
     // Minecraft token is kept and played with only once it has passed both checks.
     let mut kept = secrets.clone();
-    if force || renew_due(&secrets) {
+    let renewing = force || renew_due(&secrets);
+    if renewing {
         let renewed = renew(ep, client_id, &mut secrets, progress);
         kept.refresh_token.clone_from(&secrets.refresh_token);
         match renewed {
@@ -755,6 +778,11 @@ pub(super) fn check_with(
         progress(session::Phase::Profile);
         profile(ep, token)
     }) {
+        // The services refused a token this check didn't renew. The refresh token usually
+        // outlives a Minecraft token they dropped, so renew once before ending the sign-in.
+        Err(SignInError::SignInAgain) if !renewing => {
+            check_with(ep, client_id, account, kept, true, progress)
+        }
         Err(e) => {
             kept.sign_in_required = matches!(e, SignInError::SignInAgain);
             Check::NoAnswer(e, kept)
