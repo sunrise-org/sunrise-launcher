@@ -132,6 +132,15 @@ impl Launcher {
                             .bg(rgb(p.warning)),
                     )
                 })
+                // Signed in, the row opens the account menu: its chevron turns with it.
+                .when(!nobody, |d| {
+                    d.child(crate::widgets::motion_bits::chevron(
+                        "account-chip-chevron",
+                        menu_open,
+                        12.,
+                        rgb(p.chrome_muted).into(),
+                    ))
+                })
             });
         block.on_click(cx.listener(move |this, _, _, cx| {
             if this.accounts.accounts.is_empty() {
