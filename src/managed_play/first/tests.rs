@@ -65,7 +65,10 @@ fn interrupted_prepare_retains_the_same_build_and_profile_exclusion() {
             let error = second
                 .prepare(&|_| {})
                 .expect_err("the live child owns this shared base, not just one profile");
-            assert!(error.contains("already being prepared"), "{error}");
+            assert!(
+                error.to_string().contains("already being prepared"),
+                "{error}"
+            );
         }
         "scenario" => {
             fs::create_dir_all(&home).unwrap();
@@ -608,7 +611,7 @@ fn home_read_recovers_the_first_switch_receipt_after_a_killed_commit() {
         ));
         assert!(sunrise_launcher_smod::mod_list::is_enabled(&home, "moths"));
         let edit = profile
-            .begin_edit(|| panic!("the build is already committed"), |_| {})
+            .begin_edit_cancellable(|| panic!("the build is already committed"), |_| {}, None)
             .unwrap();
         let candidate = edit.candidate().unwrap();
         let replacement = package("fireflies", "Fireflies", "2.0");
@@ -715,7 +718,9 @@ fn first_play_preparer_subcommands_keep_admission_and_never_trust_an_unrecorded_
             .begin_first(|| FirstBuild::installed(BUILD), |_| {})
             .unwrap();
         let result = if pass == "needs" {
-            attempt.prepare(&|_| panic!("a second preparer started"))
+            attempt
+                .prepare(&|_| panic!("a second preparer started"))
+                .map_err(String::from)
         } else {
             attempt
                 .commit(BUILD, &native_mods::Cancellation::default())
@@ -967,7 +972,7 @@ fn edits_switch_and_copies_still_hash_the_prepared_files_and_refuse_damage() {
     FULL_VERIFICATIONS.take();
     FAST_VERIFICATIONS.take();
     let edit = profile
-        .begin_edit(|| panic!("the build is already committed"), |_| {})
+        .begin_edit_cancellable(|| panic!("the build is already committed"), |_| {}, None)
         .unwrap();
     let candidate = edit.candidate().unwrap();
     let manifest = format!(
@@ -1026,7 +1031,7 @@ fn edits_switch_and_copies_still_hash_the_prepared_files_and_refuse_damage() {
     counted(
         "edit",
         profile
-            .begin_edit(|| FirstBuild::installed(BUILD), |_| {})
+            .begin_edit_cancellable(|| FirstBuild::installed(BUILD), |_| {}, None)
             .err()
             .expect("edit began on damaged files"),
     );
