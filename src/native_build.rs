@@ -1,6 +1,21 @@
 use super::*;
 
 impl Launcher {
+    /// The build said where it is: the log, the progress line and the build window follow.
+    fn on_native_progress(&mut self, step: &native_mods::Step, cx: &mut Context<Self>) {
+        let shown = step.shown();
+        if self.native_step.as_deref() != Some(shown.as_str()) {
+            let _ = native_mods::append_log(&shown);
+        }
+        self.native_step = Some(shown);
+        self.native_progress = Some(step.progress());
+        if let Some(run) = &mut self.mods_state.build {
+            run.step(step);
+        }
+        // The long compile says which crate it is at, read from its log.
+        self.read_build_crates(cx);
+    }
+
     pub(crate) fn on_native_message(&mut self, msg: Msg, cx: &mut Context<Self>) {
         match msg {
             Msg::NightlyReceiptRetried(warning, result) => {
@@ -9,19 +24,7 @@ impl Launcher {
                 }
                 self.finish_nightly_receipt_retry(&warning, result);
             }
-            Msg::NativeProgress(step) => {
-                let shown = step.shown();
-                if self.native_step.as_deref() != Some(shown.as_str()) {
-                    let _ = native_mods::append_log(&shown);
-                }
-                self.native_step = Some(shown);
-                self.native_progress = Some(step.progress());
-                if let Some(run) = &mut self.mods_state.build {
-                    run.step(&step);
-                }
-                // The long compile says which crate it is at, read from its log.
-                self.read_build_crates(cx);
-            }
+            Msg::NativeProgress(step) => self.on_native_progress(&step, cx),
             Msg::Native(result) => {
                 self.native_cancellation = None;
                 self.native_step = None;
