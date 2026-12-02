@@ -11,7 +11,7 @@ const CHOSEN_EDGE: f32 = 1.5;
 impl Launcher {
     /// A shelf's heading, with a muted note beside it when there is one. `title` and `about` are
     /// English keys.
-    pub(in crate::skins_page) fn section(title: &str, about: &str) -> Div {
+    pub(in super::super) fn section(title: &str, about: &str) -> Div {
         let p = palette();
         div()
             .min_h(px(50.))
@@ -41,7 +41,7 @@ impl Launcher {
     /// One choice on a shelf: a picture, its name and, when given, a small caption under it, on
     /// the card's fill. The chosen one is outlined in the accent ink, its caption in the same
     /// ink. Every tile, skin or cape, is one size.
-    pub(in crate::skins_page) fn tile(
+    pub(in super::super) fn tile(
         &self,
         id: SharedString,
         picture: AnyElement,
@@ -420,7 +420,7 @@ impl Launcher {
 }
 
 /// A skin's arms, in a word for its tile's caption.
-pub(in crate::skins_page) fn arms_word(slim: bool) -> SharedString {
+pub(in super::super) fn arms_word(slim: bool) -> SharedString {
     if slim {
         tr("Slim").into()
     } else {
