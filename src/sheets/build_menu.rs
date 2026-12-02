@@ -42,6 +42,11 @@ impl Launcher {
         } else {
             None
         };
+        // While the game runs the chooser only shows the builds: nothing here can switch the
+        // one in use, and the Versions sheet it opens disables its own actions.
+        let running = self.client.is_some();
+        // Play offers this as Update game, but not while the game runs: the row says it then.
+        let update_out = self.game_update().is_some();
         let playing_target = self.profile_target(instance);
         let active_channel = playing_target
             .as_deref()
@@ -127,6 +132,13 @@ impl Launcher {
                     (_, when) => when.unwrap_or(version),
                 })
             });
+            let version = version.map(|version| {
+                if current && update_out {
+                    trf("{version} · Update available", &[("version", &version)])
+                } else {
+                    version
+                }
+            });
             let unavailable_row = is_pack || version.is_none();
             // A Stable profile plays Nightly until Stable has a build; say so on the row it
             // will move to, rather than marking a row that can't play.
@@ -144,10 +156,10 @@ impl Launcher {
                     version.unwrap_or_else(|| unavailable.into()),
                 )
                 .when(unavailable_row, |d| d.opacity(0.5))
-                .when(unavailable_row || current, |d| {
+                .when(unavailable_row || current || running, |d| {
                     d.cursor_default().tab_stop(false)
                 })
-                .when(!unavailable_row && !current, |d| {
+                .when(!unavailable_row && !current && !running, |d| {
                     d.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.switch_channel(channel);
                         cx.notify();
@@ -180,6 +192,7 @@ impl Launcher {
             .min_h_0()
             .overflow_y_scroll()
             .track_scroll(&crate::frame::scrolls("build-list"))
+            .children(running.then(|| muted(tr("Close the game to change builds."))))
             .children(status.map(muted))
             .child(list);
         let body = div()

@@ -822,8 +822,10 @@ impl Launcher {
                 .absolute()
                 .inset_0(),
             )
+            // It opens while the game runs, to see the builds; the chooser then picks nothing
+            // (`build_sheet`).
             .on_click(cx.listener(|this, _, _, cx| {
-                if !this.launch_busy() && this.client.is_none() {
+                if !this.launch_busy() {
                     this.open_sheet(Sheet::Build);
                 }
                 cx.notify();
