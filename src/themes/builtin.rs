@@ -83,8 +83,8 @@ pub const DAWN_DARK: Night = Night {
     ink: 0xf2ece8,
     ink_soft: 0xd6ccc7,
     muted: 0xb3a9a4,
-    accent: 0xd35a28,
-    accent_hi: 0xf6b98c,
+    accent: 0xc2552d,
+    accent_hi: 0xf2bc96,
     on_accent: 0xffffff,
     success: 0x7dc98c,
     warn: 0xefc56e,
@@ -184,7 +184,7 @@ pub const DAWN_THEME: Theme = Theme {
     name: "Sunrise",
     description: "Warm charcoal and orange",
     sky: DAWN_DARK.sky,
-    accent: ThemeAccent::Colour(0xd35a28),
+    accent: ThemeAccent::Colour(0xc2552d),
     palette: Some(&DAWN_DARK),
     // Only reached when the look is forced light (`SUNRISE_LAUNCHER_APPEARANCE=light`); the
     // light look a player picks is `DAWN_LIGHT_THEME`.

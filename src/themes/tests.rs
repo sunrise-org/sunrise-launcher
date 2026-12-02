@@ -401,8 +401,8 @@ fn the_gallery_lists_eight_themes_in_order() {
     for t in GALLERY {
         assert!(THEMES.iter().any(|known| known.id == t.id), "{}", t.id);
     }
-    // Sunrise and Daybreak are the palettes they always were.
-    assert_eq!(DAWN_THEME.palette.map(|p| p.page), Some(0x2b2324));
+    // Sunrise's dark look is Charcoal (the rework's palette); Daybreak is what it always was.
+    assert_eq!(DAWN_THEME.palette.map(|p| p.page), Some(0x211e1c));
     assert_eq!(DAWN_LIGHT_THEME.palette.map(|p| p.page), Some(0xf7f1ee));
 }
 
