@@ -148,25 +148,52 @@ impl Launcher {
             this.open_add_from_source();
             cx.notify();
         }));
-        let actions = div()
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .child(add)
-            .child(self.profile_picker(cx))
-            .into_any_element();
+        // Narrow, what the filter column holds on a wide window stands over the list: the
+        // profile it installs into with Installed and Add from source beside it, then the kinds.
+        let installed = button(
+            "alt-discover-installed-narrow",
+            tr("Installed"),
+            Look::new(Style::Ghost, Size::Medium).icon("package-01"),
+        )
+        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+            this.open_installed(tab);
+            cx.notify();
+        }));
         div()
             .flex()
             .flex_col()
             .gap(px(8.))
-            .child(crate::widgets::nav::page_head(
-                tr("Discover"),
-                Some(actions),
-            ))
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(8.))
+                    .child(div().min_w_0().child(self.profile_picker(cx)))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .gap(px(4.))
+                            .child(installed)
+                            .child(add),
+                    ),
+            )
             .child(crate::widgets::nav::tab_row(
                 self.kind_tabs(tab, cx).seen(),
-                Some(self.installed_link(tab, cx).into_any_element()),
+                None,
             ))
+    }
+
+    /// What a profile already has of `tab`'s kind: its tab on Home, or the Packs shelves.
+    fn open_installed(&mut self, tab: KindTab) {
+        match tab {
+            KindTab::Mods => self.show_home_tab(Collection::Mods),
+            KindTab::Resource => self.show_home_tab(Collection::Resource),
+            KindTab::Shader => self.show_home_tab(Collection::Shader),
+            KindTab::Data => self.choose_view(Page::Packs),
+        }
     }
 
     /// The top of the filter column on a wide window: the profile things are installed into,
@@ -309,12 +336,7 @@ impl Launcher {
                 c(p.muted),
             ))
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                match tab {
-                    KindTab::Mods => this.show_home_tab(Collection::Mods),
-                    KindTab::Resource => this.show_home_tab(Collection::Resource),
-                    KindTab::Shader => this.show_home_tab(Collection::Shader),
-                    KindTab::Data => this.choose_view(Page::Packs),
-                }
+                this.open_installed(tab);
                 cx.notify();
             }))
     }
@@ -453,7 +475,6 @@ impl Launcher {
     /// dropdown, then the switch that keeps to what fits (off: show all) and the sort dropdown.
     pub(in crate::mods) fn filter_bar(
         &self,
-        search: Stateful<Div>,
         category_menu: Div,
         show_all: bool,
         flip_show_all: fn(&mut Launcher),
@@ -484,18 +505,10 @@ impl Launcher {
             .items_center()
             .justify_between()
             .gap(px(12.))
-            // Search and categories keep their own widths: with too little room the switch and
-            // the sort wrap to a line of their own, instead of the fields squeezing under them.
-            .child(
-                div()
-                    .flex()
-                    .flex_auto()
-                    .flex_shrink_0()
-                    .items_center()
-                    .gap(px(12.))
-                    .child(search)
-                    .child(category_menu),
-            )
+            // The categories keep their own width: with too little room the switch and the sort
+            // wrap to a line of their own, instead of squeezing under it. The search is in the
+            // band above, at every width.
+            .child(div().flex().flex_none().child(category_menu))
             .child(
                 div()
                     .flex()

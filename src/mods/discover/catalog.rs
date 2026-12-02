@@ -110,7 +110,6 @@ impl Launcher {
             (Some(band_search(search)), None, Some(sort_menu))
         } else {
             let row = self.filter_bar(
-                search,
                 category_menu,
                 f.show_all,
                 |this| {
@@ -120,7 +119,7 @@ impl Launcher {
                 sort_menu,
                 cx,
             );
-            (None, Some(row), None)
+            (Some(band_search(search)), Some(row), None)
         };
         let page = self.discover_shell(KindTab::Mods, band, cx);
         let mut body = div()

@@ -267,7 +267,7 @@ impl Launcher {
 
     /// The filter row of a narrow window, the one Mods › Discover draws: a category of the
     /// scope, Show all, sort. Each choice searches again.
-    fn pack_filter_bar(&self, search: Stateful<Div>, cx: &mut Context<Self>) -> Div {
+    fn pack_filter_bar(&self, cx: &mut Context<Self>) -> Div {
         let current = self.mods_state.packs.filters.category.clone();
         let options: Vec<MenuOption> = std::iter::once((
             tr("All categories").into(),
@@ -292,7 +292,6 @@ impl Launcher {
             cx,
         );
         self.filter_bar(
-            search,
             category_menu,
             self.mods_state.packs.filters.show_all,
             flip_pack_fit,
@@ -545,7 +544,11 @@ impl Launcher {
             let head = results_head(Some(from), self.pack_sort_menu(cx)).into_any_element();
             (Some(band_search(search)), None, head)
         } else {
-            (None, Some(self.pack_filter_bar(search, cx)), from)
+            (
+                Some(band_search(search)),
+                Some(self.pack_filter_bar(cx)),
+                from,
+            )
         };
         let page = self.discover_shell(KindTab::from_scope(scope), band, cx);
         let body = self.pack_body(shared.as_deref(), cx);
