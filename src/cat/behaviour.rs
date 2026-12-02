@@ -136,6 +136,46 @@ pub(super) struct Cat {
     next_blink: f32,
     last: &'static str,
     last_at: Vec<f32>,
+    /// The tail's idle loop: when the one under way began, when the next may, and this cat's
+    /// own pace for it, so two cats never sway in step.
+    pub(super) idle: Option<f32>,
+    idle_next: f32,
+    idle_pace: f32,
+}
+
+/// The tail between actions, as Sunny Lyrics' cats move it: a slow sway sitting, a twitch of
+/// the tip in a loaf, a tiny flick asleep. Each loop starts and ends on the rest pose, and is
+/// followed by a pause (ms, at pace 1).
+struct Idle {
+    length: f32,
+    sway: f32,
+    pause: [f32; 2],
+}
+
+fn idle(state: State) -> Idle {
+    match state {
+        State::Sit => Idle {
+            length: 2600.,
+            sway: 0.55,
+            pause: [300., 2200.],
+        },
+        State::Loaf => Idle {
+            length: 900.,
+            sway: 0.35,
+            pause: [2500., 8000.],
+        },
+        State::Sleep => Idle {
+            length: 700.,
+            sway: 0.15,
+            pause: [5000., 14000.],
+        },
+    }
+}
+
+/// How far the tail is from rest `k` (0 to 1) through a loop: out and back, softly at both ends.
+fn sway_at(k: f32) -> f32 {
+    let k = unit(k);
+    (std::f32::consts::TAU * k).sin() * (std::f32::consts::PI * k).sin()
 }
 
 impl Cat {
@@ -147,11 +187,14 @@ impl Cat {
             state: State::Sit,
             next_at: random.span(ways.rest),
             next_blink: random.span(ways.blink_every),
-            random,
             playing: None,
             last: "",
             last_at: vec![f32::MIN; actions.len()],
             actions,
+            idle: None,
+            idle_next: random.span([0., 1500.]),
+            idle_pace: 0.8 + 0.45 * random.span([0., 1.]),
+            random,
         }
     }
 
@@ -209,6 +252,13 @@ impl Cat {
             }
             self.playing = None;
             self.next_at = now + self.random.span(self.ways.rest);
+        } else if let Some(since) = self.idle {
+            // An action waits for the tail to come back to rest.
+            let way = idle(self.state);
+            if now - since >= way.length * self.idle_pace {
+                self.idle = None;
+                self.idle_next = now + self.random.span(way.pause) * self.idle_pace;
+            }
         } else if now >= self.next_at {
             match self.choose(now) {
                 Some(i) => self.playing = Some((Playing::Own(i), now)),
@@ -217,21 +267,33 @@ impl Cat {
         } else if now >= self.next_blink && self.state == State::Sit {
             self.playing = Some((Playing::Own(0), now));
             self.next_blink = now + self.random.span(self.ways.blink_every);
+        } else if now >= self.idle_next {
+            self.idle = Some(now);
         }
     }
 
     /// When the cat next needs a look: now while it moves, else when it next does something.
     pub(super) fn next_change(&self) -> Option<f32> {
-        match self.playing {
+        let next = match self.playing {
+            Some(_) => return None,
+            None if self.state == State::Sit => self.next_at.min(self.next_blink),
+            None => self.next_at,
+        };
+        // The tail moving is a frame at the acting pace; resting, the next loop is a change.
+        match self.idle {
             Some(_) => None,
-            None if self.state == State::Sit => Some(self.next_at.min(self.next_blink)),
-            None => Some(self.next_at),
+            None => Some(next.min(self.idle_next)),
         }
     }
 
     pub(super) fn pose(&self, now: f32) -> Pose {
-        let base = rest(self.state);
+        let mut base = rest(self.state);
         let Some((action, started)) = self.action() else {
+            if let Some(since) = self.idle {
+                let way = idle(self.state);
+                base[TAIL_SWAY] +=
+                    way.sway * sway_at((now - since) / (way.length * self.idle_pace));
+            }
             return base;
         };
         let t = (now - started) / self.ways.pace;

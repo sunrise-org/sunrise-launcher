@@ -6,7 +6,8 @@
 //! Its look and its ways are the Sunrise site's, ported from sunrise-org/sunny
 //! (`frontend/site/art/`: `cat.ts` for the poses and coats, `cat-actions.ts` for what it does and
 //! how it takes being petted, `core.ts` for the pixel helpers). The site's cat breathes all the
-//! time; this one holds still between actions, so a resting cat costs no frames.
+//! time; this one only moves its tail between actions, now and then (after Joeypc6's Sunny Lyrics
+//! cats), and holds still in between, so a resting cat costs no frames most of the time.
 mod actions;
 mod art;
 mod behaviour;

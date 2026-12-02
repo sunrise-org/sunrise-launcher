@@ -90,10 +90,7 @@ fn a_resting_cat_asks_for_no_frames_until_it_next_does_something() {
     let mut cat = Cat::new(&TABBY_WAYS, 7);
     cat.advance(0.);
     let next = cat.next_change().expect("a resting cat waits");
-    assert!(
-        next >= 4000.,
-        "the first rest or blink is seconds away: {next}"
-    );
+    assert!(next > 0., "its tail waits a moment before it sways: {next}");
     assert_eq!(
         cat.pose(0.),
         cat.pose(next - 1.),
@@ -101,6 +98,29 @@ fn a_resting_cat_asks_for_no_frames_until_it_next_does_something() {
     );
     cat.advance(next);
     assert!(cat.next_change().is_none(), "then it moves, frame by frame");
+}
+
+#[test]
+fn the_tail_sways_back_to_rest_before_the_cat_does_anything_else() {
+    let mut cat = Cat::new(&SIAMESE_WAYS, 4);
+    let rest_pose = rest(State::Sit);
+    let mut now = 0.;
+    let mut swayed = false;
+    // A minute of the cat's day, a frame at a time: whenever an action starts, the tail is
+    // back at rest; in between it moves.
+    while now < 60_000. {
+        let before = cat.action().is_some();
+        cat.advance(now);
+        let pose = cat.pose(now);
+        if cat.action().is_none() && pose[TAIL_SWAY] != rest_pose[TAIL_SWAY] {
+            swayed = true;
+        }
+        if !before && cat.action().is_some() {
+            assert!(cat.idle.is_none(), "an action began mid-sway at {now}");
+        }
+        now += 83.;
+    }
+    assert!(swayed, "the tail never moved between actions");
 }
 
 #[test]
