@@ -10,53 +10,88 @@ pub(super) struct Ways {
     blink_every: [f32; 2],
 }
 
+/// What a curious, alert cat likes doing (the Siamese's ways).
+const CURIOUS: &[(&str, f32)] = &[
+    ("look at you", 3.),
+    ("head tilt", 3.),
+    ("ear flick", 4.),
+    ("tail flick", 3.),
+    ("lick paw", 1.),
+    ("yawn", 0.6),
+    ("lie down", 0.35),
+    ("doze off", 0.4),
+    ("slow blink", 1.),
+    ("wake and sit up", 1.2),
+    ("watch a bird", 3.),
+    ("groom chest", 1.),
+    ("big stretch", 0.8),
+    ("dream", 1.),
+];
+
+/// What a sleepy, slow cat likes doing (the tabby's ways).
+const SLEEPY: &[(&str, f32)] = &[
+    ("yawn", 2.5),
+    ("lick paw", 2.),
+    ("lie down", 1.8),
+    ("doze off", 2.5),
+    ("look at you", 1.),
+    ("ear flick", 2.),
+    ("tail flick", 1.),
+    ("head tilt", 0.4),
+    ("slow blink", 2.),
+    ("wake and sit up", 0.5),
+    ("watch a bird", 0.6),
+    ("groom chest", 2.),
+    ("big stretch", 1.6),
+    ("dream", 2.5),
+];
+
+/// A cat in `coat` with the Siamese's curious ways.
+const fn curious(coat: &'static Coat) -> Ways {
+    Ways {
+        coat,
+        weights: CURIOUS,
+        rest: [2500., 6500.],
+        pace: 1.,
+        blink_every: [2500., 5500.],
+    }
+}
+
+/// A cat in `coat` with the tabby's sleepy ways.
+const fn sleepy(coat: &'static Coat) -> Ways {
+    Ways {
+        coat,
+        weights: SLEEPY,
+        rest: [4500., 11000.],
+        pace: 1.3,
+        blink_every: [4000., 8000.],
+    }
+}
+
 /// The Siamese is curious and alert.
-pub(super) const SIAMESE_WAYS: Ways = Ways {
-    coat: &SIAMESE,
-    weights: &[
-        ("look at you", 3.),
-        ("head tilt", 3.),
-        ("ear flick", 4.),
-        ("tail flick", 3.),
-        ("lick paw", 1.),
-        ("yawn", 0.6),
-        ("lie down", 0.35),
-        ("doze off", 0.4),
-        ("slow blink", 1.),
-        ("wake and sit up", 1.2),
-        ("watch a bird", 3.),
-        ("groom chest", 1.),
-        ("big stretch", 0.8),
-        ("dream", 1.),
-    ],
-    rest: [2500., 6500.],
-    pace: 1.,
-    blink_every: [2500., 5500.],
-};
+pub(super) const SIAMESE_WAYS: Ways = curious(&SIAMESE);
 
 /// The tabby is sleepy and slow.
-pub(super) const TABBY_WAYS: Ways = Ways {
-    coat: &TABBY,
-    weights: &[
-        ("yawn", 2.5),
-        ("lick paw", 2.),
-        ("lie down", 1.8),
-        ("doze off", 2.5),
-        ("look at you", 1.),
-        ("ear flick", 2.),
-        ("tail flick", 1.),
-        ("head tilt", 0.4),
-        ("slow blink", 2.),
-        ("wake and sit up", 0.5),
-        ("watch a bird", 0.6),
-        ("groom chest", 2.),
-        ("big stretch", 1.6),
-        ("dream", 2.5),
-    ],
-    rest: [4500., 11000.],
-    pace: 1.3,
-    blink_every: [4000., 8000.],
-};
+pub(super) const TABBY_WAYS: Ways = sleepy(&TABBY);
+
+/// Every cat that can come out: the site's two, then the twelve other coats. The ones that
+/// rest lying down are the sleepy kind.
+pub(super) static CATS: [Ways; 14] = [
+    TABBY_WAYS,
+    SIAMESE_WAYS,
+    sleepy(&RAGDOLL),
+    curious(&BLACK),
+    curious(&TUXEDO),
+    sleepy(&CALICO),
+    sleepy(&GINGER),
+    curious(&BRITISH),
+    curious(&WHITE),
+    curious(&MAINE_COON),
+    curious(&SPHYNX),
+    sleepy(&SNOWSHOE),
+    sleepy(&PERSIAN),
+    curious(&NORWEGIAN),
+];
 
 impl Ways {
     fn weight(&self, name: &str) -> f32 {

@@ -10,6 +10,7 @@
 mod actions;
 mod art;
 mod behaviour;
+mod coats;
 mod drawing;
 mod outing;
 mod talk;
@@ -24,6 +25,7 @@ use std::time::{Duration, Instant};
 use actions::*;
 use art::*;
 use behaviour::*;
+use coats::*;
 use drawing::*;
 pub(crate) use outing::*;
 use talk::bubble_alpha;
@@ -83,12 +85,8 @@ impl Launcher {
             let seed = std::time::SystemTime::now()
                 .duration_since(std::time::UNIX_EPOCH)
                 .map_or(4, |d| d.as_millis() as u64);
-            // One of the site's two cats, a different one from launch to launch.
-            let ways = if seed.is_multiple_of(2) {
-                &SIAMESE_WAYS
-            } else {
-                &TABBY_WAYS
-            };
+            // One of the fourteen coats, a different one from launch to launch.
+            let ways = &CATS[(seed % CATS.len() as u64) as usize];
             let mut outing = Outing::new(ways, seed, 0.);
             outing.scene = Scene::Away {
                 until: outing.cat.random.span([15000., 40000.]),

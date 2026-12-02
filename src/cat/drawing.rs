@@ -1,4 +1,6 @@
 //! Drawing a pose: the pixel helpers, the layout of its parts, and the picture.
+mod markings;
+
 use super::*;
 
 pub(super) type Rgb = [f32; 3];
@@ -248,6 +250,14 @@ fn layout(p: &Pose, coat: &Coat) -> Layout {
             ],
         ]
     };
+    // Long hair fills the body out: a ruff at the chest, trousers at the haunch, fuller cheeks.
+    let f = coat.fluff;
+    haunch.rx += 1. * f;
+    haunch.ry += 0.8 * f;
+    chest.rx += 1.5 * f;
+    chest.ry += 1.1 * f;
+    head.rx += 0.6 * f;
+    neck.r += 1.2 * f;
     Layout {
         haunch,
         chest,
@@ -259,7 +269,10 @@ fn layout(p: &Pose, coat: &Coat) -> Layout {
         hind_near,
         foot,
         tail,
-        tail_r: [1.75 * coat.tail_width, 1.05 * coat.tail_width],
+        tail_r: [
+            1.75 * coat.tail_width * (1. + 0.8 * coat.fluff),
+            1.05 * coat.tail_width * (1. + 1.8 * coat.fluff),
+        ],
     }
 }
 
@@ -392,6 +405,7 @@ fn draw_cat(out: &mut Pixels, coat: &Coat, p: &Pose, oy: i32) {
             tail_t[y * CAT_W + x] = tt;
         }
     }
+    markings::fur(&mut label, coat.fluff);
     let at = |x: i32, y: i32| {
         if x < 0 || y < 0 || x >= CAT_W as i32 || y >= CAT_H as i32 {
             Part::None
@@ -450,6 +464,8 @@ fn draw_cat(out: &mut Pixels, coat: &Coat, p: &Pose, oy: i32) {
                     c = coat.mark;
                 }
             }
+            let front = r == Part::Chest && px > l.chest.x + 1.2 && py > l.chest.y - 3.;
+            c = markings::marked(coat, r, (px, py), front, walking, c);
             // Underside and far leg in shade; the top edge catches the light.
             let below = at(x, y + 2) == Part::None || at(x, y + 1) == Part::None;
             if r == Part::FarLeg {

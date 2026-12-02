@@ -337,3 +337,20 @@ mod talk {
         assert!(matches!(outing.scene, Scene::Away { until } if until - now >= 19_000.));
     }
 }
+
+#[test]
+fn every_coat_draws_a_cat_in_each_rest_pose() {
+    for ways in &CATS {
+        for state in [State::Sit, State::Loaf, State::Sleep] {
+            let picture = picture(ways.coat, &rest(state));
+            let opaque = picture
+                .0
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .filter(|px| px[3] == 255)
+                .count();
+            assert!(opaque > 200, "a coat drew only {opaque} pixels");
+        }
+    }
+}

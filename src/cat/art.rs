@@ -51,9 +51,15 @@ pub(super) struct Coat {
     pub(super) nose: Rgb,
     pub(super) inner_ear: Rgb,
     pub(super) outline: Rgb,
-    /// Dark points (the Siamese), else stripes.
+    /// Dark points (the Siamese), else stripes. A coat without stripes has `mark` as its base.
     pub(super) points: bool,
     pub(super) tail_width: f32,
+    /// White socks, and on a pointed coat a white muzzle and bib, in this colour.
+    pub(super) white: Option<Rgb>,
+    /// A calico's two patch colours over its base.
+    pub(super) patches: Option<[Rgb; 2]>,
+    /// Long hair, 0 to 1: a ruff, fuller cheeks, trousers and a bushy tail with a ragged edge.
+    pub(super) fluff: f32,
 }
 
 /// Seal-point Siamese: cream body, dark points, blue eyes, a slim tail.
@@ -70,6 +76,9 @@ pub(super) const SIAMESE: Coat = Coat {
     outline: hex(0x2a1c1e),
     points: true,
     tail_width: 1.,
+    white: None,
+    patches: None,
+    fluff: 0.,
 };
 
 /// Orange tabby: warm fur, darker stripes and rings, a cream chest, a thicker tail.
@@ -86,4 +95,7 @@ pub(super) const TABBY: Coat = Coat {
     outline: hex(0x3a2218),
     points: false,
     tail_width: 1.35,
+    white: None,
+    patches: None,
+    fluff: 0.,
 };
