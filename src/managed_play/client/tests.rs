@@ -899,9 +899,13 @@ fn windows_bound_x64_fallback_survives_pending_retry_and_committed_replay() {
     assert_eq!(retry(&mut reopened).unwrap().0, active);
     install_candidate(&archive, "arm64");
     let (active_after, _, proof) = retry(&mut reopened).unwrap();
-    let result = reopened.verified_handoff_for(&active_after, proof, &cancellation, |_| {
-        Ok::<(), String>(())
-    });
+    let result =
+        reopened.verified_handoff_for(
+            &active_after,
+            proof,
+            &cancellation,
+            |_| Ok::<(), String>(()),
+        );
     assert!(result.is_err(), "accepted a different runtime binary");
     assert_eq!(reopened.active().unwrap(), Some(active));
 }
@@ -1386,29 +1390,25 @@ fi
     fs::write(&program, client_bytes).unwrap();
     assert_eq!(intact(&mut profile), advanced);
 
-    // Saved image evidence covers both the preparer and the archive receipt.
+    // An unchanged profile checks its image evidence at handoff, refusing the child before hashing.
     let archive = build.join(super::super::Artifact::ARCHIVE_RECEIPT);
     let receipt = fs::read(&archive).unwrap();
     let mut wrong_receipt: serde_json::Value = serde_json::from_slice(&receipt).unwrap();
     wrong_receipt["archive"] = json!("b".repeat(64));
     fs::write(&archive, serde_json::to_vec(&wrong_receipt).unwrap()).unwrap();
-    let error = ready(&mut profile).unwrap_err();
-    assert!(
-        matches!(&error, StartError::Native(native_mods::Failed::Other(detail), None)
-            if detail.contains("managed_play/artifact.rs:")),
-        "{error:?}"
-    );
-    assert_eq!(FULL_VERIFICATIONS.take(), 0);
+    let (active, before_handoff, proof) = ready(&mut profile).unwrap();
+    assert_eq!(before_handoff, 0);
+    let (result, at_handoff) = handoff(&profile, &active, proof);
+    assert!(result.unwrap_err().contains("managed_play/artifact.rs:"));
+    assert_eq!((spawned.get(), at_handoff), (false, 0));
     fs::write(&archive, receipt).unwrap();
     let preparer = build.join(crate::preparer::BINARY);
     fs::write(&preparer, b"not the saved preparer").unwrap();
-    let error = ready(&mut profile).unwrap_err();
-    assert!(
-        matches!(&error, StartError::Native(native_mods::Failed::Other(detail), None)
-            if detail.contains("managed_play/artifact.rs:")),
-        "{error:?}"
-    );
-    assert_eq!(FULL_VERIFICATIONS.take(), 0);
+    let (active, before_handoff, proof) = ready(&mut profile).unwrap();
+    assert_eq!(before_handoff, 0);
+    let (result, at_handoff) = handoff(&profile, &active, proof);
+    assert!(result.unwrap_err().contains("managed_play/artifact.rs:"));
+    assert_eq!((spawned.get(), at_handoff), (false, 0));
     fs::remove_file(&preparer).unwrap();
     assert_eq!(profile.active().unwrap(), Some(advanced.clone()));
 

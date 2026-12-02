@@ -412,16 +412,15 @@ impl Profile {
             let Some(old) = self.active()? else {
                 return Ok(None);
             };
-            // The prepared files are hashed once: before native compilation when refresh
-            // would compile, otherwise at `verified_handoff`. A damaged snapshot is never
-            // copied forward into a new digest.
-            old.verify_binaries()?;
             let epoch = inputs(&home)?;
             super::inputs::check_browser_rows(&home, &scan_packages(&home)?)?;
             if old.inputs == epoch && replacement.is_none() {
+                // No new generation: the binaries are hashed once at handoff, after any pre-launch hook.
                 super::verify_included(old.base(), old.executable(), &home)?;
                 return Ok(Some((old, false)));
             }
+            // A refresh hashes the old binaries before recording a new digest.
+            old.verify_binaries()?;
             let verified_resources = if replacement.is_none()
                 && needs_native_build(old.base(), old.executable(), &home)
             {
