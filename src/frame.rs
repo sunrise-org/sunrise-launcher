@@ -5,6 +5,7 @@ use crate::paint::{palette, HomePhoto};
 use crate::sheets::Sheet;
 use gpui::{rgb, AnimationExt};
 
+mod keys;
 mod page;
 mod play;
 mod status_slot;
@@ -259,6 +260,29 @@ impl Launcher {
             )
     }
 
+    fn frame_layers(
+        &mut self,
+        page: Page,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Vec<Stateful<Div>>, Option<AnyElement>) {
+        // What lies over the page, bottom to top. The top one has the keyboard (`modal`).
+        crate::widgets::tooltip::tips_layers();
+        self.versions_focus(window);
+        let create = (page == Page::Home && self.home_on_servers())
+            .then(|| self.hosting_create(cx))
+            .flatten();
+        let sheet = self.live_sheet(window, cx);
+        let sign_in = self.sign_in_screen.open.then(|| self.owner_screen(cx));
+        let profile = self.profile_dialog(cx);
+        let mut layers: Vec<_> = [create, profile, sheet, sign_in]
+            .into_iter()
+            .flatten()
+            .collect();
+        let top = self.modal(layers.pop(), window, cx);
+        (layers, top)
+    }
+
     pub(super) fn frame(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
         let page = self.ui.page;
         let (photo, now) = self.begin_frame(window, cx);
@@ -286,66 +310,11 @@ impl Launcher {
             .font_family(sunrise_launcher_theme::glass::FONT)
             .text_size(px(tokens::BODY))
             .capture_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
-                // An open menu that filters as it is typed in takes the keys first.
-                if crate::widgets::dropdown::type_key(ev, window, cx) {
-                    cx.stop_propagation();
-                    cx.notify();
-                    return;
-                }
-                let k = &ev.keystroke;
-                // Alt+Left goes back, unless a layer (a dialog, a sheet, the search) has the keys.
-                if k.modifiers.alt && k.key == "left" && !this.layer_open() && this.go_back() {
-                    cx.stop_propagation();
-                    cx.notify();
-                    return;
-                }
-                let command = if cfg!(target_os = "macos") {
-                    k.modifiers.platform
-                } else {
-                    k.modifiers.control
-                };
-                if !command || k.modifiers.shift || k.modifiers.alt {
-                    return;
-                }
-                match k.key.as_str() {
-                    "k" if this.toggle_search() => {}
-                    "b" if !this.layer_open() => this.toggle_sidebar(),
-                    "f" if this.focus_browse_search(window, cx) => {}
-                    _ => return,
-                }
-                cx.stop_propagation();
-                cx.notify();
+                this.frame_key_capture(ev, window, cx)
             }))
-            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, window, cx| {
-                match ev.keystroke.key.as_str() {
-                    "tab" => {
-                        if ev.keystroke.modifiers.shift {
-                            window.focus_prev(cx)
-                        } else {
-                            window.focus_next(cx)
-                        }
-                    }
-                    "escape" if this.viewer_close(cx) => {}
-                    "left" if this.viewer_step(-1, cx) => {}
-                    "right" if this.viewer_step(1, cx) => {}
-                    "escape" if this.sign_in_screen.open && this.close_sign_in_menu() => {}
-                    "escape" if this.sign_in_screen.open => {
-                        this.cancel_sign_in();
-                        this.sign_in_screen.open = false;
-                    }
-                    "escape" if this.sheet_escape() => {}
-                    "escape" if this.instances.dialog.is_some() => {
-                        this.instance_escape();
-                    }
-                    "escape" if this.ui.page == Page::Hosting && this.hosting_escape() => {}
-                    "escape" if this.servers_escape() => {}
-                    // Ticked mods or packs: Escape clears them, Ctrl/Cmd+A ticks every row shown.
-                    "escape" | "a" if this.selection_key(ev, window) => {}
-                    _ => return,
-                }
-                cx.stop_propagation();
-                cx.notify();
-            }))
+            .on_key_down(
+                cx.listener(|this, ev: &KeyDownEvent, window, cx| this.frame_key(ev, window, cx)),
+            )
             .children(self.settings_save_notice(cx))
             .child(
                 div()
@@ -356,20 +325,7 @@ impl Launcher {
                     .child(rail)
                     .child(pane),
             );
-        // What lies over the page, bottom to top. The top one has the keyboard (`modal`).
-        crate::widgets::tooltip::tips_layers();
-        self.versions_focus(window);
-        let create = (page == Page::Home && self.home_on_servers())
-            .then(|| self.hosting_create(cx))
-            .flatten();
-        let sheet = self.live_sheet(window, cx);
-        let sign_in = self.sign_in_screen.open.then(|| self.owner_screen(cx));
-        let profile = self.profile_dialog(cx);
-        let mut layers: Vec<_> = [create, profile, sheet, sign_in]
-            .into_iter()
-            .flatten()
-            .collect();
-        let top = self.modal(layers.pop(), window, cx);
+        let (layers, top) = self.frame_layers(page, window, cx);
         frame = frame.children(layers).children(top);
         frame = frame.children(self.viewer(window, cx));
         self.pictures.free_retired(window);
