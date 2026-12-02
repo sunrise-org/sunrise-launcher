@@ -92,6 +92,9 @@ pub(super) struct Run {
     pub(super) hidden: bool,
     /// Its fold is turning over: the rows sit in a box whose height follows this ease.
     pub(super) fade: Option<crate::motion::Fade>,
+    /// How much of a folded group shows while the sidebar folds (its rows slide in as the
+    /// sidebar shuts, where there is no heading to open them by): 1 for any other group.
+    pub(super) part: f32,
     /// The height of all its rows, in px.
     pub(super) height: f32,
 }
@@ -133,6 +136,22 @@ pub(super) fn finish_run(
     }
     if let Some(row) = run.selected {
         *selected_at = Some(at + row);
+    }
+    if run.part < 1. {
+        let (height, part) = (run.height, run.part.max(0.));
+        items.push(
+            div()
+                .flex_none()
+                .flex()
+                .flex_col()
+                .gap(px(ROW_GAP))
+                .overflow_hidden()
+                .h(px(height * part))
+                .mt(px(-ROW_GAP * (1. - part)))
+                .children(run.rows)
+                .into_any_element(),
+        );
+        return;
     }
     items.extend(run.rows);
 }

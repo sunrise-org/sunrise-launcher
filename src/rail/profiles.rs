@@ -337,6 +337,9 @@ fn menu_target(
 /// The gap between the list's rows.
 const ROW_GAP: f32 = 4.;
 
+/// How open the sidebar still is when a folded group's rows start to slide in as it shuts.
+const FOLDED_ROWS_IN: f32 = 0.35;
+
 /// A group's heading extent in the list, with the gap after it: its 22 px and 6 px above, or the
 /// 1 px rule and 4 px above of the folded sidebar.
 const HEADING_EXTENT: f32 = 22. + 6. + ROW_GAP;
@@ -457,20 +460,19 @@ fn profiles_folded() -> bool {
 /// list is built with.
 fn list_extent(all: &[Instance], open: f32) -> f32 {
     let headings = group_headings(all.iter().map(|i| i.group.as_deref()));
-    let (mut rows, mut heads) = (0usize, 0usize);
+    let (mut rows, mut heads) = (0f32, 0usize);
     for (i, heading) in all.iter().zip(&headings) {
         heads += usize::from(heading.is_some());
         let named = i.group.as_deref().filter(|g| !g.trim().is_empty());
-        if !(open > 0. && named.is_some_and(group_collapsed)) {
-            rows += 1;
-        }
+        // A folded group's rows count as much of them as shows while the sidebar folds.
+        rows += if named.is_some_and(group_collapsed) {
+            1. - (open / FOLDED_ROWS_IN).clamp(0., 1.)
+        } else {
+            1.
+        };
     }
-    let head = if open > 0. {
-        HEADING_EXTENT
-    } else {
-        RULE_EXTENT
-    };
-    (rows as f32 * (row_height(open) + ROW_GAP) + heads as f32 * head - ROW_GAP).max(0.)
+    let head = RULE_EXTENT + (HEADING_EXTENT - RULE_EXTENT) * open.clamp(0., 1.);
+    (rows * (row_height(open) + ROW_GAP) + heads as f32 * head - ROW_GAP).max(0.)
 }
 
 impl Launcher {
@@ -765,11 +767,8 @@ impl Launcher {
             })
             .collect();
         let step = row_height(look.open) + ROW_GAP;
-        let head = if look.open > 0. {
-            HEADING_EXTENT
-        } else {
-            RULE_EXTENT
-        };
+        // A heading eases between the folded sidebar's rule and its name with the sidebar.
+        let head = RULE_EXTENT + (HEADING_EXTENT - RULE_EXTENT) * look.open.clamp(0., 1.);
         let glides = GLIDES.with_borrow_mut(|glides| {
             let before = glides.moves;
             glides.note(&ids, step);
@@ -790,7 +789,14 @@ impl Launcher {
                 let folded = group_collapsed(&group);
                 let (opened, fade) = FOLDS.with_borrow_mut(|folds| folds.note(&group, folded));
                 let fade = fade.filter(|_| look.open > 0.);
-                let hidden = look.open > 0. && folded && fade.is_none();
+                // Folded, the group's rows show as the sidebar shuts (it has no heading to open
+                // them by then), sliding in over the last part of the fold.
+                let part = if folded && fade.is_none() {
+                    1. - (look.open / FOLDED_ROWS_IN).clamp(0., 1.)
+                } else {
+                    1.
+                };
+                let hidden = part <= 0.;
                 let heading = self.group_heading(look, &group, members, opened, cx);
                 let started = glides.get(&format!("group:{group}")).copied();
                 items.push(match started {
@@ -804,6 +810,7 @@ impl Launcher {
                     selected: None,
                     hidden,
                     fade,
+                    part,
                     height: members as f32 * row_height(look.open)
                         + members.saturating_sub(1) as f32 * ROW_GAP,
                 });

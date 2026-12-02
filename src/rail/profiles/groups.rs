@@ -181,45 +181,58 @@ impl Launcher {
         let hover_id = SharedString::from(format!("group-entry-{group}"));
         let busy = self.group_busy_with(group);
         let dots = labelled && actions_shown(look.open) && !self.location_unavailable;
+        // One heading at every width, easing with the sidebar: the folded sidebar's short rule
+        // grows into the name's row as the name fades in, so nothing under it jumps.
+        let t = look.open.clamp(0., 1.);
+        let words = label_opacity(look.open);
         let mut heading = div()
             .id(hover_id.clone())
             .relative()
             .flex_none()
-            .h(px(22.))
-            .mt(px(6.))
+            .h(px(1. + 21. * t))
+            .mt(px(4. + 2. * t))
             .px(px(9.))
             .flex()
             .items_end()
-            .truncate()
+            .overflow_hidden()
             .text_size(px(crate::tokens::SMALL))
             .font_weight(FontWeight::SEMIBOLD)
             .text_color(rgb(p.chrome_muted))
-            .opacity(label_opacity(look.open))
-            .when(!labelled, |d| {
-                d.h(px(1.))
-                    .mt(px(4.))
-                    .mx(px(8.))
+            .child(
+                div()
+                    .absolute()
+                    .left(px(8.))
+                    .right(px(8.))
+                    .bottom_0()
+                    .h(px(1.))
                     .bg(rgb(p.chrome_muted))
-                    .opacity(0.5)
-            });
+                    .opacity(0.5 * (1. - words)),
+            )
+            .child(
+                div()
+                    .flex()
+                    .min_w_0()
+                    .whitespace_nowrap()
+                    .opacity(words)
+                    .child(div().min_w_0().truncate().child(group.to_owned()))
+                    // How many it holds fades in as the group folds and out as it opens.
+                    .when(open < 1., |d| {
+                        d.child(
+                            div()
+                                .flex_none()
+                                .ml(px(6.))
+                                .opacity(0.7 * (1. - open))
+                                .child(members.to_string()),
+                        )
+                    }),
+            );
         if !labelled {
             return heading;
         }
         let toggled = group.to_owned();
         heading = heading
             .cursor_pointer()
-            .on_click(cx.listener(move |this, _, _, cx| this.toggle_group(&toggled, cx)))
-            .child(div().min_w_0().truncate().child(group.to_owned()))
-            // How many it holds fades in as the group folds and out as it opens.
-            .when(open < 1., |d| {
-                d.child(
-                    div()
-                        .flex_none()
-                        .ml(px(6.))
-                        .opacity(0.7 * (1. - open))
-                        .child(members.to_string()),
-                )
-            });
+            .on_click(cx.listener(move |this, _, _, cx| this.toggle_group(&toggled, cx)));
         if dots {
             heading = crate::widgets::track_hover(heading, hover_id.clone())
                 .pr(px(56.))
