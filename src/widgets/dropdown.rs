@@ -346,11 +346,18 @@ pub(crate) fn trigger(
                     .map(|s| div().whitespace_nowrap().child(s)),
             ),
         )
-        .child(div().truncate().child(face.text))
+        // With a line under it, the two sit close: their own line heights, not the body's.
+        .child(
+            div()
+                .truncate()
+                .when(face.under.is_some(), |d| d.line_height(px(17.)))
+                .child(face.text),
+        )
         .children(face.under.clone().map(|under| {
             div()
                 .truncate()
                 .text_size(px(tokens::SMALL))
+                .line_height(px(14.))
                 .text_color(c(p.muted))
                 .child(under)
         }));
