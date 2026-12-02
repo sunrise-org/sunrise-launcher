@@ -7,6 +7,7 @@ use gpui::{rgb, AnimationExt};
 
 mod page;
 mod play;
+mod status_slot;
 pub(crate) use crate::widgets::focus::Reach;
 use crate::widgets::scrolls::scrolls_begin;
 pub(crate) use page::{Page, ProfileRows, State};
@@ -157,27 +158,24 @@ impl Launcher {
         crate::widgets::tooltip::tips_page(self.layer_open());
     }
 
-    pub(super) fn frame(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
-        let page = self.ui.page;
-        let (photo, now) = self.begin_frame(window, cx);
-        self.home_banner_art(page, &photo, window);
-        self.begin_page_state(window, cx);
-        let rail = self.sidebar(cx);
-        if self.ui.rail.is_some_and(|fade| fade.moving(now)) {
-            window.request_animation_frame();
-        }
-        // No title bar: the window's controls and its drag strip lie along the page's top edge.
-        let drag = titlebar::drag_area(window, cx);
-        let controls = titlebar::controls(&self.theme, window, cx);
-        let content = match page {
+    fn page_content(
+        &mut self,
+        page: Page,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        match page {
             Page::Settings => self.settings(window, cx),
             Page::Skins => self.skins_page(window, cx).into_any_element(),
             Page::Home => self.home(window, cx),
             // The hosted server's page draws its whole self: banner, back link, sections.
             Page::Hosting => self.hosting(cx),
             _ => self.mods(window, cx),
-        };
-        let content = if let Some(at) = self.ui.page_transition(page, now, crate::motion::still()) {
+        }
+    }
+
+    fn page_turn(&mut self, content: AnyElement, page: Page, now: Instant) -> AnyElement {
+        if let Some(at) = self.ui.page_transition(page, now, crate::motion::still()) {
             static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
             let start = *START.get_or_init(Instant::now);
             let id = at.saturating_duration_since(start).as_micros() as usize;
@@ -197,74 +195,21 @@ impl Launcher {
                 .into_any_element()
         } else {
             content
-        };
-        let status = self.status_strip(cx);
-        let status = if let Some(strip) = status {
-            let since = *self.ui.status_strip_since.get_or_insert_with(Instant::now);
-            static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
-            let start = *START.get_or_init(Instant::now);
-            let id = since.saturating_duration_since(start).as_micros() as usize;
-            let toast_layer = self.toast_layer.clone();
-            let measure = gpui::canvas(
-                move |bounds, _, cx| {
-                    let h = f32::from(bounds.size.height);
-                    if h > 0. {
-                        let toast_layer = toast_layer.clone();
-                        cx.defer(move |cx| {
-                            crate::toast::set_top_extra(h + 8., toast_layer.as_ref(), cx);
-                        });
-                    }
-                },
-                |_, _, _, _| {},
-            )
-            .absolute()
-            .inset_0();
-            Some(
-                div()
-                    .id("status-strip-wrapper")
-                    .relative()
-                    .flex_none()
-                    .overflow_hidden()
-                    // The window's buttons stand at the panel's top right: the strip stops short.
-                    .mr(px(self.ui.window_controls.get()))
-                    .with_animation(
-                        ElementId::named_usize("status-strip-enter", id),
-                        crate::motion::eased(sunrise_launcher_theme::QUICK),
-                        |d, p| {
-                            if p < 1. {
-                                d.max_h(px(64. * p)).opacity(p)
-                            } else {
-                                d.opacity(1.)
-                            }
-                        },
-                    )
-                    .child(strip)
-                    .child(measure),
-            )
-        } else {
-            crate::toast::set_top_extra(0., self.toast_layer.as_ref(), cx);
-            if self.ui.status_strip_since.take().is_some() {
-                self.ui.status_strip_gone = Some(Instant::now());
-            }
-            let quick = sunrise_launcher_theme::QUICK;
-            self.ui
-                .status_strip_gone
-                .filter(|gone| gone.elapsed() < quick.duration())
-                .map(|gone| {
-                    static START: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
-                    let start = *START.get_or_init(Instant::now);
-                    let id = gone.saturating_duration_since(start).as_micros() as usize;
-                    div().id("status-strip-closing").flex_none().with_animation(
-                        ElementId::named_usize("status-strip-exit", id),
-                        crate::motion::eased(quick),
-                        |d, p| d.h(px((tokens::ACTION + 2.) * (1. - p))),
-                    )
-                })
-        };
-        // The page panel sits flush against the sidebar, a hairline between them, and runs to the
-        // window's edges. A strip along its top drags the window; whatever is drawn over it
-        // (a banner's buttons) takes its own presses first.
-        let pane = div()
+        }
+    }
+
+    // The page panel sits flush against the sidebar, a hairline between them, and runs to the
+    // window's edges. A strip along its top drags the window; whatever is drawn over it
+    // (a banner's buttons) takes its own presses first.
+    fn page_pane(
+        &mut self,
+        drag: Stateful<Div>,
+        controls: Option<Div>,
+        status: Option<gpui::AnimationElement<gpui::Stateful<Div>>>,
+        content: AnyElement,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        div()
             .relative()
             .flex_1()
             .min_w_0()
@@ -288,28 +233,48 @@ impl Launcher {
             .children(status)
             .children(self.registry_notice_strip(cx))
             .child(content)
-            .children(controls.map(|controls| {
-                let seen = self.ui.window_controls.clone();
-                // On a plate of the page's colour, so the buttons read over a banner's art
-                // (stars, a moon) as on a plain page, where the plate doesn't show.
-                div()
-                    .absolute()
-                    .top_0()
-                    .right_0()
-                    .h(px(DRAG_STRIP))
-                    .bg(rgb(palette().background))
-                    .rounded_bl(crate::tokens::r(crate::tokens::R_CONTROL))
-                    .overflow_hidden()
-                    .child(controls)
-                    .child(
-                        gpui::canvas(
-                            move |bounds, _, _| seen.set(f32::from(bounds.size.width)),
-                            |_, _, _, _| {},
-                        )
-                        .absolute()
-                        .inset_0(),
-                    )
-            }));
+            .children(controls.map(|controls| self.window_controls_plate(controls)))
+    }
+
+    fn window_controls_plate(&self, controls: Div) -> Div {
+        let seen = self.ui.window_controls.clone();
+        // On a plate of the page's colour, so the buttons read over a banner's art
+        // (stars, a moon) as on a plain page, where the plate doesn't show.
+        div()
+            .absolute()
+            .top_0()
+            .right_0()
+            .h(px(DRAG_STRIP))
+            .bg(rgb(palette().background))
+            .rounded_bl(crate::tokens::r(crate::tokens::R_CONTROL))
+            .overflow_hidden()
+            .child(controls)
+            .child(
+                gpui::canvas(
+                    move |bounds, _, _| seen.set(f32::from(bounds.size.width)),
+                    |_, _, _, _| {},
+                )
+                .absolute()
+                .inset_0(),
+            )
+    }
+
+    pub(super) fn frame(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let page = self.ui.page;
+        let (photo, now) = self.begin_frame(window, cx);
+        self.home_banner_art(page, &photo, window);
+        self.begin_page_state(window, cx);
+        let rail = self.sidebar(cx);
+        if self.ui.rail.is_some_and(|fade| fade.moving(now)) {
+            window.request_animation_frame();
+        }
+        // No title bar: the window's controls and its drag strip lie along the page's top edge.
+        let drag = titlebar::drag_area(window, cx);
+        let controls = titlebar::controls(&self.theme, window, cx);
+        let content = self.page_content(page, window, cx);
+        let content = self.page_turn(content, page, now);
+        let status = self.status_slot(cx);
+        let pane = self.page_pane(drag, controls, status, content, cx);
         let mut frame = div()
             .id("launcher-frame")
             .track_focus(&self.root_focus)
