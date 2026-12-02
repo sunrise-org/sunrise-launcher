@@ -192,8 +192,12 @@ impl Launcher {
         let mut bubbles = Vec::new();
         if let Some((friend_out, image, listens, bubble)) = friend {
             let friend_out = (friend_out / SIZE).round() * SIZE;
-            bubbles
-                .extend(bubble.and_then(|b| self.bubble_over(b, &image, scale, friend_out, now)));
+            bubbles.extend(bubble.and_then(|b| {
+                Some((
+                    b.since,
+                    self.bubble_over(b, &image, scale, friend_out, now)?,
+                ))
+            }));
             let friend = div()
                 .id("alt-cat-friend")
                 .absolute()
@@ -214,7 +218,13 @@ impl Launcher {
                 friend
             });
         }
-        bubbles.extend(outing_bubble.and_then(|b| self.bubble_over(b, &image, scale, out, now)));
+        bubbles.extend(
+            outing_bubble
+                .and_then(|b| Some((b.since, self.bubble_over(b, &image, scale, out, now)?))),
+        );
+        // The cat clicked last speaks over the other: bubbles are laid oldest first.
+        bubbles.sort_by(|a, b| a.0.total_cmp(&b.0));
+        let bubbles: Vec<Div> = bubbles.into_iter().map(|(_, bubble)| bubble).collect();
         let cat = div()
             .id("alt-cat")
             .absolute()
