@@ -381,7 +381,7 @@ impl Launcher {
         .id("home-logs-search")
         .track_focus(focus)
         .seen()
-        // Its full width first; it gives way only once the row runs out, not to the spacer.
+        // Its full width first; it gives way only once the row runs out.
         .flex_initial()
         .w(px(260.))
         .min_w(px(120.))
@@ -428,25 +428,34 @@ impl Launcher {
         // Links outlive the log they came from: the chip shows with no line to show too.
         let shared = self.shared_chip(cx);
         let more = has_lines.then(|| self.more_menu(home, folder, cx));
+        // The level, Follow and the rest keep together at the right end; in a narrow window
+        // what doesn't fit wraps to a line of its own rather than running off the panel.
+        let right = div()
+            .flex()
+            .flex_none()
+            .ml_auto()
+            .items_center()
+            .gap(px(8.))
+            .children(level)
+            .children(follow)
+            .children(copy)
+            .children(shared)
+            .children(more);
         div()
             .flex()
             .flex_none()
+            .flex_wrap()
             // 15 px under the tabs and 12 before the log, around the 32 px controls, as on every
             // tab that has a search.
             .pt(px(15.))
             .pb(px(12.))
-            .h(px(59.))
+            .min_h(px(59.))
             .items_center()
             .gap(px(8.))
             .child(sources)
             .children(files)
             .children(search)
-            .child(div().flex_1().min_w_0())
-            .children(level)
-            .children(follow)
-            .children(copy)
-            .children(shared)
-            .children(more)
+            .child(right)
     }
 }
 
