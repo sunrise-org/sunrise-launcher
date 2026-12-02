@@ -136,6 +136,9 @@ pub(crate) struct State {
     pub status_strip_since: Option<Instant>,
     /// When the status strip went away, so its space closes as smoothly as it opened.
     pub status_strip_gone: Option<Instant>,
+    /// How wide the window's own buttons at the panel's top right were last drawn: the status
+    /// strip, which runs along that top, ends short of them.
+    pub window_controls: std::rc::Rc<std::cell::Cell<f32>>,
     /// The last drawn page and when we switched to it (None on first draw or once settled).
     pub page_switched: Option<(Page, Option<Instant>)>,
 }

@@ -234,6 +234,8 @@ impl Launcher {
                     .relative()
                     .flex_none()
                     .overflow_hidden()
+                    // The window's buttons stand at the panel's top right: the strip stops short.
+                    .mr(px(self.ui.window_controls.get()))
                     .with_animation(
                         ElementId::named_usize("status-strip-enter", id),
                         crate::motion::eased(sunrise_launcher_theme::QUICK),
@@ -296,12 +298,21 @@ impl Launcher {
             .children(self.registry_notice_strip(cx))
             .child(content)
             .children(controls.map(|controls| {
+                let seen = self.ui.window_controls.clone();
                 div()
                     .absolute()
                     .top_0()
                     .right_0()
                     .h(px(DRAG_STRIP))
                     .child(controls)
+                    .child(
+                        gpui::canvas(
+                            move |bounds, _, _| seen.set(f32::from(bounds.size.width)),
+                            |_, _, _, _| {},
+                        )
+                        .absolute()
+                        .inset_0(),
+                    )
             }));
         let mut frame = div()
             .id("launcher-frame")
