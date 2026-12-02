@@ -4,6 +4,19 @@ use super::*;
 use crate::widgets::button::{button, Look, Size, Style};
 
 impl Launcher {
+    /// Ctrl+F on Browse: the cursor goes to its search. False on any other page, or while a
+    /// layer has the keys, so the key goes on to whatever else wants it.
+    pub(crate) fn focus_browse_search(&mut self, window: &mut Window, cx: &mut App) -> bool {
+        if !matches!(self.ui.page, Page::Discover | Page::PackFind) || self.layer_open() {
+            return false;
+        }
+        let Some(focus) = self.mods_state.find_focus.as_ref() else {
+            return false;
+        };
+        window.focus(focus, cx);
+        true
+    }
+
     /// The Mods screen for `self.ui.page`: Discover, Installed or a mod's page.
     pub(crate) fn mods(&mut self, window: &mut Window, cx: &mut Context<Self>) -> AnyElement {
         self.mods_drain();

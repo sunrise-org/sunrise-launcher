@@ -52,11 +52,12 @@ impl Launcher {
     /// Mods' column: All mods, the categories that hold a mod (the picked one always), most
     /// first, then the fit switch.
     pub(in crate::mods) fn discover_sidebar(
-        &self,
+        &mut self,
         all: usize,
         mut counts: Vec<(String, usize)>,
         cx: &mut Context<Self>,
     ) -> Div {
+        let head = self.discover_column_head(KindTab::Mods, cx);
         let f = &self.mods_state.filters;
         counts.retain(|(k, n)| *n > 0 || f.category.as_ref() == Some(k));
         counts.sort_by_key(|&(_, n)| std::cmp::Reverse(n));
@@ -76,7 +77,7 @@ impl Launcher {
             })
             .collect();
         let column = FilterColumn {
-            head: Some(self.discover_column_head(KindTab::Mods, cx)),
+            head: Some(head),
             foot: Some(self.discover_column_foot(cx)),
             all: FilterRow {
                 label: tr("All mods").to_owned(),

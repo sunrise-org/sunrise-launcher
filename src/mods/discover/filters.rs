@@ -17,6 +17,8 @@ pub(in crate::mods) enum KindTab {
 
 /// The scene band across Discover's top.
 const BAND: f32 = 168.;
+/// The band's search field at its widest.
+const BAND_SEARCH: f32 = 600.;
 
 impl KindTab {
     const ALL: [KindTab; 4] = [
@@ -170,7 +172,7 @@ impl Launcher {
     /// The top of the filter column on a wide window: the profile things are installed into,
     /// then the kinds Discover browses, each a row with its icon.
     pub(in crate::mods) fn discover_column_head(
-        &self,
+        &mut self,
         tab: KindTab,
         cx: &mut Context<Self>,
     ) -> AnyElement {
@@ -228,7 +230,7 @@ impl Launcher {
             .child(self.profile_picker_named(cx))
             .child(caption(tr("Browse")).pt(px(14.)))
             .child(kinds)
-            .child(self.installed_link(tab, cx).mt(px(4.)))
+            .child(self.installed_link(tab, cx))
             .into_any_element()
     }
 
@@ -278,20 +280,43 @@ impl Launcher {
     /// The way to what is installed: Home's Mods, Packs or Shaders tab, or the shelf of the
     /// data packs.
     fn installed_link(&self, tab: KindTab, cx: &mut Context<Self>) -> Stateful<Div> {
-        button(
-            "alt-discover-installed",
-            tr("Installed"),
-            Look::new(Style::Ghost, Size::Small).icon("package-01"),
-        )
-        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-            match tab {
-                KindTab::Mods => this.show_home_tab(Collection::Mods),
-                KindTab::Resource => this.show_home_tab(Collection::Resource),
-                KindTab::Shader => this.show_home_tab(Collection::Shader),
-                KindTab::Data => this.choose_view(Page::Packs),
-            }
-            cx.notify();
-        }))
+        // A row as the kinds above it are, set off by a hairline: it leads out of Browse, to
+        // what the profile already has, so its arrow points away.
+        let p = palette();
+        div()
+            .id("alt-discover-installed")
+            .flex()
+            .items_center()
+            .gap(px(10.))
+            .h(px(34.))
+            .px(px(10.))
+            .mt(px(6.))
+            .border_t_1()
+            .border_color(c(p.divider))
+            .rounded(tokens::r(tokens::R_CONTROL))
+            .cursor_pointer()
+            .tab_index(0)
+            .text_size(px(tokens::BODY))
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(c(p.muted))
+            .hover(|s| s.bg(c(p.hover)).text_color(c(p.text)))
+            .focus_visible(|s| s.border_1().border_color(c(p.focus)))
+            .child(crate::widgets::icons::line("package-01", 16., c(p.muted)))
+            .child(div().flex_1().min_w_0().truncate().child(tr("Installed")))
+            .child(crate::widgets::icons::line(
+                "arrow-right-01",
+                14.,
+                c(p.muted),
+            ))
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                match tab {
+                    KindTab::Mods => this.show_home_tab(Collection::Mods),
+                    KindTab::Resource => this.show_home_tab(Collection::Resource),
+                    KindTab::Shader => this.show_home_tab(Collection::Shader),
+                    KindTab::Data => this.choose_view(Page::Packs),
+                }
+                cx.notify();
+            }))
     }
 
     /// The search field: the find text, Escape to leave it, Enter to search packs.
@@ -361,12 +386,33 @@ impl Launcher {
     }
 
     /// The profile picker as the filter column shows it, under "Installing into": the name alone.
-    fn profile_picker_named(&self, cx: &mut Context<Self>) -> Div {
-        self.install_profile_menu(false, cx)
+    /// The column's profile picker: the profile's mark, its name and its build, as wide as the
+    /// column.
+    fn profile_picker_named(&mut self, cx: &mut Context<Self>) -> Div {
+        let picked = self.selected_instance().cloned();
+        let mark = picked
+            .as_ref()
+            .map(|i| self.profile_mark(i, 28.).into_any_element());
+        let build: Option<SharedString> = self
+            .selected_exact_build()
+            .as_deref()
+            .map(|b| crate::sheets::build_name(b).into());
+        let menu = self.install_profile_dropdown(false, cx).fill();
+        match mark {
+            Some(mark) => menu.mark(mark, build).build(),
+            None => menu.build(),
+        }
     }
 
     /// The menu of profiles to install into; `adding` says "Adding to …" on its face.
     fn install_profile_menu(&self, adding: bool, cx: &mut Context<Self>) -> Div {
+        self.install_profile_dropdown(adding, cx)
+            .max_width(240.)
+            .build()
+    }
+
+    /// The dropdown of profiles to install into, wired but not yet built.
+    fn install_profile_dropdown(&self, adding: bool, cx: &mut Context<Self>) -> Dropdown {
         let selected = self.selected_instance().map(|i| i.id.clone());
         let face = move |name: &str| {
             if adding {
@@ -393,14 +439,7 @@ impl Launcher {
                 )
             })
             .unzip();
-        let menu = self.discover_dropdown("alt-profile-menu", Menu::Profile, items, picks, cx);
-        // In the filter column the picker is as wide as the column, as the kind rows under it
-        // are; in a row of controls it keeps to its labels.
-        if adding {
-            menu.max_width(240.).build()
-        } else {
-            menu.fill().build()
-        }
+        self.discover_dropdown("alt-profile-menu", Menu::Profile, items, picks, cx)
     }
 
     /// The name of the profile mods are added to.
@@ -486,6 +525,23 @@ impl Launcher {
         }
     }
 
+    /// The sort menu; `inset`, it sits at the end of the band's search field.
+    pub(in crate::mods) fn discover_sort_menu(
+        &self,
+        id: &'static str,
+        items: Vec<Item>,
+        picks: Vec<Pick>,
+        inset: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let menu = self.discover_dropdown(id, Menu::Sort, items, picks, cx);
+        if inset {
+            menu.inset().build()
+        } else {
+            menu.build()
+        }
+    }
+
     /// The dropdown behind [`Self::discover_menu`], wired to `which` but not yet built.
     fn discover_dropdown(
         &self,
@@ -524,6 +580,22 @@ impl Launcher {
                 })
             })
     }
+}
+
+/// The band's search: one tall field across the middle of the band, with the sort menu set
+/// in at its end.
+pub(in crate::mods) fn band_search(search: Stateful<Div>, sort: Div) -> Div {
+    let field = search
+        .w_full()
+        .min_w(px(0.))
+        .max_w(px(BAND_SEARCH))
+        .h(px(46.))
+        .pl(px(14.))
+        .pr(px(6.))
+        .gap(px(12.))
+        .text_size(px(tokens::BODY))
+        .child(sort);
+    div().flex().justify_center().w_full().child(field)
 }
 
 /// A menu's options as the dropdown's items and what each does.

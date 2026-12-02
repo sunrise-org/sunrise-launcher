@@ -338,6 +338,7 @@ impl Launcher {
                 match k.key.as_str() {
                     "k" if this.toggle_search() => {}
                     "b" if !this.layer_open() => this.toggle_sidebar(),
+                    "f" if this.focus_browse_search(window, cx) => {}
                     _ => return,
                 }
                 cx.stop_propagation();

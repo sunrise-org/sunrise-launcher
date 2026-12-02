@@ -28,6 +28,8 @@ fn dropdown_field(
         text,
         glyph,
         aside: aside.map(SharedString::from),
+        mark: None,
+        under: None,
     };
     dropdown::trigger(id, open, face, enabled, true)
 }

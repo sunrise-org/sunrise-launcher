@@ -21,7 +21,7 @@ mod sidebar;
 
 pub(super) use cards::install_fact;
 use filters::summary_count_line;
-pub(super) use filters::{menu_parts, KindTab};
+pub(super) use filters::{band_search, menu_parts, KindTab};
 pub(super) use sidebar::{filter_column, FilterColumn, FilterRow};
 
 /// How many cards are drawn before "Show more".

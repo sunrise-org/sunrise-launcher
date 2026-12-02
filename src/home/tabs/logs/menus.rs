@@ -99,6 +99,8 @@ impl Launcher {
             sizers: choices.iter().map(|choice| choice.label.clone()).collect(),
             glyph,
             aside: None,
+            mark: None,
+            under: None,
         };
         let (toggle, close) = menu_handles(cx, which);
         let press = toggle.clone();

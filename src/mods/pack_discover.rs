@@ -13,7 +13,7 @@
 //! it stays blocked while the game or another change runs, and holds Play and setup changes
 //! through the shared busy flag (`mutating`).
 use super::discover::{
-    filter_column, menu_parts, FilterColumn, FilterRow, KindTab, MenuOption, Pick,
+    band_search, filter_column, menu_parts, FilterColumn, FilterRow, KindTab, MenuOption, Pick,
 };
 use super::state::Menu;
 use super::ui::{added_mark, browse_tile, c, card, dim, muted, pack_foot, tile_columns, TileText};
@@ -241,7 +241,7 @@ impl Launcher {
     }
 
     /// The sort dropdown. Each choice searches again.
-    fn pack_sort_menu(&self, cx: &mut Context<Self>) -> Div {
+    fn pack_sort_menu(&self, inset: bool, cx: &mut Context<Self>) -> Div {
         let sort_now = browser::details::Filters {
             sort: self.mods_state.packs.filters.sort,
             ..Default::default()
@@ -261,7 +261,7 @@ impl Launcher {
             })
             .collect();
         let (items, picks) = menu_parts(options);
-        self.discover_menu("alt-sort-menu", Menu::Sort, items, picks, None, cx)
+        self.discover_sort_menu("alt-sort-menu", items, picks, inset, cx)
     }
 
     /// The filter row of a narrow window, the one Mods › Discover draws: a category of the
@@ -295,14 +295,15 @@ impl Launcher {
             category_menu,
             self.mods_state.packs.filters.show_all,
             flip_pack_fit,
-            self.pack_sort_menu(cx),
+            self.pack_sort_menu(false, cx),
             cx,
         )
     }
 
     /// The filter column of a wide window, the one Mods › Discover draws: All, the scope's
     /// categories (uncounted: Modrinth is searched, not a list read here), the fit switch.
-    fn pack_sidebar(&self, cx: &mut Context<Self>) -> Div {
+    fn pack_sidebar(&mut self, cx: &mut Context<Self>) -> Div {
+        let head = self.discover_column_head(KindTab::from_scope(self.mods_state.packs.scope), cx);
         let f = &self.mods_state.packs.filters;
         let all = match self.mods_state.packs.scope {
             Scope::Resource => tr("All resource packs"),
@@ -319,10 +320,9 @@ impl Launcher {
                 pick: pack_pick(Some(k)),
             })
             .collect();
-        let kind = KindTab::from_scope(self.mods_state.packs.scope);
         filter_column(
             FilterColumn {
-                head: Some(self.discover_column_head(kind, cx)),
+                head: Some(head),
                 foot: Some(self.discover_column_foot(cx)),
                 all: FilterRow {
                     label: all.to_owned(),
@@ -541,14 +541,7 @@ impl Launcher {
         let wide = self.discover_sidebar_shown();
         // Wide, the search and the sort stand in the page's band; narrow, in the filter row.
         let (band, filter_row) = if wide {
-            let band = div()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .w_full()
-                .max_w(px(680.))
-                .child(search.flex_1())
-                .child(self.pack_sort_menu(cx));
+            let band = band_search(search, self.pack_sort_menu(true, cx));
             (Some(band), None)
         } else {
             (None, Some(self.pack_filter_bar(search, cx)))

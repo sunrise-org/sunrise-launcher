@@ -315,6 +315,10 @@ pub(crate) struct Face {
     pub(crate) glyph: Option<&'static str>,
     /// A muted note before the chevron.
     pub(crate) aside: Option<SharedString>,
+    /// A picture before the text (a profile's mark), in place of the glyph.
+    pub(crate) mark: Option<AnyElement>,
+    /// A muted line under the text; the field grows to hold both.
+    pub(crate) under: Option<SharedString>,
 }
 
 /// The closed field. The caller adds the press (`on_click`). `fill` makes it as wide as its
@@ -342,7 +346,14 @@ pub(crate) fn trigger(
                     .map(|s| div().whitespace_nowrap().child(s)),
             ),
         )
-        .child(div().truncate().child(face.text));
+        .child(div().truncate().child(face.text))
+        .children(face.under.clone().map(|under| {
+            div()
+                .truncate()
+                .text_size(px(tokens::SMALL))
+                .text_color(c(p.muted))
+                .child(under)
+        }));
     let el = super::field::field_box(open, false)
         .id(id.clone())
         .relative()
@@ -350,6 +361,9 @@ pub(crate) fn trigger(
         .gap(px(8.))
         .when(fill, |d| d.w_full())
         .when(!fill, |d| d.flex_none())
+        .when(face.under.is_some(), |d| {
+            d.h(px(TWO_LINES)).px(px(8.)).gap(px(10.))
+        })
         .when(enabled, |d| {
             d.cursor_pointer()
                 .hover(|s| s.border_color(gpui::Hsla::from(gpui::rgb(p.text)).opacity(0.35)))
@@ -357,8 +371,10 @@ pub(crate) fn trigger(
         .when(!enabled, |d| d.opacity(0.6).tab_stop(false))
         .children(
             face.glyph
+                .filter(|_| face.mark.is_none())
                 .map(|g| crate::widgets::icons::line(g, 16., c(p.muted))),
         )
+        .children(face.mark.map(|m| div().flex_none().child(m)))
         .child(label)
         .children(face.aside.map(|a| {
             div()
@@ -649,6 +665,9 @@ pub(crate) struct Dropdown {
     items: Vec<Item>,
     open: bool,
     fill: bool,
+    inset: bool,
+    mark: Option<AnyElement>,
+    under: Option<SharedString>,
     max_width: Option<f32>,
     toggle: Close,
     close: Close,
@@ -675,6 +694,11 @@ struct Create {
 /// What making a new option does with its name.
 type Made = Rc<dyn Fn(String, &mut Window, &mut App)>;
 
+/// A field with a line under its text is this tall.
+const TWO_LINES: f32 = 48.;
+/// An inset field's height: it sits inside a taller one.
+const INSET_HEIGHT: f32 = 34.;
+
 /// The index a pick of the "create" row comes through as.
 const CREATE_ROW: usize = usize::MAX;
 
@@ -685,6 +709,9 @@ impl Dropdown {
             items,
             open,
             fill: false,
+            inset: false,
+            mark: None,
+            under: None,
             max_width: None,
             toggle: Rc::new(|_: &mut Window, _: &mut App| {}),
             close: Rc::new(|_: &mut Window, _: &mut App| {}),
@@ -696,6 +723,21 @@ impl Dropdown {
     /// As wide as its parent, not as its labels.
     pub(crate) fn fill(mut self) -> Dropdown {
         self.fill = true;
+        self
+    }
+
+    /// Set inside another field (the sort at the end of Browse's search): no edge of its own,
+    /// a raised fill and a shorter height.
+    pub(crate) fn inset(mut self) -> Dropdown {
+        self.inset = true;
+        self
+    }
+
+    /// A picture before the field's text and a muted line under it (the profile picker's mark
+    /// and build).
+    pub(crate) fn mark(mut self, mark: AnyElement, under: Option<SharedString>) -> Dropdown {
+        self.mark = Some(mark);
+        self.under = under;
         self
     }
 
@@ -760,7 +802,7 @@ impl Dropdown {
 
     /// The closed field: the current item's words (sized for the widest), its chevron, and the
     /// keys and press that open it.
-    fn field(&self) -> Div {
+    fn field(&mut self) -> Div {
         let text = self
             .items
             .iter()
@@ -773,10 +815,21 @@ impl Dropdown {
             sizers,
             glyph: None,
             aside: None,
+            mark: self.mark.take(),
+            under: self.under.clone(),
         };
         let press = self.toggle.clone();
         let field = trigger(self.id.clone(), self.open, face, true, self.fill)
             .when_some(self.max_width, |d, w| d.max_w(px(w)))
+            .when(self.inset, |d| {
+                let p = palette();
+                d.h(px(INSET_HEIGHT))
+                    .px(px(10.))
+                    .border_color(gpui::transparent_black())
+                    .bg(c(p.raised))
+                    .text_size(px(tokens::LABEL))
+                    .hover(move |s| s.border_color(gpui::transparent_black()).bg(c(p.hover)))
+            })
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(move |_, window, cx| press(window, cx));
         let field = with_keys(field, self.open, self.toggle.clone(), self.close.clone());
@@ -789,7 +842,7 @@ impl Dropdown {
             .child(field)
     }
 
-    pub(crate) fn build(self) -> Div {
+    pub(crate) fn build(mut self) -> Div {
         let wrap = self.field();
         let Dropdown {
             id,

@@ -99,25 +99,12 @@ impl Launcher {
         );
         let sort_now = f.sort;
         let (sort_items, sort_picks) = menu_parts(sort_options(sort_now));
-        let sort_menu = self.discover_menu(
-            "alt-sort-menu",
-            Menu::Sort,
-            sort_items,
-            sort_picks,
-            None,
-            cx,
-        );
+        let wide = self.discover_sidebar_shown();
+        let sort_menu = self.discover_sort_menu("alt-sort-menu", sort_items, sort_picks, wide, cx);
         let wide = self.discover_sidebar_shown();
         // Wide, the search and the sort stand in the page's band; narrow, in the filter row.
         let (band, filter_row) = if wide {
-            let band = div()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .w_full()
-                .max_w(px(680.))
-                .child(search.flex_1())
-                .child(sort_menu);
+            let band = band_search(search, sort_menu);
             (Some(band), None)
         } else {
             let row = self.filter_bar(
