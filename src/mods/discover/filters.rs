@@ -368,7 +368,7 @@ impl Launcher {
     /// The menu of profiles to install into; `adding` says "Adding to …" on its face.
     fn install_profile_menu(&self, adding: bool, cx: &mut Context<Self>) -> Div {
         let selected = self.selected_instance().map(|i| i.id.clone());
-        let adding = move |name: &str| {
+        let face = move |name: &str| {
             if adding {
                 trf("Adding to {profile}", &[("profile", name)])
             } else {
@@ -382,7 +382,7 @@ impl Launcher {
             .map(|instance| {
                 let picked = instance.clone();
                 let on = selected.as_deref() == Some(instance.id.as_str());
-                let shown = adding(&if on {
+                let shown = face(&if on {
                     self.adding_to_name()
                 } else {
                     instance.name.clone()
@@ -393,14 +393,14 @@ impl Launcher {
                 )
             })
             .unzip();
-        self.discover_menu(
-            "alt-profile-menu",
-            Menu::Profile,
-            items,
-            picks,
-            Some(240.),
-            cx,
-        )
+        let menu = self.discover_dropdown("alt-profile-menu", Menu::Profile, items, picks, cx);
+        // In the filter column the picker is as wide as the column, as the kind rows under it
+        // are; in a row of controls it keeps to its labels.
+        if adding {
+            menu.max_width(240.).build()
+        } else {
+            menu.fill().build()
+        }
     }
 
     /// The name of the profile mods are added to.
@@ -479,10 +479,26 @@ impl Launcher {
         max_width: Option<f32>,
         cx: &mut Context<Self>,
     ) -> Div {
+        let menu = self.discover_dropdown(id, which, items, picks, cx);
+        match max_width {
+            Some(width) => menu.max_width(width).build(),
+            None => menu.build(),
+        }
+    }
+
+    /// The dropdown behind [`Self::discover_menu`], wired to `which` but not yet built.
+    fn discover_dropdown(
+        &self,
+        id: &'static str,
+        which: Menu,
+        items: Vec<Item>,
+        picks: Vec<Pick>,
+        cx: &mut Context<Self>,
+    ) -> Dropdown {
         let open = self.mods_state.menu == Some(which);
         let picks: Rc<Vec<Pick>> = Rc::new(picks);
         let (toggle, close, pick) = (cx.entity(), cx.entity(), cx.entity());
-        let mut menu = Dropdown::new(id, items, open)
+        Dropdown::new(id, items, open)
             .on_toggle(move |_, cx| {
                 toggle.update(cx, |view, cx| {
                     let was = view.mods_state.menu;
@@ -506,11 +522,7 @@ impl Launcher {
                     view.mods_state.menu = None;
                     cx.notify();
                 })
-            });
-        if let Some(width) = max_width {
-            menu = menu.max_width(width);
-        }
-        menu.build()
+            })
     }
 }
 
