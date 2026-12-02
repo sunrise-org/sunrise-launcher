@@ -299,11 +299,16 @@ impl Launcher {
             .child(content)
             .children(controls.map(|controls| {
                 let seen = self.ui.window_controls.clone();
+                // On a plate of the page's colour, so the buttons read over a banner's art
+                // (stars, a moon) as on a plain page, where the plate doesn't show.
                 div()
                     .absolute()
                     .top_0()
                     .right_0()
                     .h(px(DRAG_STRIP))
+                    .bg(rgb(palette().background))
+                    .rounded_bl(crate::tokens::r(crate::tokens::R_CONTROL))
+                    .overflow_hidden()
                     .child(controls)
                     .child(
                         gpui::canvas(
