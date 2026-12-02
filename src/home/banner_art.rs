@@ -16,6 +16,18 @@ use std::sync::OnceLock;
 /// How big one block is drawn, in px: the picture's 50 rows make a 300 px scene.
 pub(crate) const BLOCK: f32 = 6.;
 
+/// How far above the picture's bottom edge each design's ground is, in blocks: where the cat's
+/// paws go. Read off the pictures, at the right of the scene where the cat walks.
+const FEET: &[(&str, f32)] = &[
+    ("dawn", 3.5),
+    ("midnight", 4.5),
+    ("grove", 4.5),
+    ("amethyst", 5.5),
+    ("ember", 3.5),
+    ("graphite", 3.5),
+    ("parchment", 4.),
+];
+
 /// Each design's picture, by the theme id it belongs to.
 const PICTURES: &[(&str, &[u8])] = &[
     (
@@ -126,6 +138,15 @@ fn scene_for(id: &str) -> Option<&'static Scene> {
         .and_then(|(_, scene)| scene.as_ref())
 }
 
+/// How far above the banner's bottom edge the ground of design `id` is, in px, on a banner
+/// `width` wide drawn with blocks `block` px square (they shrink on a narrow banner, as `paint`
+/// does).
+pub(crate) fn feet(id: &str, width: f32, block: f32) -> Option<f32> {
+    let scene = scene_for(id)?;
+    let rows = FEET.iter().find(|(theme, _)| *theme == id)?.1;
+    Some(rows * block.min(width / scene.cols as f32))
+}
+
 /// The design for the built-in theme `id`, drawn over the whole banner, or None for a theme
 /// without one.
 pub(crate) fn banner_art(id: &str) -> Option<Div> {
@@ -208,6 +229,16 @@ mod tests {
             assert_eq!((scene.cols, scene.rows), (175, 50), "{id}");
         }
         assert!(scene_for("no-such-theme").is_none());
+    }
+
+    #[test]
+    fn every_design_has_its_ground() {
+        for (id, _) in PICTURES {
+            let feet = feet(id, 2000., BLOCK).unwrap_or_else(|| panic!("{id} has no ground"));
+            assert!(feet > 0. && feet < 10. * BLOCK, "{id}: {feet}");
+        }
+        // A narrow banner draws smaller blocks, and its ground comes down with them.
+        assert!(feet("dawn", 700., BLOCK) < feet("dawn", 2000., BLOCK));
     }
 
     #[test]

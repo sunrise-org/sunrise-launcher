@@ -174,7 +174,14 @@ impl Launcher {
         };
         // The lane's middle: the strip's depth hardly changes along it.
         let middle = (lane_left + banner_width - lane_right) / 2.;
-        let feet = ground_height(banner_width, middle);
+        // A design stands its ground a few blocks over the banner's edge; Sunrise's painted day
+        // banner has its dark strip.
+        let feet = self
+            .banner_design_id()
+            .and_then(|id| {
+                crate::home::banner_art::feet(id, banner_width, crate::home::banner_art::BLOCK)
+            })
+            .unwrap_or_else(|| ground_height(banner_width, middle));
         let ground = div()
             .absolute()
             .left(px(lane_left))

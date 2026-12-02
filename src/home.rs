@@ -25,16 +25,20 @@ impl Launcher {
 
     /// [`Self::banner_design`] with blocks `block` px square.
     pub(crate) fn banner_design_at(&self, block: f32) -> Option<Div> {
+        banner_art_at(self.banner_design_id()?, block)
+    }
+
+    /// Which design the banner draws, if any: the theme's own, Sunrise's night for Sunrise in
+    /// the dark look. None for Sunrise's day (its painted banner), a theme of the player's own,
+    /// the player's picture or scenery turned off.
+    pub(crate) fn banner_design_id(&self) -> Option<&'static str> {
         use sunrise_launcher::themes::{resolve, Resolved, DAWN_THEME};
-        // The player's own picture, or scenery turned off, leaves the page plain.
         if self.settings.background.is_some() || !self.settings.scenery() {
             return None;
         }
         match resolve(self.settings.theme.as_deref()) {
-            Resolved::Builtin(t) if t.is_sunrise() && self.theme.dark => {
-                banner_art_at(DAWN_THEME.id, block)
-            }
-            Resolved::Builtin(t) if !t.is_sunrise() => banner_art_at(t.id, block),
+            Resolved::Builtin(t) if t.is_sunrise() && self.theme.dark => Some(DAWN_THEME.id),
+            Resolved::Builtin(t) if !t.is_sunrise() => Some(t.id),
             _ => None,
         }
     }
