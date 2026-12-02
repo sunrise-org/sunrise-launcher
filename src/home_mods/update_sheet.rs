@@ -92,9 +92,9 @@ impl Launcher {
     pub(crate) fn home_install_button(
         &mut self,
         collection: Collection,
+        compact: bool,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let compact = self.ui.home.tabs.compact;
         tabs::action(
             ("home-install", collection.tab_index()),
             tr("Install"),
@@ -107,11 +107,13 @@ impl Launcher {
         }))
     }
 
-    /// `add` with Install before it: the right side of the tab row on Mods, Packs and Shaders.
+    /// `add` with Install before it: the right side of the tab row on Mods, Packs and Shaders
+    /// (icons alone when `compact`).
     pub(super) fn home_manage(
         &mut self,
         collection: Collection,
         add: Stateful<Div>,
+        compact: bool,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         div()
@@ -119,7 +121,7 @@ impl Launcher {
             .flex()
             .items_center()
             .gap(px(8.))
-            .child(self.home_install_button(collection, cx))
+            .child(self.home_install_button(collection, compact, cx))
             .child(add)
     }
 

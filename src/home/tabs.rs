@@ -321,7 +321,16 @@ impl Launcher {
     /// The profile's tabs: the shared underline tabs, picked by a click or the arrow keys.
     /// How many rows `tab` has, where that is known without reading anything: the open tab's
     /// own count, the worlds, and the mods and packs read for the profile.
-    fn section_count(&self, tab: Tab, active: Tab, active_count: Option<usize>) -> Option<usize> {
+    fn section_count(
+        &mut self,
+        tab: Tab,
+        active: Tab,
+        active_count: Option<usize>,
+    ) -> Option<usize> {
+        // Servers counts the player's own, not the featured ones every profile lists.
+        if tab == Tab::Servers {
+            return Some(self.own_server_count());
+        }
         if tab == active {
             return active_count;
         }

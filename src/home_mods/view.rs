@@ -91,6 +91,15 @@ impl Launcher {
         collection: Collection,
         cx: &mut Context<Self>,
     ) -> Content {
+        // An empty tab shows Install and Add file in its middle, where there is room for words.
+        let empty = self
+            .ui
+            .home
+            .mods
+            .snapshot
+            .as_ref()
+            .is_some_and(|s| s.tabs.items(collection).is_empty());
+        let compact = self.ui.home.tabs.compact && !empty;
         let add = self.add_file_button(
             collection,
             match collection {
@@ -98,11 +107,11 @@ impl Launcher {
                 Collection::Resource => "home-packs-add",
                 Collection::Shader => "home-shaders-add",
             },
-            self.ui.home.tabs.compact,
+            compact,
             cx,
         );
         // Install (Discover on this kind) stands before Add file on every tab.
-        let add = self.home_manage(collection, add, cx);
+        let add = self.home_manage(collection, add, compact, cx);
         let Some(snapshot) = self.ui.home.mods.snapshot.clone() else {
             return Content {
                 count: None,

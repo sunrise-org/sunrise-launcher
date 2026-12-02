@@ -19,6 +19,18 @@ const HOST_ICON: &str = "server-stack";
 type Listed = (usize, (Server, Option<Arc<gpui::Image>>));
 
 impl Launcher {
+    /// The servers that are the player's own: saved ones (not those shown under Featured) and
+    /// hosted ones. What the Servers section counts.
+    pub(super) fn own_server_count(&mut self) -> usize {
+        let saved = self
+            .multiplayer
+            .list
+            .iter()
+            .filter(|(server, _)| !twin_shown(&server.ip, &self.multiplayer.hidden))
+            .count();
+        saved + self.hosted_count()
+    }
+
     pub(super) fn home_servers(
         &mut self,
         instance: &instances::Instance,

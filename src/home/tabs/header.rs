@@ -98,9 +98,11 @@ impl Launcher {
         self.tab_row_reckoned(inset) + ROW_OFFSET.get().unwrap_or(0.)
     }
 
-    /// Whether the actions of `tab` are icon buttons at this window size.
+    /// Whether the actions of `tab` are icon buttons at this window size. They share their row
+    /// with the open section's title, beside the sections column (the other sections are in
+    /// that column, not in the row).
     pub(super) fn actions_compact(&self, tab: Tab, inset: f32) -> bool {
-        let tabs: Vec<&str> = Tab::ALL.iter().map(|tab| tab.label()).collect();
-        needs_icons(self.tab_row_room(inset), &tabs, &action_labels(tab))
+        let room = self.tab_row_room(inset) - super::SECTIONS_WIDTH;
+        needs_icons(room, &[tab.label()], &action_labels(tab))
     }
 }
