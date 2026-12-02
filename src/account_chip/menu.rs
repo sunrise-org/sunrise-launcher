@@ -10,11 +10,11 @@
 //! across the gap between them doesn't lose it.
 use super::*;
 use crate::widgets::dropdown;
-use gpui::{MouseButton, MouseDownEvent};
+use gpui::{Hsla, MouseButton, MouseDownEvent};
 use std::time::Duration;
 
 /// An account row: its face, and the name with its status right under it.
-const ACCOUNT_ROW: f32 = 40.;
+const ACCOUNT_ROW: f32 = 32.;
 /// The most the card grows before its accounts scroll.
 const CARD_MAX: f32 = 380.;
 /// The submenu's width, and how far it sits from the card.
@@ -36,11 +36,17 @@ fn item(id: impl Into<ElementId>, icon: &'static str, label: &str, ink: u32) -> 
         .gap(px(8.))
         .h(px(MENU_ROW))
         .px(px(8.))
+        .rounded(crate::tokens::r(crate::tokens::R_SMALL))
         .cursor_pointer()
         .text_size(px(tokens::LABEL))
         .text_color(rgb(ink))
         .hover(|s| s.bg(rgb(palette().hover)))
-        .child(crate::widgets::icons::line(icon, 16., rgb(ink).into()))
+        // The icon quieter than the words, as the build menu's marks are.
+        .child(crate::widgets::icons::line(
+            icon,
+            16.,
+            Hsla::from(rgb(ink)).opacity(0.7),
+        ))
         .child(label.to_string())
 }
 
@@ -215,16 +221,23 @@ impl Launcher {
             .h_full()
             .flex()
             .items_center()
-            .gap(px(10.))
+            .gap(px(8.))
             .px(px(6.))
             .cursor_pointer()
+            .text_size(px(tokens::LABEL))
+            // As the build menu's rows: the face where its radio is, the name, a quiet detail
+            // on the right, the tick on whoever plays.
             .child(self.face(&row.uuid, FACE))
-            .child(crate::widgets::label::name_over(
-                row.name,
-                tokens::LABEL,
-                row.signed_out
-                    .then(|| (SharedString::from(tr("Signed out")), p.warning)),
-            ))
+            .child(div().flex_none().max_w(px(140.)).truncate().child(row.name))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(px(tokens::SMALL))
+                    .text_color(rgb(p.warning))
+                    .when(row.signed_out, |d| d.child(tr("Signed out"))),
+            )
             .children(
                 row.plays
                     .then(|| crate::widgets::icons::line("tick-02", 16., rgb(p.accent_ink).into())),

@@ -24,9 +24,9 @@ mod sign_out;
 pub(crate) use menu::{card as entry_card, entry_item};
 
 /// The side of a face in the menu.
-const FACE: f32 = 28.;
+const FACE: f32 = 18.;
 /// The chip is as tall as the search field and the signed-out chip beside it.
-const MENU_WIDTH: f32 = 254.;
+const MENU_WIDTH: f32 = 232.;
 /// A menu's action row: an icon and a label, one line.
 const MENU_ROW: f32 = 32.;
 /// The gap between the chip and its menu, and the least the menu keeps from the window's edge.
