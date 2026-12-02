@@ -174,14 +174,13 @@ impl Launcher {
         };
         // The lane's middle: the strip's depth hardly changes along it.
         let middle = (lane_left + banner_width - lane_right) / 2.;
-        // A design stands its ground a few blocks over the banner's edge; Sunrise's painted day
-        // banner has its dark strip.
-        let feet = self
-            .banner_design_id()
-            .and_then(|id| {
-                crate::home::banner_art::feet(id, banner_width, crate::home::banner_art::BLOCK)
-            })
-            .unwrap_or_else(|| ground_height(banner_width, middle));
+        // On a design the cat walks along the banner's bottom edge, where the page begins (its
+        // shadow falls past it and is cut); Sunrise's painted day banner has its dark strip.
+        let feet = if self.banner_design_id().is_some() {
+            0.
+        } else {
+            ground_height(banner_width, middle)
+        };
         let ground = div()
             .absolute()
             .left(px(lane_left))
