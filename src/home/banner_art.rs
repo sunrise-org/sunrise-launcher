@@ -16,16 +16,17 @@ use std::sync::OnceLock;
 /// How big one block is drawn, in px: the picture's 50 rows make a 300 px scene.
 pub(crate) const BLOCK: f32 = 6.;
 
-/// How far above the picture's bottom edge each design's ground is, in blocks: where the cat's
-/// paws go. Read off the pictures, at the right of the scene where the cat walks.
+/// How far above the picture's bottom edge each design's cat stands, in blocks: the middle of
+/// the ground band along the bottom (read off the pictures, at the right of the scene where the
+/// cat walks), as the painted banner stands it in the middle of its dark strip.
 const FEET: &[(&str, f32)] = &[
-    ("dawn", 3.5),
-    ("midnight", 4.5),
-    ("grove", 4.5),
-    ("amethyst", 5.5),
-    ("ember", 3.5),
-    ("graphite", 3.5),
-    ("parchment", 4.),
+    ("dawn", 2.),
+    ("midnight", 2.5),
+    ("grove", 2.5),
+    ("amethyst", 3.),
+    ("ember", 2.),
+    ("graphite", 1.5),
+    ("parchment", 2.),
 ];
 
 /// Each design's picture, by the theme id it belongs to.

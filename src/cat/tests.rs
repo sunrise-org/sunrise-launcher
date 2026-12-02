@@ -222,7 +222,7 @@ mod talk {
     use super::super::talk::*;
 
     fn click(talk: Talk, now: f32, roll: f32) -> (Said, Talk) {
-        next_line(talk, now, roll)
+        next_line(talk, now, roll, LINES)
     }
 
     #[test]
@@ -248,11 +248,25 @@ mod talk {
     #[test]
     fn every_random_line_can_come_up() {
         let mut seen = std::collections::HashSet::new();
-        for i in 0..20 {
-            let (said, _) = click(Talk::default(), 0., i as f32 / 20.);
+        for i in 0..200 {
+            let (said, _) = click(Talk::default(), 0., i as f32 / 200.);
             seen.insert(said.line);
         }
         assert_eq!(seen.len(), LINES.len());
+    }
+
+    #[test]
+    fn the_pair_lines_are_their_own_and_enough_to_rest() {
+        for lines in [COMPANY, FRIEND_LINES] {
+            assert!(lines.len() > 4, "too few to sit out four clicks");
+            for line in lines {
+                assert!(!LINES.contains(line), "{line} is also a first-click line");
+                assert!(!ESCALATIONS.iter().flatten().any(|l| l == line));
+            }
+        }
+        // A friend's click gets one of its own lines.
+        let (said, _) = next_line(Talk::default(), 0., 0.5, FRIEND_LINES);
+        assert!(FRIEND_LINES.contains(&said.line));
     }
 
     #[test]
@@ -345,7 +359,7 @@ mod talk {
             until: 1e9,
         };
         for i in 0..5 {
-            outing.speak(i as f32 * 1000.);
+            outing.speak(i as f32 * 1000., false);
         }
         assert!(outing.bubble.is_some());
         let mut now = 5000.;

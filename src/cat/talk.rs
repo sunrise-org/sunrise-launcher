@@ -5,7 +5,7 @@
 use crate::i18n::tr_key;
 
 /// The lines it says at a first click, picked at random.
-pub(super) const LINES: [&str; 10] = [
+pub(super) const LINES: &[&str] = &[
     tr_key("Go annoy another cat, fatzo."),
     tr_key("Touch me again and I'm telling the mods."),
     tr_key("Have you tried turning your profile off and on again?"),
@@ -16,6 +16,40 @@ pub(super) const LINES: [&str; 10] = [
     tr_key("Don't you have a game to lose?"),
     tr_key("My nine lives, and you waste one of them."),
     tr_key("Go build a dirt house or something."),
+    tr_key("Your build is older than my litter box."),
+    tr_key("I've seen creepers with better manners."),
+    tr_key("Click me again and I'm sitting on your keyboard."),
+    tr_key("You have the aim of a skeleton with no bow."),
+    tr_key("Imagine needing a launcher to have fun."),
+    tr_key("I'd say nice base, but I've seen it."),
+    tr_key("Wow, a click. Truly the hardest thing you've done all day."),
+    tr_key("Even the villagers think you're weird."),
+    tr_key("I'm not ignoring you. I'm just better than you."),
+    tr_key("You smell like a zombie that gave up."),
+    tr_key("Go touch grass. Real grass. Not the block."),
+    tr_key("My whiskers have more FPS than your game."),
+];
+
+/// What the first cat says instead, now and then, while a friend is out with it.
+pub(super) const COMPANY: &[&str] = &[
+    tr_key("Don't click me, click the ugly one."),
+    tr_key("We were having a moment. Read the room."),
+    tr_key("I only brought them so you'd have two cats to annoy."),
+    tr_key("They're not my friend. They just follow me."),
+    tr_key("Two cats and still no one likes you."),
+    tr_key("Go pester the other one, they're dumber."),
+];
+
+/// What the friend says when it is clicked.
+pub(super) const FRIEND_LINES: &[&str] = &[
+    tr_key("I'm just here for the snacks."),
+    tr_key("I'm the backup cat. Back off."),
+    tr_key("Wrong cat. The angry one's over there."),
+    tr_key("I didn't sign up for clicks."),
+    tr_key("Do I look like a button to you?"),
+    tr_key("I'm only here because the other one owes me money."),
+    tr_key("Hi. Bye. Go away."),
+    tr_key("Everyone always clicks me second. Rude."),
 ];
 
 /// What it says to clicks that come in a row, in four ways of the same arc (mild, annoyed,
@@ -82,8 +116,14 @@ pub(super) struct Said {
 }
 
 /// The cat's answer to a click at `now` (ms), and the state after it. `roll` is a number in
-/// `0..1` that picks the random line, or which escalation starts.
-pub(super) fn next_line(talk: Talk, now: f32, roll: f32) -> (Said, Talk) {
+/// `0..1` that picks the random line from `lines` (more than [`REST`] of them), or which
+/// escalation starts.
+pub(super) fn next_line(
+    talk: Talk,
+    now: f32,
+    roll: f32,
+    lines: &'static [&'static str],
+) -> (Said, Talk) {
     let pestered = talk.last_click.is_some_and(|at| now - at <= WINDOW);
     if pestered {
         // The first quick click picks the escalation; the rest follow it.
@@ -113,13 +153,13 @@ pub(super) fn next_line(talk: Talk, now: f32, roll: f32) -> (Said, Talk) {
         return (Said { line, leaves }, next);
     }
     // One of the lines not said in the last few clicks, spread evenly over them.
-    let open: Vec<usize> = (0..LINES.len())
+    let open: Vec<usize> = (0..lines.len())
         .filter(|n| !talk.recent.contains(&Some(*n)))
         .collect();
     let k = ((roll.clamp(0., 0.999_999) * open.len() as f32) as usize).min(open.len() - 1);
     let pick = open[k];
     let said = Said {
-        line: LINES[pick],
+        line: lines[pick],
         leaves: false,
     };
     let next = Talk {

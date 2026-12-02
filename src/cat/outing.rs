@@ -144,7 +144,8 @@ impl Outing {
 
     /// A click on the cat at `now`: it stops where it is, sits and says a line. The last line of
     /// the escalation sends it home, and it stays away a good while.
-    pub(super) fn speak(&mut self, now: f32) {
+    /// `company` says a friend is out with it: now and then it talks about the friend instead.
+    pub(super) fn speak(&mut self, now: f32, company: bool) {
         if self.away_for.is_some() {
             return;
         }
@@ -157,7 +158,12 @@ impl Outing {
             _ => return,
         };
         let roll = self.cat.random.next();
-        let (said, talk) = next_line(self.talk, now, roll);
+        let lines = if company && self.cat.random.next() < 0.5 {
+            super::talk::COMPANY
+        } else {
+            super::talk::LINES
+        };
+        let (said, talk) = next_line(self.talk, now, roll, lines);
         self.talk = talk;
         let lasts = lasts(crate::i18n::tr(said.line).chars().count());
         self.bubble = Some(Bubble {
@@ -186,7 +192,7 @@ impl Outing {
     }
 
     /// Clears a bubble that has run its time.
-    fn expire_bubble(&mut self, now: f32) {
+    pub(super) fn expire_bubble(&mut self, now: f32) {
         if self.bubble.is_some_and(|b| now - b.since >= b.lasts) {
             self.bubble = None;
         }

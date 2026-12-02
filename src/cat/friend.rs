@@ -3,6 +3,7 @@
 //! Once in a while during a visit the two make a heart: the first turns round, the friend comes
 //! over and sits back to back with it, and their tails rise and cross into a heart. After Joeypc6's Sunny Lyrics cats (`src/game/cats.rs`).
 use super::outing::{FRAME, SPEED, STEP_FRAME, STRIDE};
+use super::talk::{lasts, next_line, Bubble, Talk, FRIEND_LINES};
 use super::*;
 
 /// How often a visit brings a friend, and how often a visit with one has a heart.
@@ -39,6 +40,9 @@ pub(super) struct Friend {
     place: Place,
     /// When it may come over for the heart (never, for a visit without one).
     heart_at: f32,
+    /// How it answers clicks, and the bubble it is saying one in.
+    talk: Talk,
+    pub(super) bubble: Option<Bubble>,
 }
 
 /// What to draw of the friend: how far out it is, its pose, and whether it faces left.
@@ -81,7 +85,35 @@ impl Friend {
                 since: now,
             },
             heart_at,
+            talk: Talk::default(),
+            bubble: None,
         })
+    }
+
+    /// Whether a click reaches it: only while it sits (not on its way, nor in the heart).
+    pub(super) fn listens(&self) -> bool {
+        matches!(self.place, Place::Sit { .. })
+    }
+
+    /// A click on the friend at `now`: it says one of its lines. The last of an escalation
+    /// sends it home, and the heart is off.
+    pub(super) fn speak(&mut self, now: f32) {
+        let Place::Sit { at } = self.place else {
+            return;
+        };
+        let roll = self.cat.random.next();
+        let (said, talk) = next_line(self.talk, now, roll, FRIEND_LINES);
+        self.talk = talk;
+        self.bubble = Some(Bubble {
+            line: said.line,
+            since: now,
+            lasts: lasts(crate::i18n::tr(said.line).chars().count()),
+        });
+        self.cat.pet(now);
+        if said.leaves {
+            self.heart_at = f32::INFINITY;
+            self.walk_to(at, 0., now);
+        }
     }
 
     /// Whether this visit will have a heart.
@@ -102,6 +134,9 @@ impl Friend {
 
     /// Moves the friend on to `now`, beside `host`. False once it has gone home.
     pub(super) fn step(&mut self, host: &mut Outing, now: f32) -> bool {
+        if self.bubble.is_some_and(|b| now - b.since >= b.lasts) {
+            self.bubble = None;
+        }
         let Scene::Visit { at: host_at, .. } = host.scene else {
             // The first cat is leaving or gone: the friend walks home too, unless the first
             // left without a walk (it hid at once), when so does the friend.
@@ -199,6 +234,10 @@ impl Friend {
 
     /// How long until the friend next needs a look.
     pub(super) fn next_change(&self, now: f32) -> Duration {
+        // A bubble fading in or out wants a frame at the walking pace.
+        if self.bubble.is_some() {
+            return STEP_FRAME;
+        }
         match self.place {
             Place::Walk { .. } => STEP_FRAME,
             Place::Heart { .. } => FRAME,

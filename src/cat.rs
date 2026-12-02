@@ -150,20 +150,17 @@ impl Launcher {
             .friend
             .as_ref()
             .filter(|_| view.perch.is_none())
-            .map(|f| (f.cat.ways.coat, f.view(now)));
-        let friend = friend.map(|(coat, seen)| {
+            .map(|f| (f.cat.ways.coat, f.view(now), f.listens(), f.bubble));
+        let friend = friend.map(|(coat, seen, listens, bubble)| {
             let image = cat_image(
                 &mut self.ui.cat.friend_shown,
                 (coat, &seen.pose, seen.left),
                 scale,
                 window,
             );
-            (seen.out, image)
+            (seen.out, image, listens, bubble)
         });
         let tall = H as f32 * SIZE;
-        // The cat's highest opaque row in this very picture, for the bubble to sit above.
-        let spot = outing_bubble.and_then(|_| head_spot(&image, scale));
-        let top = spot.map(|(top, _)| top);
         if let Some(up) = view.perch {
             // A window above Play's top edge, as tall as the cat: it climbs into it from below,
             // its feet on the edge, and nothing of it is ever drawn over the button. Keep it
@@ -190,18 +187,34 @@ impl Launcher {
         }
         // Whole cat pixels, so the picture stays crisp as it moves.
         let out = (view.out / SIZE).round() * SIZE;
-        // The friend is behind the first cat.
+        // The friend is behind the first cat; while it sits, a click gets a word out of it.
         let mut lane = lane;
-        if let Some((friend_out, image)) = friend {
+        let mut bubbles = Vec::new();
+        if let Some((friend_out, image, listens, bubble)) = friend {
             let friend_out = (friend_out / SIZE).round() * SIZE;
-            lane = lane.child(
-                div()
-                    .absolute()
-                    .top(px(0.))
-                    .right(px(friend_out + UNDER - WIDTH))
-                    .child(gpui::img(image).w(px(WIDTH)).h(px(tall))),
-            );
+            bubbles
+                .extend(bubble.and_then(|b| self.bubble_over(b, &image, scale, friend_out, now)));
+            let friend = div()
+                .id("alt-cat-friend")
+                .absolute()
+                .top(px(0.))
+                .right(px(friend_out + UNDER - WIDTH))
+                .child(gpui::img(image).w(px(WIDTH)).h(px(tall)));
+            lane = lane.child(if listens {
+                friend
+                    .cursor_pointer()
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        let now = this.ui.cat.clock;
+                        if let Some(friend) = &mut this.ui.cat.friend {
+                            friend.speak(now);
+                        }
+                        cx.notify();
+                    }))
+            } else {
+                friend
+            });
         }
+        bubbles.extend(outing_bubble.and_then(|b| self.bubble_over(b, &image, scale, out, now)));
         let cat = div()
             .id("alt-cat")
             .absolute()
@@ -212,41 +225,57 @@ impl Launcher {
             cat.cursor_pointer()
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     let now = this.ui.cat.clock;
+                    let company = this.ui.cat.friend.is_some();
                     if let Some(outing) = &mut this.ui.cat.cat {
-                        outing.speak(now);
+                        outing.speak(now, company);
                     }
                     cx.notify();
                 }))
         } else {
             cat
         });
-        let bubble = outing_bubble.and_then(|b| {
-            let alpha = bubble_alpha(now - b.since, b.lasts, crate::motion::still())?;
-            // The bubble hangs from a box laid exactly where the cat's picture is (the same
-            // right edge and width), so the tail points at the head's place in that picture,
-            // read off the picture drawn: nothing else to get out of step.
-            let head = spot.map_or(W as f32 / 2., |(_, x)| x) * SIZE;
-            let sprite_left = self.ui.cat.lane.get() - out - UNDER;
-            let bubble = speech_bubble(
-                tr(b.line),
-                head,
-                sprite_left,
-                self.ui.cat.lane.get(),
-                alpha,
-                tall,
-                top.unwrap_or(0) as f32 * SIZE,
-            );
-            Some(
-                div()
-                    .absolute()
-                    .top(px(0.))
-                    .right(px(out + UNDER - WIDTH))
-                    .w(px(WIDTH))
-                    .h(px(tall))
-                    .child(bubble),
-            )
-        });
+        let bubble = (!bubbles.is_empty()).then(|| div().absolute().inset_0().children(bubbles));
         (lane_box(beside, lane, bubble), None)
+    }
+
+    /// A cat's speech bubble `b`, over the cat drawn as `image` `out` px out of hiding, or None
+    /// once it has faded.
+    fn bubble_over(
+        &self,
+        b: talk::Bubble,
+        image: &RenderImage,
+        scale: usize,
+        out: f32,
+        now: f32,
+    ) -> Option<Div> {
+        let alpha = bubble_alpha(now - b.since, b.lasts, crate::motion::still())?;
+        let tall = H as f32 * SIZE;
+        // The bubble hangs from a box laid exactly where the cat's picture is (the same right
+        // edge and width), so the tail points at the head's place in that picture, read off the
+        // picture drawn (its highest opaque row and the head under it): nothing else to get out
+        // of step.
+        let spot = head_spot(image, scale);
+        let head = spot.map_or(W as f32 / 2., |(_, x)| x) * SIZE;
+        let top = spot.map_or(0, |(top, _)| top);
+        let sprite_left = self.ui.cat.lane.get() - out - UNDER;
+        let bubble = speech_bubble(
+            tr(b.line),
+            head,
+            sprite_left,
+            self.ui.cat.lane.get(),
+            alpha,
+            tall,
+            top as f32 * SIZE,
+        );
+        Some(
+            div()
+                .absolute()
+                .top(px(0.))
+                .right(px(out + UNDER - WIDTH))
+                .w(px(WIDTH))
+                .h(px(tall))
+                .child(bubble),
+        )
     }
 
     /// Play was pressed: a cat asleep on it hops off.
