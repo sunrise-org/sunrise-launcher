@@ -546,9 +546,7 @@ impl Launcher {
         } else {
             (None, Some(self.pack_filter_bar(search, cx)))
         };
-        let page = self
-            .discover_shell(KindTab::from_scope(scope), band, cx)
-            .child(from);
+        let page = self.discover_shell(KindTab::from_scope(scope), band, cx);
         let body = self.pack_body(shared.as_deref(), cx);
         crate::widgets::scrolls::scrolls_with(&self.mods_state.packs.scroll);
         let list = crate::scrollbar::wrap_handle(
@@ -570,6 +568,9 @@ impl Launcher {
             .flex_col()
             .gap(px(14.))
             .children(filter_row)
+            // Where the packs come from heads the results, as the count line does on Mods, so
+            // the filter column stands at the same height on every kind.
+            .child(from)
             .child(list);
         if !wide {
             return page.child(results).into_any_element();

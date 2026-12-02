@@ -392,7 +392,7 @@ impl Launcher {
         let picked = self.selected_instance().cloned();
         let mark = picked
             .as_ref()
-            .map(|i| self.profile_mark(i, 28.).into_any_element());
+            .map(|i| self.profile_mark(i, 24.).into_any_element());
         let build: Option<SharedString> = self
             .selected_exact_build()
             .as_deref()

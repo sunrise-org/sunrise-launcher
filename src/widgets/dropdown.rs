@@ -362,7 +362,7 @@ pub(crate) fn trigger(
         .when(fill, |d| d.w_full())
         .when(!fill, |d| d.flex_none())
         .when(face.under.is_some(), |d| {
-            d.h(px(TWO_LINES)).px(px(8.)).gap(px(10.))
+            d.h(px(TWO_LINES)).px(px(8.)).gap(px(8.))
         })
         .when(enabled, |d| {
             d.cursor_pointer()
@@ -538,6 +538,8 @@ pub(crate) fn layer_with(
     if let Some(row) = current.filter(|_| fresh) {
         scroll.scroll_to_item(row);
     }
+    // The field's own height, measured: a field with a line under its text is taller.
+    let field_height = place.map_or(tokens::FIELD, |at| at.bottom - at.top);
     let width = place
         .map(|at| at.width)
         .unwrap_or(0.)
@@ -594,7 +596,7 @@ pub(crate) fn layer_with(
         crate::motion::eased(sunrise_launcher_theme::QUICK),
         move |d, t| {
             // It fades in from 4 px nearer the field.
-            let away = tokens::FIELD + GAP - GAP * (1. - t);
+            let away = field_height + GAP - GAP * (1. - t);
             let d = d.opacity(t);
             if flip {
                 d.bottom(px(away))
@@ -695,7 +697,7 @@ struct Create {
 type Made = Rc<dyn Fn(String, &mut Window, &mut App)>;
 
 /// A field with a line under its text is this tall.
-const TWO_LINES: f32 = 48.;
+const TWO_LINES: f32 = 42.;
 /// An inset field's height: it sits inside a taller one.
 const INSET_HEIGHT: f32 = 34.;
 
