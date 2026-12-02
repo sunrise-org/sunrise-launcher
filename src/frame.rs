@@ -1,7 +1,7 @@
 //! The launcher frame owns navigation and the single launch transaction. Backends still
 //! own the on-disk formats, Microsoft device flow, preparation and process lifecycle.
 use super::*;
-use crate::paint::palette;
+use crate::paint::{palette, HomePhoto};
 use crate::sheets::Sheet;
 use gpui::{rgb, AnimationExt};
 
@@ -81,7 +81,11 @@ impl Launcher {
         }
     }
 
-    pub(super) fn frame(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+    fn begin_frame(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> (Option<HomePhoto>, std::time::Instant) {
         crate::clock::set_preference(
             self.settings.reduce_motion,
             self.settings.reduced_graphics(),
@@ -96,7 +100,6 @@ impl Launcher {
         self.scale = window.scale_factor();
         self.scale_factor = self.scale;
         self.window_long_side = self.window_width.max(self.window_height);
-        let page = self.ui.page;
         // Tint the frame from the very same decoded picture that will be drawn behind the page.
         // The picture is behind every page, not Home's alone, so leaving Home keeps it.
         let photo = self.home_photo(window, cx);
@@ -115,6 +118,10 @@ impl Launcher {
         if let Some(bench) = &mut self.bench {
             bench.frame(now, gap);
         }
+        (photo, now)
+    }
+
+    fn home_banner_art(&mut self, page: Page, photo: &Option<HomePhoto>, window: &mut Window) {
         // The scenery (or the player's picture) stands in the profile banner, not behind the
         // window: the window is the flat chrome and the page one solid panel.
         self.ui.home.art = (page == Page::Home && self.settings.scenery()).then(|| {
@@ -133,6 +140,9 @@ impl Launcher {
                 )),
             }
         });
+    }
+
+    fn begin_page_state(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         crate::selectable::begin();
         crate::tokens::set_roundness(self.corner_roundness());
         // The plates drawn with `glass::backdrop` (the title bar, dialogs' backdrops) take the
@@ -145,6 +155,13 @@ impl Launcher {
         }
         // Tooltips made from here to the layers belong to the page (`tooltip::tip`).
         crate::widgets::tooltip::tips_page(self.layer_open());
+    }
+
+    pub(super) fn frame(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
+        let page = self.ui.page;
+        let (photo, now) = self.begin_frame(window, cx);
+        self.home_banner_art(page, &photo, window);
+        self.begin_page_state(window, cx);
         let rail = self.sidebar(cx);
         if self.ui.rail.is_some_and(|fade| fade.moving(now)) {
             window.request_animation_frame();
