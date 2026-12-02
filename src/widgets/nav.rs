@@ -10,52 +10,6 @@ use std::rc::Rc;
 /// What a control calls when it is picked: its value, with the window and app.
 type Pick<P> = Rc<dyn Fn(P, &mut Window, &mut App)>;
 
-// The sun is the Sunrise mark's own: these colours are the logo's, the same in every theme, so
-// they are not palette roles.
-/// The sun's rays and its top pixels.
-pub(crate) const SUN_RAY: u32 = 0xF6E7B0;
-/// The sun's upper glow.
-pub(crate) const SUN_GLOW: u32 = 0xF9E08A;
-/// The sun's lower glow.
-pub(crate) const SUN_CORE: u32 = 0xF4CF63;
-/// The sun's horizon, the band it sits on.
-pub(crate) const SUN_HORIZON: u32 = 0xE0457E;
-
-/// The pixel sun's width, in px (its height is 10 px).
-pub(crate) const SUN_WIDTH: f32 = 14.;
-const SUN_HEIGHT: f32 = 10.;
-
-/// The pixel sun's squares: (x, y, width, height, colour) in its own 14×10 box, 2 px tall rows.
-const SUN_CELLS: [(f32, f32, f32, f32, u32); 6] = [
-    (6., 0., 2., 2., SUN_RAY),
-    (1., 1., 2., 2., SUN_RAY),
-    (11., 1., 2., 2., SUN_RAY),
-    (4., 4., 6., 2., SUN_GLOW),
-    (2., 6., 10., 2., SUN_CORE),
-    (0., 8., 14., 2., SUN_HORIZON),
-];
-
-/// The pixel sun (the Sunrise mark's sun), 14×10, drawn from 2 px squares.
-pub(crate) fn sun() -> Div {
-    let mut sun = div()
-        .relative()
-        .flex_none()
-        .w(px(SUN_WIDTH))
-        .h(px(SUN_HEIGHT));
-    for (x, y, w, h, colour) in SUN_CELLS {
-        sun = sun.child(
-            div()
-                .absolute()
-                .left(px(x))
-                .top(px(y))
-                .w(px(w))
-                .h(px(h))
-                .bg(gpui::rgb(colour)),
-        );
-    }
-    sun
-}
-
 thread_local! {
     /// Each tab row's selected tab, and the one the selection last moved from: the way its bars
     /// sweep.

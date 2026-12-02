@@ -1,188 +1,289 @@
-//! The sidebar's navigation: Discover, Servers and Skins at the top, Help & community (with its
-//! Discord and Website rows) and Settings at the foot. Each row is the shared `nav_row`.
+//! The sidebar's own rows: the account at the top with the search under it, and at the foot the
+//! three places that aren't a profile (Browse, Skins, Settings), each with a line saying what it
+//! holds. Help & community is a section of Settings. Folded, each is its icon with its name as
+//! the tooltip.
 use super::*;
-use crate::widgets::nav::nav_row;
-use gpui::{AnimationExt, AnyElement};
+use crate::sheets::Sheet;
+use crate::widgets::focus::Reach;
+use gpui::FontWeight;
 
-/// The gap from a row's icon to its label: the label starts where a profile's name does.
-const LABEL_GAP: f32 = 13.;
-/// The height of the Help & community rows when open: two 36 px rows.
-const HELP_ROWS: f32 = 72.;
+/// The account block's height open, and the row a folded sidebar's account and search take.
+const ACCOUNT: f32 = 52.;
+const FOLDED_ROW: f32 = 36.;
+/// A place row's height at the foot (its name over its line).
+const PLACE: f32 = 56.;
+/// The face (or Microsoft's mark) in the account block.
+const FACE: f32 = 22.;
 
-/// One nav row, as the sidebar draws it at `open`. Its label and sun show once the sidebar is
-/// open, and it is an icon alone before that (a closed sidebar's row is centred on its icon,
-/// with the label's tooltip). The caller adds the click handler.
-fn nav_item(
-    open: f32,
+/// One of the places at the foot: its icon, name, the line under it, and where it goes.
+struct Place {
     id: &'static str,
     icon: &'static str,
-    label: &str,
-    selected: bool,
-    indent: bool,
-) -> Stateful<Div> {
-    let labelled = open >= 1.;
-    let shown = if labelled { label } else { "" };
-    let row = nav_row(id, icon, shown, selected)
-        .px(px(ICON_PAD))
-        .gap(px(LABEL_GAP));
-    if labelled {
-        row.when(indent, |d| d.pl(px(ICON_PAD + 14.)))
-    } else {
-        row.tooltip(crate::widgets::tooltip::tip(label.to_owned()))
-    }
+    name: &'static str,
+    line: &'static str,
+    page: Page,
 }
 
-/// A Discord or Website row under Help & community.
-fn help_link(
-    open: f32,
-    id: &'static str,
-    icon: &'static str,
-    label: &str,
-    url: String,
-    cx: &mut Context<Launcher>,
-) -> Stateful<Div> {
-    nav_item(open, id, icon, label, false, true).when(!url.is_empty(), |d| {
-        d.on_click(cx.listener(move |_, _, _, cx| {
-            Launcher::open_url(&url, cx);
-            cx.notify();
-        }))
-    })
-}
+const PLACES: [Place; 3] = [
+    Place {
+        id: "nav-discover",
+        icon: "compass-01",
+        name: crate::i18n::tr_key("Browse"),
+        line: crate::i18n::tr_key("Mods, packs and shaders"),
+        page: Page::Discover,
+    },
+    Place {
+        id: "nav-skins",
+        icon: "t-shirt",
+        name: crate::i18n::tr_key("Skins"),
+        line: crate::i18n::tr_key("Your look and cape"),
+        page: Page::Skins,
+    },
+    Place {
+        id: "sidebar-settings",
+        icon: "settings-01",
+        name: crate::i18n::tr_key("Settings"),
+        line: crate::i18n::tr_key("Launcher and game"),
+        page: Page::Settings,
+    },
+];
 
 impl Launcher {
-    /// Discover, Servers and Skins. Discover is selected on the Mods and Packs pages (and their
-    /// project pages); Servers goes back to the server page last open, as the header's tab did.
-    pub(super) fn nav_section(&mut self, open: f32, cx: &mut Context<Self>) -> Div {
-        let active = self.ui.page.active_tab();
-        let discover = nav_item(
-            open,
-            "nav-discover",
-            "compass-01",
-            tr("Discover mods & packs"),
-            matches!(active, Page::Discover | Page::Packs),
-            false,
-        )
-        .on_click(cx.listener(|this, _, _, cx| {
-            this.navigate(Page::Discover);
-            cx.notify();
-        }));
-        let skins = nav_item(
-            open,
-            "nav-skins",
-            "t-shirt",
-            tr("Skins"),
-            active == Page::Skins,
-            false,
-        )
-        .on_click(cx.listener(|this, _, _, cx| {
-            this.navigate(Page::Skins);
-            cx.notify();
-        }));
-        div()
-            .flex()
-            .flex_col()
-            .flex_none()
-            .gap(px(4.))
-            // The toggle's centre is 24 px down the 48 px bar; this row's is 40 px under it.
-            .mt(px(-2.))
-            .child(discover)
-            .child(skins)
-    }
-
-    /// Help & community: a divider, the row that opens its two links, and the links while it is
-    /// open. Opening and closing eases the links' height (instantly under reduced motion).
-    pub(super) fn help_section(&mut self, open: f32, cx: &mut Context<Self>) -> Div {
+    /// The account at the top: who plays (their face, name and that it's a Microsoft account),
+    /// pressed for the account menu; with nobody signed in, Microsoft's mark and Sign in.
+    pub(super) fn account_block(&mut self, open: f32, cx: &mut Context<Self>) -> Stateful<Div> {
         let p = palette();
-        let help_open = self.ui.help_open;
-        let mut help = nav_item(
-            open,
-            "sidebar-help",
-            "help-circle",
-            tr("Help & community"),
-            false,
-            false,
-        )
-        .on_click(cx.listener(|this, _, _, cx| {
-            this.ui.help_open = !this.ui.help_open;
-            cx.notify();
-        }));
-        if open >= 1. {
-            help = help.child(crate::widgets::motion_bits::disclosure(
-                "sidebar-help-chevron",
-                help_open,
-                12.,
-                rgb(p.chrome_muted).into(),
-            ));
-        }
-        div()
-            .flex()
-            .flex_col()
-            .flex_none()
-            .child(divider(&p))
-            .child(help)
-            .child(self.help_rows(open, help_open, cx))
-    }
-
-    /// The Discord and Website rows, at the height the open state is easing to. They are left
-    /// out of the tree once closed, so they are not Tab stops while hidden.
-    fn help_rows(&mut self, open: f32, help_open: bool, cx: &mut Context<Self>) -> AnyElement {
-        let slide = crate::motion::sliding("sidebar-help-rows", help_open);
-        let mut rows = div()
-            .flex()
-            .flex_col()
-            .flex_none()
-            .overflow_hidden()
-            .h(px(if help_open { HELP_ROWS } else { 0. }));
-        if help_open || slide.is_some() {
-            rows = rows
-                .child(help_link(
-                    open,
-                    "sidebar-discord",
-                    "discord",
-                    tr("Discord"),
-                    self.links.discord.clone(),
-                    cx,
-                ))
-                .child(help_link(
-                    open,
-                    "sidebar-website",
-                    "earth",
-                    tr("Website"),
-                    self.links.website.clone(),
-                    cx,
-                ));
-        }
-        match slide {
-            Some(n) => rows
-                .with_animation(
-                    ElementId::named_usize("sidebar-help-rows", n),
-                    crate::motion::slide_motion(),
-                    move |d, v| {
-                        let v = if help_open { v } else { 1. - v };
-                        d.h(px(HELP_ROWS * v))
-                    },
+        let menu_open = self.ui.sheet == Some(Sheet::AccountMenu);
+        let nobody = self.accounts.accounts.is_empty();
+        let who = self.accounts.selected();
+        let signed_out = who.is_some_and(|a| {
+            self.auth_status
+                .get(&a.uuid)
+                .is_some_and(|s| s.state == crate::account::session::State::SignInRequired)
+        });
+        let (name, line) = match who {
+            _ if nobody => (tr("Sign in").to_string(), tr("Microsoft account")),
+            Some(a) if signed_out => (a.name.clone(), tr("Sign in again")),
+            Some(a) => (a.name.clone(), tr("Microsoft account")),
+            None => (tr("Choose who plays").to_string(), tr("Microsoft account")),
+        };
+        let face = if nobody {
+            crate::microsoft::logo(18.)
+        } else {
+            let uuid = who.map(|a| a.uuid.clone());
+            div()
+                .flex_none()
+                .rounded(crate::tokens::r(crate::tokens::R_SMALL))
+                .overflow_hidden()
+                .child(
+                    self.profile_heads
+                        .draw(uuid.as_deref(), FACE, self.scale, &self.theme),
                 )
-                .into_any_element(),
-            None => rows.into_any_element(),
-        }
-    }
-
-    /// Settings, at the foot, selected on the Settings page. It sits 4 px below the Help rows,
-    /// as the nav rows sit 4 px apart.
-    pub(super) fn settings_row(&mut self, open: f32, cx: &mut Context<Self>) -> Stateful<Div> {
-        let selected = self.ui.page == Page::Settings;
-        nav_item(
-            open,
-            "sidebar-settings",
-            "settings-01",
-            tr("Settings"),
-            selected,
-            false,
-        )
-        .mt(px(4.))
-        .on_click(cx.listener(|this, _, _, cx| {
-            this.navigate(Page::Settings);
+        };
+        let seen = self.account_menu.chip.clone();
+        let labelled = open >= 1.;
+        let block = div()
+            .id("account-chip")
+            .reach_edge()
+            .relative()
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(10.))
+            .h(px(if labelled { ACCOUNT } else { FOLDED_ROW }))
+            .px(px(if labelled {
+                10.
+            } else {
+                (CLOSED_ROW - FACE) / 2.
+            }))
+            .mb(px(10.))
+            .rounded(crate::tokens::r(crate::tokens::R_CONTROL))
+            .bg(rgb(if menu_open {
+                p.selected
+            } else {
+                p.chrome_raised
+            }))
+            .hover(move |s| s.bg(rgb(p.selected)))
+            .cursor_pointer()
+            .child(
+                gpui::canvas(move |bounds, _, _| seen.set(Some(bounds)), |_, _, _, _| {})
+                    .absolute()
+                    .inset_0(),
+            )
+            .child(icon_slot(face).w(px(FACE)))
+            .when(!labelled, |d| {
+                d.tooltip(crate::widgets::tooltip::tip(name.clone()))
+            })
+            .when(labelled, |d| {
+                d.child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .flex()
+                        .flex_col()
+                        .child(
+                            div()
+                                .truncate()
+                                .text_size(px(tokens::BODY))
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(p.chrome_text))
+                                .child(name),
+                        )
+                        .child(
+                            div()
+                                .truncate()
+                                .text_size(px(tokens::CAPTION))
+                                .text_color(rgb(if signed_out {
+                                    p.warning
+                                } else {
+                                    p.chrome_muted
+                                }))
+                                .child(line),
+                        ),
+                )
+                .child(crate::widgets::icons::line(
+                    "arrow-right-01",
+                    14.,
+                    crate::widgets::focus::c(p.chrome_muted),
+                ))
+            });
+        block.on_click(cx.listener(move |this, _, _, cx| {
+            if this.accounts.accounts.is_empty() {
+                this.account_action(crate::account_chip::Action::Add);
+            } else {
+                let was_open = this.ui.sheet == Some(Sheet::AccountMenu);
+                this.close_menus();
+                if !was_open {
+                    this.open_sheet(Sheet::AccountMenu);
+                }
+            }
             cx.notify();
         }))
     }
+
+    /// The search field under the account. Folded, its icon, with the button that opens the
+    /// sidebar again above it (open, Ctrl+B and the search's Sidebar command fold it).
+    pub(super) fn find_row(&mut self, open: f32, cx: &mut Context<Self>) -> Div {
+        if open < 1. {
+            let unfold = self.sidebar_toggle(open, cx);
+            return div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .items_center()
+                .gap(px(4.))
+                .child(unfold)
+                .child(self.search_icon(cx));
+        }
+        div().flex().flex_none().child(self.search_button(cx))
+    }
+
+    /// Folds or opens the sidebar (Ctrl+B does the same). Its tooltip says what it will do.
+    fn sidebar_toggle(&mut self, open: f32, cx: &mut Context<Self>) -> Stateful<Div> {
+        use crate::widgets::button::{icon_only, Look, Size, Style};
+        let tip = if open >= 1. {
+            tr("Hide sidebar")
+        } else {
+            tr("Show sidebar")
+        };
+        icon_only(
+            "sidebar-toggle",
+            Look::new(Style::Ghost, Size::Medium).icon("sidebar-left"),
+        )
+        .tooltip(crate::widgets::tooltip::tip(tip))
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.toggle_sidebar();
+            cx.notify();
+        }))
+    }
+
+    /// The places at the foot: Browse, Skins and Settings, each its name over what it holds.
+    pub(super) fn places(&mut self, open: f32, cx: &mut Context<Self>) -> Div {
+        let active = self.ui.page.active_tab();
+        let mut column = div().flex().flex_col().flex_none().mt(px(8.));
+        for (n, place) in PLACES.iter().enumerate() {
+            let selected = match place.page {
+                Page::Discover => matches!(active, Page::Discover | Page::Packs),
+                page => active == page,
+            };
+            // The hairline over a row is left out next to the selected one, whose fill is its edge.
+            let below_selected = n > 0 && {
+                let before = &PLACES[n - 1];
+                match before.page {
+                    Page::Discover => matches!(active, Page::Discover | Page::Packs),
+                    page => active == page,
+                }
+            };
+            let page = place.page;
+            column = column.child(
+                place_row(place, open, selected, !selected && !below_selected).on_click(
+                    cx.listener(move |this, _, _, cx| {
+                        this.navigate(page);
+                        cx.notify();
+                    }),
+                ),
+            );
+        }
+        column
+    }
+}
+
+/// A place's row: its icon in the accent's ink, its name over its line and an arrow; folded,
+/// the icon alone with the name as its tooltip.
+fn place_row(place: &Place, open: f32, selected: bool, rule: bool) -> Stateful<Div> {
+    let p = palette();
+    let labelled = open >= 1.;
+    let row = div()
+        .id(place.id)
+        .reach()
+        .relative()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(12.))
+        .h(px(if labelled { PLACE } else { FOLDED_ROW }))
+        .px(px(if labelled { 10. } else { 0. }))
+        .when(!labelled, |d| d.justify_center())
+        .rounded(crate::tokens::r(crate::tokens::R_CONTROL))
+        .cursor_pointer()
+        .when(rule && labelled, |d| {
+            d.border_t_1().border_color(rgb(p.divider))
+        })
+        .when(selected, |d| d.bg(rgb(p.selected)))
+        .when(!selected, |d| d.hover(move |s| s.bg(rgb(p.chrome_raised))))
+        .child(crate::widgets::icons::line(
+            place.icon,
+            20.,
+            crate::widgets::focus::c(p.accent_ink),
+        ));
+    if !labelled {
+        return row.tooltip(crate::widgets::tooltip::tip(tr(place.name)));
+    }
+    row.child(
+        div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_col()
+            .child(
+                div()
+                    .truncate()
+                    .text_size(px(tokens::BODY))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(p.chrome_text))
+                    .child(tr(place.name)),
+            )
+            .child(
+                div()
+                    .truncate()
+                    .text_size(px(tokens::CAPTION))
+                    .text_color(rgb(p.chrome_muted))
+                    .child(tr(place.line)),
+            ),
+    )
+    .child(crate::widgets::icons::line(
+        "arrow-right-01",
+        14.,
+        crate::widgets::focus::c(p.chrome_muted),
+    ))
 }

@@ -7,10 +7,12 @@ use gpui::{rgb, AnimationExt};
 
 mod page;
 mod play;
-mod title_bar;
 pub(crate) use crate::widgets::focus::Reach;
 use crate::widgets::scrolls::scrolls_begin;
 pub(crate) use page::{Page, ProfileRows, State};
+
+/// The strip along the page's top that drags the window, as tall as its controls.
+const DRAG_STRIP: f32 = 36.;
 
 impl Launcher {
     /// Shows `page`, remembering the one left so Back returns to it.
@@ -173,7 +175,9 @@ impl Launcher {
         if self.ui.rail.is_some_and(|fade| fade.moving(now)) {
             window.request_animation_frame();
         }
-        let title_bar = self.title_bar(window, cx);
+        // No title bar: the window's controls and its drag strip lie along the page's top edge.
+        let drag = titlebar::drag_area(window, cx);
+        let controls = titlebar::controls(&self.theme, window, cx);
         let content = match page {
             Page::Settings => self.settings(window, cx),
             Page::Skins => self.skins_page(window, cx).into_any_element(),
@@ -304,6 +308,9 @@ impl Launcher {
                     )
                 })
         };
+        // The page panel sits flush against the sidebar, a hairline between them, and runs to the
+        // window's edges. A strip along its top drags the window; whatever is drawn over it
+        // (a banner's buttons) takes its own presses first.
         let pane = div()
             .relative()
             .flex_1()
@@ -311,14 +318,31 @@ impl Launcher {
             .min_h_0()
             .flex()
             .flex_col()
-            .rounded(crate::tokens::r(crate::tokens::R_PANEL))
             .bg(rgb(palette().background))
-            .border_1()
+            .border_l_1()
             .border_color(rgb(palette().divider))
             .overflow_hidden()
+            .child(
+                div()
+                    .absolute()
+                    .top_0()
+                    .left_0()
+                    .right_0()
+                    .h(px(DRAG_STRIP))
+                    .flex()
+                    .child(drag),
+            )
             .children(status)
             .children(self.registry_notice_strip(cx))
-            .child(content);
+            .child(content)
+            .children(controls.map(|controls| {
+                div()
+                    .absolute()
+                    .top_0()
+                    .right_0()
+                    .h(px(DRAG_STRIP))
+                    .child(controls)
+            }));
         let mut frame = div()
             .id("launcher-frame")
             .track_focus(&self.root_focus)
@@ -389,17 +413,13 @@ impl Launcher {
                 cx.stop_propagation();
                 cx.notify();
             }))
-            .child(title_bar)
             .children(self.settings_save_notice(cx))
             .child(
                 div()
                     .flex()
                     .flex_1()
                     .min_h_0()
-                    // The sidebar runs flush to the window's edge; the page panel keeps a margin
-                    // on its other sides (Figma: 12).
-                    .pr(px(12.))
-                    .pb(px(12.))
+                    .when_some(titlebar::inset(window), |d, inset| d.p(px(inset)))
                     .child(rail)
                     .child(pane),
             );

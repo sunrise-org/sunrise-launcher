@@ -2,10 +2,10 @@
 //! opens beside a row with that account's actions.
 //!
 //! The card is the shared menu look (`widgets::dropdown`, the profile menu): raised fill, line
-//! border, `R_CONTROL` corners, 4 px padding, 32 px rows filled on hover. Each account row starts
-//! with a chevron pointing left, the way its submenu opens; the pointer resting on the row, or a
+//! border, `R_CONTROL` corners, 4 px padding, 32 px rows filled on hover. Each account row ends
+//! with a chevron pointing right, the way its submenu opens; the pointer resting on the row, or a
 //! press on the chevron, opens the submenu to the
-//! left of the card (the card hangs from the window's right edge). It fades and slides in on
+//! right of the card (the card hangs under the account at the sidebar's top). It fades and slides in on
 //! `QUICK`, and closes a moment after the pointer has left both the row and the submenu, so a path
 //! across the gap between them doesn't lose it.
 use super::*;
@@ -244,7 +244,7 @@ impl Launcher {
             .justify_center()
             .cursor_pointer()
             .child(crate::widgets::icons::line(
-                "arrow-left-01",
+                "arrow-right-01",
                 14.,
                 rgb(if open { p.text } else { p.muted }).into(),
             ))
@@ -260,8 +260,8 @@ impl Launcher {
             .flex()
             .items_center()
             .h(px(ACCOUNT_ROW))
-            .pl(px(2.))
-            .pr(px(4.))
+            .pl(px(4.))
+            .pr(px(2.))
             .rounded(crate::tokens::r(crate::tokens::R_SMALL))
             .when(open, |d| d.bg(rgb(p.hover)))
             .hover(|s| s.bg(rgb(p.hover)))
@@ -275,8 +275,8 @@ impl Launcher {
                 .absolute()
                 .inset_0(),
             )
-            .child(chevron)
             .child(main)
+            .child(chevron)
             .on_hover(cx.listener(move |this, hovered: &bool, _, cx| {
                 if *hovered {
                     this.row_enter(&enter, cx);
@@ -287,7 +287,7 @@ impl Launcher {
     }
 
     /// The actions for `row`'s account, in a card beside the menu. None until a row is open.
-    fn account_submenu(&self, right: f32, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn account_submenu(&self, left: f32, cx: &mut Context<Self>) -> Option<AnyElement> {
         let p = palette();
         let uuid = self.account_menu.sub.clone()?;
         let listed = rows(&self.accounts, &self.auth_status);
@@ -296,7 +296,7 @@ impl Launcher {
         let row = listed.into_iter().nth(index)?;
         let at = self.account_menu.rows.borrow().get(&uuid).copied()?;
         let top = f32::from(at.top()) - 4.;
-        let base = right + MENU_WIDTH + SUB_GAP;
+        let base = left + MENU_WIDTH + SUB_GAP;
         let mut list = card()
             .id("account-submenu")
             .absolute()
@@ -338,7 +338,7 @@ impl Launcher {
             .with_animation(
                 SharedString::from(format!("account-sub-in-{uuid}")),
                 crate::motion::eased(sunrise_launcher_theme::QUICK),
-                move |d, t| d.opacity(t).top(px(top)).right(px(base - SLIDE * (1. - t))),
+                move |d, t| d.opacity(t).top(px(top)).left(px(base - SLIDE * (1. - t))),
             )
             .into_any_element();
         Some(list)
@@ -353,7 +353,7 @@ impl Launcher {
             self.account_menu.sub_hovered = None;
             return None;
         }
-        let (top, right) = place(self.account_menu.chip.get(), self.window_width);
+        let (top, left) = place(self.account_menu.chip.get(), self.window_width);
         let mut list = div()
             .id("account-menu-list")
             .flex()
@@ -367,7 +367,7 @@ impl Launcher {
         {
             list = list.child(self.account_row(n, row, cx));
         }
-        let submenu = self.account_submenu(right, cx);
+        let submenu = self.account_submenu(left, cx);
         let act = |id: &'static str, icon: &'static str, label: &str, action: Action| {
             item(id, icon, label, palette().text)
                 .on_hover(cx.listener(|this, hovered: &bool, _, cx| {
@@ -384,7 +384,7 @@ impl Launcher {
             .id("account-menu-card")
             .absolute()
             .top(px(top))
-            .right(px(right))
+            .left(px(left))
             .w(px(MENU_WIDTH))
             .max_w(px((self.window_width - 2. * EDGE).max(0.)))
             .max_h(px((self.window_height - top - EDGE).clamp(0., CARD_MAX)))

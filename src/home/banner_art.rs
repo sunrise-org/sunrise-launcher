@@ -1,159 +1,250 @@
 //! The banner art of the built-in themes that have a design (Sunrise's night, Midnight, Grove,
-//! Amethyst, Ember, Graphite, Parchment): a background gradient and layers of one-colour SVGs,
-//! with no band of ground of its own under them (the panel below is the ground). Sunrise's day
-//! keeps its painted banner, and any theme without a design its own scene.
+//! Amethyst, Ember, Graphite, Parchment): each scene drawn in square blocks, Minecraft-style.
+//! Sunrise's day keeps its painted banner, and any theme without a design its own scene.
 //!
-//! The art is drawn 1400 px wide and 208 px tall. Two clusters stand at the banner's edges (art
-//! x 0 to 310 on the left, 1090 to 1400 on the right) and keep their size whatever the banner's
-//! width; the strip between them (310 to 1090) is low and quiet, centred between the clusters,
-//! cut at their edges when the banner is narrower than the art and stretched when it is wider.
-//! A layer's SVG is a mask filled with the layer's colour, so each colour is its own file.
-mod assets;
-mod designs;
+//! A scene is stored as a small picture with one pixel per block
+//! (`assets/media/banners/blocky/<theme>.png`, 175 × 50) and drawn as solid blocks `BLOCK` px
+//! square, never scaled or smoothed, so every edge stays crisp at any window size. Its scenery
+//! stands at both edges and the middle stays low and quiet behind the profile's name: the left
+//! half of the picture is drawn from the banner's left edge and the right half from its right
+//! edge, and the column where they meet is carried across any width between them. The picture
+//! stands on the banner's bottom edge; a taller banner carries its top row (sky) up.
+use gpui::{canvas, div, fill, point, px, rgb, size, Bounds, Div, ParentElement, Pixels, Styled};
+use std::sync::OnceLock;
 
-pub(crate) use assets::asset;
-use designs::{Design, Layer, Shape, DESIGNS};
-use gpui::{
-    div, linear_color_stop, linear_gradient, prelude::*, px, relative, rgb, svg, Div, Hsla,
-};
+/// How big one block is drawn, in px: the picture's 50 rows make a 300 px scene.
+pub(crate) const BLOCK: f32 = 6.;
 
-/// The art's width and height, and the width of each edge cluster, in px.
-const ART_WIDTH: f32 = 1400.;
-const ART_HEIGHT: f32 = 208.;
-const CLUSTER: f32 = 310.;
-/// The middle strip's own width in the art (310 to 1090).
-const MIDDLE: f32 = ART_WIDTH - 2. * CLUSTER;
+/// Each design's picture, by the theme id it belongs to.
+const PICTURES: &[(&str, &[u8])] = &[
+    (
+        "dawn",
+        include_bytes!("../../assets/media/banners/blocky/dawn.png"),
+    ),
+    (
+        "midnight",
+        include_bytes!("../../assets/media/banners/blocky/midnight.png"),
+    ),
+    (
+        "grove",
+        include_bytes!("../../assets/media/banners/blocky/grove.png"),
+    ),
+    (
+        "amethyst",
+        include_bytes!("../../assets/media/banners/blocky/amethyst.png"),
+    ),
+    (
+        "ember",
+        include_bytes!("../../assets/media/banners/blocky/ember.png"),
+    ),
+    (
+        "graphite",
+        include_bytes!("../../assets/media/banners/blocky/graphite.png"),
+    ),
+    (
+        "parchment",
+        include_bytes!("../../assets/media/banners/blocky/parchment.png"),
+    ),
+];
 
-/// The design for the built-in theme `id`, drawn over the whole banner (a box filling it, art
-/// standing on its bottom edge), or None for a theme without one.
-pub(crate) fn banner_art(id: &str) -> Option<Div> {
-    let design = DESIGNS.iter().find(|d| d.id == id)?;
-    Some(
-        div()
-            .absolute()
-            .inset_0()
-            .child(background(design))
-            .child(layers(design)),
-    )
+/// One stretch of same-coloured blocks along a row: its first column, how many, its colour.
+#[derive(Clone, Copy, Debug, PartialEq)]
+struct Run {
+    col: usize,
+    len: usize,
+    colour: u32,
 }
 
-/// The design's background, from its top colour to its bottom one through the stops between.
-/// A GPUI gradient takes two stops, so each pair of neighbouring stops is a band of its own, as
-/// tall as the share of the banner between them, over the plain top-to-bottom gradient (which
-/// is all a design without stops between has, and fills any hairline between the bands).
-fn background(design: &Design) -> Div {
-    let colour = |c: u32| Hsla::from(rgb(c));
-    let gradient = |top: u32, bottom: u32| {
-        linear_gradient(
-            180.,
-            linear_color_stop(colour(top), 0.),
-            linear_color_stop(colour(bottom), 1.),
-        )
-    };
-    let plain = div()
-        .absolute()
-        .inset_0()
-        .flex()
-        .flex_col()
-        .bg(gradient(design.top, design.bottom));
-    if design.between.is_empty() {
-        return plain;
+/// A design's picture, read once: its size and, per row, its runs (so a row of sky is one block
+/// wide rectangle, not 175), split where the two halves meet.
+#[derive(Debug)]
+struct Scene {
+    cols: usize,
+    rows: usize,
+    /// Per row: the left half's runs, then the right half's.
+    left: Vec<Vec<Run>>,
+    right: Vec<Vec<Run>>,
+    /// Per row, the colour carried across the middle on a wide banner.
+    seam: Vec<u32>,
+}
+
+/// The runs of `row` from column `from` up to `to`.
+fn runs(row: &[u32], from: usize, to: usize) -> Vec<Run> {
+    let mut out: Vec<Run> = Vec::new();
+    for (col, &colour) in row.iter().enumerate().take(to).skip(from) {
+        match out.last_mut() {
+            Some(run) if run.colour == colour => run.len += 1,
+            _ => out.push(Run {
+                col,
+                len: 1,
+                colour,
+            }),
+        }
     }
-    let stops: Vec<(f32, u32)> = std::iter::once((0., design.top))
-        .chain(design.between.iter().copied())
-        .chain(std::iter::once((1., design.bottom)))
+    out
+}
+
+/// A scene from its pixels, `cols` wide, row by row.
+fn scene(cols: usize, pixels: &[u32]) -> Scene {
+    let rows = pixels.len() / cols.max(1);
+    let half = cols / 2;
+    let row = |r: usize| &pixels[r * cols..(r + 1) * cols];
+    Scene {
+        cols,
+        rows,
+        left: (0..rows).map(|r| runs(row(r), 0, half)).collect(),
+        right: (0..rows).map(|r| runs(row(r), half, cols)).collect(),
+        seam: (0..rows).map(|r| row(r)[half]).collect(),
+    }
+}
+
+fn decode(png: &[u8]) -> Option<Scene> {
+    let picture = image::load_from_memory_with_format(png, image::ImageFormat::Png)
+        .ok()?
+        .to_rgb8();
+    let cols = picture.width() as usize;
+    let pixels: Vec<u32> = picture
+        .pixels()
+        .map(|p| (u32::from(p[0]) << 16) | (u32::from(p[1]) << 8) | u32::from(p[2]))
         .collect();
-    stops.windows(2).fold(plain, |bands, pair| {
-        let ((from, top), (to, bottom)) = (pair[0], pair[1]);
-        bands.child(
-            div()
-                .flex_none()
-                .w_full()
-                .h(relative(to - from))
-                .bg(gradient(top, bottom)),
-        )
-    })
+    (cols > 1).then(|| scene(cols, &pixels))
 }
 
-/// The design's layers in paint order, in a box as tall as the art on the banner's bottom edge.
-fn layers(design: &Design) -> Div {
-    design.layers.iter().fold(
-        div()
-            .absolute()
-            .left_0()
-            .right_0()
-            .bottom_0()
-            .h(px(ART_HEIGHT))
-            .overflow_hidden(),
-        |art, layer| {
-            let fill = Hsla::from(rgb(layer.colour)).opacity(layer.alpha);
-            match &layer.shape {
-                Shape::Wide => art.child(
-                    svg()
-                        .path(layer.file)
-                        .absolute()
-                        .top_0()
-                        .left_0()
-                        .w_full()
-                        .h(px(ART_HEIGHT))
-                        .text_color(fill),
-                ),
-                Shape::Edges { middle } => art.child(edges(layer, *middle, fill)),
-            }
-        },
-    )
-}
-
-/// One layer's two clusters and its middle strip. The clusters show the edge parts of the whole
-/// art's file through a window; the strip has a file of its own, as wide as the box between the
-/// clusters allows but never narrower than its art, centred.
-fn edges(layer: &Layer, middle: Option<&'static str>, fill: Hsla) -> Div {
-    let whole = || {
-        svg()
-            .path(layer.file)
-            .absolute()
-            .top_0()
-            .w(px(ART_WIDTH))
-            .h(px(ART_HEIGHT))
-            .text_color(fill)
-    };
-    let window = || {
-        div()
-            .absolute()
-            .top_0()
-            .w(px(CLUSTER))
-            .h(px(ART_HEIGHT))
-            .overflow_hidden()
-    };
-    div()
-        .absolute()
-        .inset_0()
-        .child(window().left_0().child(whole().left_0()))
-        .child(
-            window()
-                .right_0()
-                .child(whole().left(px(-(ART_WIDTH - CLUSTER)))),
-        )
-        .when_some(middle, |d, file| {
-            d.child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .left(px(CLUSTER))
-                    .right(px(CLUSTER))
-                    .h(px(ART_HEIGHT))
-                    .overflow_hidden()
-                    .flex()
-                    .justify_center()
-                    .child(
-                        svg()
-                            .path(file)
-                            .flex_none()
-                            .w_full()
-                            .min_w(px(MIDDLE))
-                            .h(px(ART_HEIGHT))
-                            .text_color(fill),
-                    ),
-            )
+/// The scene for theme `id`, read the first time it is asked for.
+fn scene_for(id: &str) -> Option<&'static Scene> {
+    static SCENES: OnceLock<Vec<(&'static str, Option<Scene>)>> = OnceLock::new();
+    SCENES
+        .get_or_init(|| {
+            PICTURES
+                .iter()
+                .map(|(id, png)| (*id, decode(png)))
+                .collect()
         })
+        .iter()
+        .find(|(theme, _)| *theme == id)
+        .and_then(|(_, scene)| scene.as_ref())
+}
+
+/// The design for the built-in theme `id`, drawn over the whole banner, or None for a theme
+/// without one.
+pub(crate) fn banner_art(id: &str) -> Option<Div> {
+    let scene = scene_for(id)?;
+    let art = canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| paint(scene, bounds, window),
+    )
+    .absolute()
+    .inset_0();
+    Some(div().absolute().inset_0().overflow_hidden().child(art))
+}
+
+/// Paints `scene` into `bounds`, standing on its bottom edge.
+fn paint(scene: &Scene, bounds: Bounds<Pixels>, window: &mut gpui::Window) {
+    let left = f32::from(bounds.left());
+    let right = f32::from(bounds.right());
+    let bottom = f32::from(bounds.bottom());
+    let top = bottom - scene.rows as f32 * BLOCK;
+    let half = scene.cols / 2;
+    let block = |x: f32, y: f32, w: f32, colour: u32, window: &mut gpui::Window| {
+        window.paint_quad(fill(
+            Bounds::new(point(px(x), px(y)), size(px(w), px(BLOCK))),
+            rgb(colour),
+        ));
+    };
+    // A banner taller than the scene: its top row (sky) carries on up.
+    if top > f32::from(bounds.top()) {
+        if let Some(first) = scene.left.first().and_then(|row| row.first()) {
+            window.paint_quad(fill(
+                Bounds::new(
+                    point(bounds.left(), bounds.top()),
+                    size(bounds.size.width, px(top - f32::from(bounds.top()))),
+                ),
+                rgb(first.colour),
+            ));
+        }
+    }
+    let left_end = left + half as f32 * BLOCK;
+    let right_start = right - (scene.cols - half) as f32 * BLOCK;
+    for r in 0..scene.rows {
+        let y = top + r as f32 * BLOCK;
+        if right_start > left_end {
+            block(left_end, y, right_start - left_end, scene.seam[r], window);
+        }
+        for run in &scene.left[r] {
+            block(
+                left + run.col as f32 * BLOCK,
+                y,
+                run.len as f32 * BLOCK,
+                run.colour,
+                window,
+            );
+        }
+        // On a narrow banner the right half is drawn last, over the left one's middle.
+        for run in &scene.right[r] {
+            let x = right_start + (run.col - half) as f32 * BLOCK;
+            block(x, y, run.len as f32 * BLOCK, run.colour, window);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_design_reads_as_a_175_by_50_scene() {
+        for (id, _) in PICTURES {
+            let scene = scene_for(id).unwrap_or_else(|| panic!("{id} did not decode"));
+            assert_eq!((scene.cols, scene.rows), (175, 50), "{id}");
+        }
+        assert!(scene_for("no-such-theme").is_none());
+    }
+
+    #[test]
+    fn a_row_of_one_colour_is_one_run_per_half() {
+        let pixels = vec![0x112233; 8];
+        let s = scene(8, &pixels);
+        assert_eq!(
+            s.left[0],
+            vec![Run {
+                col: 0,
+                len: 4,
+                colour: 0x112233
+            }]
+        );
+        assert_eq!(
+            s.right[0],
+            vec![Run {
+                col: 4,
+                len: 4,
+                colour: 0x112233
+            }]
+        );
+        assert_eq!(s.seam[0], 0x112233);
+    }
+
+    #[test]
+    fn runs_break_where_the_colour_changes() {
+        let row = [1, 1, 2, 2, 2, 3];
+        assert_eq!(
+            runs(&row, 0, 6),
+            vec![
+                Run {
+                    col: 0,
+                    len: 2,
+                    colour: 1
+                },
+                Run {
+                    col: 2,
+                    len: 3,
+                    colour: 2
+                },
+                Run {
+                    col: 5,
+                    len: 1,
+                    colour: 3
+                },
+            ]
+        );
+    }
 }

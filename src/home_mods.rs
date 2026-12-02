@@ -421,6 +421,13 @@ pub(crate) struct Inventory {
     remove_pack: Option<(Collection, Item)>,
 }
 
+impl Inventory {
+    /// How many files of `collection` the profile has, or None until its files have been read.
+    pub(crate) fn count_read(&self, collection: crate::home::tabs::Collection) -> Option<usize> {
+        Some(self.snapshot.as_ref()?.tabs.items(collection).len())
+    }
+}
+
 /// Home drawn again after this long checks the files once more: the player was elsewhere.
 const AWAY: Duration = Duration::from_secs(1);
 /// How often the files are checked while Home stays open.

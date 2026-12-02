@@ -1,4 +1,4 @@
-//! The launcher's assets: the bundled pictures, the banner layers, downloaded launcher marks,
+//! The launcher's assets: the bundled pictures, downloaded launcher marks,
 //! and the icons served to `svg()` as `icons/<name>.svg` and `icons/line/<name>.svg`.
 use gpui::SharedString;
 use std::borrow::Cow;
@@ -14,9 +14,6 @@ impl gpui::AssetSource for Assets {
             ))));
         }
         if let Some(bytes) = crate::profile_dialog::launcher_logo_asset(path) {
-            return Ok(Some(Cow::Borrowed(bytes)));
-        }
-        if let Some(bytes) = crate::home::banner_art_asset(path) {
             return Ok(Some(Cow::Borrowed(bytes)));
         }
         if path == "dawn.webp" {

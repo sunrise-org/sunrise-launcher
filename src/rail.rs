@@ -1,6 +1,6 @@
-//! The sidebar: the navigation (Discover, Servers, Skins), the profiles, and Help & community
-//! and Settings at the bottom, with the launcher's update notice above them when there is one.
-//! Its profiles scroll independently of its controls. The parts are in `rail/nav.rs`,
+//! The sidebar: the account and the search at the top, the profiles, and Browse, Skins and
+//! Settings at the foot, with the launcher's update notice above them when there is one. Its
+//! profiles scroll independently of its controls. The parts are in `rail/nav.rs`,
 //! `rail/profiles.rs` and `rail/update_notice.rs`.
 use super::*;
 use crate::{frame::Page, paint::palette};
@@ -19,8 +19,6 @@ const CLOSED: f32 = 54.;
 const OPEN: f32 = 232.;
 /// The sidebar's padding on every side.
 const RAIL_PAD: f32 = 12.;
-/// Where a folded sidebar's icons are centred, from the sidebar's left edge.
-pub(crate) const CLOSED_ICON_CENTRE: f32 = CLOSED / 2.;
 /// The width a closed sidebar's rows and profile columns have inside its padding.
 const CLOSED_ROW: f32 = CLOSED - 2. * RAIL_PAD;
 /// A nav row's icon, and the padding either side of it that centres it in the closed column.
@@ -47,11 +45,6 @@ fn icon_slot(icon: impl IntoElement) -> Div {
         .items_center()
         .justify_center()
         .child(icon)
-}
-
-/// The hairline between the sidebar's sections: 1 px, with 8 px of space above and below.
-fn divider(p: &crate::paint::Palette) -> Div {
-    div().flex_none().h(px(1.)).my(px(8.)).bg(rgb(p.divider))
 }
 
 /// Whether the selected profile's actions button is built `open` of the way. It sits beside the
@@ -114,11 +107,6 @@ impl Launcher {
         rail_width(self.rail_open())
     }
 
-    /// Where a folded sidebar's icons stand, for the title bar's brand to line up with.
-    pub(crate) fn rail_icon_centre(&self) -> f32 {
-        CLOSED_ICON_CENTRE
-    }
-
     pub(super) fn toggle_sidebar(&mut self) {
         let open = !self.settings.sidebar_expanded;
         self.settings.sidebar_expanded = open;
@@ -150,8 +138,9 @@ impl Launcher {
             .map_or(at_rest, |fade| fade.value(now).clamp(0., 1.))
     }
 
-    /// The sidebar: the navigation, a divider, the profiles (which take the room that is left),
-    /// then Help & community and Settings at the foot.
+    /// The sidebar: the account and the search at the top, the profiles (which take the room
+    /// that is left), then the launcher's update notice when there is one, and Browse, Skins
+    /// and Settings at the foot.
     pub(super) fn sidebar(&mut self, cx: &mut Context<Self>) -> Div {
         let open = self.rail_open();
         let p = palette();
@@ -166,18 +155,17 @@ impl Launcher {
             .w(px(rail_width(open)))
             .min_h_0()
             .flex_none()
-            // No padding on top: the first row's icon sits one row's step under the title bar's
-            // sidebar toggle, as each row sits under the one before it.
-            .px(px(RAIL_PAD))
-            .pb(px(RAIL_PAD))
+            .p(px(RAIL_PAD))
+            // macOS keeps its traffic lights in the window's top-left corner, over the sidebar.
+            .when(cfg!(target_os = "macos"), |d| d.pt(px(RAIL_PAD + 28.)))
             .bg(rgb(p.chrome))
             .text_color(rgb(p.chrome_text))
-            .child(self.nav_section(open, cx))
-            .child(divider(&p))
+            .child(self.account_block(open, cx))
+            .child(self.find_row(open, cx))
+            .child(div().h(px(10.)).flex_none())
             .child(self.profiles_section(look, cx))
             .children(self.update_notice(open, cx))
-            .child(self.help_section(open, cx))
-            .child(self.settings_row(open, cx))
+            .child(self.places(open, cx))
     }
 }
 

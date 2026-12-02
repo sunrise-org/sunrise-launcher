@@ -26,9 +26,9 @@ pub(super) struct Look {
     pub on_home: bool,
 }
 
-/// A profile row's height open (its name over its channel), and closed, where it is a square
-/// highlight as wide as the folded sidebar's rows, around the mark.
-const PROFILE_ROW: f32 = 48.;
+/// A profile row's height open (its name over its build and when it was last played), and
+/// closed, where it is a square highlight as wide as the folded sidebar's rows, around the mark.
+const PROFILE_ROW: f32 = 58.;
 const PROFILE_ROW_CLOSED: f32 = 30.;
 
 /// The row's height `open` of the way: it grows from the closed highlight to the open row with
@@ -39,7 +39,7 @@ fn row_height(open: f32) -> f32 {
 
 /// A profile's mark when the sidebar is open, and folded. Folded, the mark sits in the nav
 /// square 30 px highlight with 4 px of it showing at each side.
-const MARK_OPEN: f32 = 28.;
+const MARK_OPEN: f32 = 36.;
 const MARK_CLOSED: f32 = 22.;
 
 /// The mark's size `open` of the way, easing with the sidebar so it never jumps.
@@ -134,7 +134,7 @@ fn folded_dots(
 }
 
 /// A profile's name, fading in as the sidebar opens.
-fn label_text(open: f32, name: String, under: Option<&'static str>) -> Div {
+fn label_text(open: f32, name: String, under: Option<String>) -> Div {
     let line = |text: String| {
         div()
             .overflow_hidden()
@@ -149,11 +149,14 @@ fn label_text(open: f32, name: String, under: Option<&'static str>) -> Div {
         .flex()
         .flex_col()
         .opacity(label_opacity(open))
-        .child(line(name).text_size(px(tokens::LABEL)))
-        // The profile's channel under its name (Figma: "Nightly · 3 mods"; the count is known
-        // only for the open profile, so the line names the channel).
+        .child(
+            line(name)
+                .text_size(px(tokens::BODY))
+                .font_weight(gpui::FontWeight::SEMIBOLD),
+        )
+        // The profile's channel under its name, and when it was last played.
         .children(under.map(|under| {
-            line(under.to_owned())
+            line(under)
                 .text_size(px(tokens::CAPTION))
                 .text_color(rgb(palette().muted))
         }))
@@ -173,11 +176,11 @@ fn profile_button(id: ElementId, name: String, on: bool, look: Look) -> Stateful
         .flex_none()
         .w_full()
         // Open, the selected fill reaches a little past the mark on its left.
-        .pl(px(6. * look.open))
+        .pl(px(8. * look.open))
         .rounded(crate::tokens::r(crate::tokens::R_CONTROL))
         .flex()
         .items_center()
-        .gap(px(4.))
+        .gap(px(4. + 8. * look.open))
         .pr(px(8. * look.open))
         .when(on && !entry_fills, |d| d.bg(rgb(p.selected)))
         .when(look.lock.is_none(), |d| {
@@ -678,7 +681,7 @@ impl Launcher {
             .text_size(px(tokens::CAPTION))
             .text_color(muted)
             .cursor_pointer()
-            .child(tr("Profiles"))
+            .child(tr("Your profiles"))
             .when(open < 1., |d| {
                 d.child(
                     div()
@@ -949,6 +952,10 @@ impl Launcher {
                 .as_deref()
                 .and_then(crate::sheets::dated_channel)
                 .unwrap_or_else(|| crate::sheets::channel_name(i.channel));
+            let under = match i.last_played {
+                Some(when) => format!("{under} · {}", crate::worlds_page::ago(when)),
+                None => under.to_owned(),
+            };
             button = button.child(label_text(look.open, i.name.clone(), Some(under)));
         }
         if labelled && more {

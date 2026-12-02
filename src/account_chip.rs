@@ -23,12 +23,9 @@ mod menu;
 mod sign_out;
 pub(crate) use menu::{card as entry_card, entry_item};
 
-/// The side of a face on the chip, the same height as the search field's icon row.
-const CHIP_FACE: f32 = 22.;
 /// The side of a face in the menu.
 const FACE: f32 = 28.;
 /// The chip is as tall as the search field and the signed-out chip beside it.
-const CHIP_HEIGHT: f32 = 34.;
 const MENU_WIDTH: f32 = 254.;
 /// A menu's action row: an icon and a label, one line.
 const MENU_ROW: f32 = 32.;
@@ -39,7 +36,8 @@ const EDGE: f32 = 8.;
 /// Where the chip was last painted: the menu hangs under it, wherever the frame puts it.
 #[derive(Default)]
 pub(crate) struct Menu {
-    chip: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// Where the account block was last painted: the menu hangs under it.
+    pub(crate) chip: Rc<Cell<Option<Bounds<Pixels>>>>,
     /// Where each account's row was last painted: its submenu opens level with it.
     rows: Rc<RefCell<HashMap<String, Bounds<Pixels>>>>,
     /// The account whose submenu is open.
@@ -211,29 +209,16 @@ pub(crate) fn sign_in_title(again: bool, signed_in: usize, install: bool) -> &'s
     })
 }
 
-impl Launcher {
-    /// [`full_width`], for the title bar to lay itself out by.
-    pub(crate) fn chip_full_width(&self, name: &str) -> f32 {
-        full_width(name)
-    }
-}
-
-/// How wide the chip is drawn with `name` and its name showing, about: border, padding, face, gap,
-/// the name (capped at its 160 px box) and the chevron.
-pub(crate) fn full_width(name: &str) -> f32 {
-    let name = (name.chars().count() as f32 * 7.5).min(160.);
-    2. + 6. + CHIP_FACE + 8. + name + 8. + 12. + 8.
-}
-
-/// Where the menu goes: its top, and how far its right edge is from the window's. Under the
-/// chip, flush with its right edge.
-fn place(chip: Option<Bounds<Pixels>>, window_width: f32) -> (f32, f32) {
+/// Where the menu goes: its top, and its left edge. Under the account at the sidebar's top, flush
+/// with its left edge, and never past the window's right edge.
+pub(crate) fn place(chip: Option<Bounds<Pixels>>, window_width: f32) -> (f32, f32) {
+    let most = (window_width - MENU_WIDTH - EDGE).max(EDGE);
     match chip {
         Some(chip) => (
             f32::from(chip.bottom()) + GAP,
-            (window_width - f32::from(chip.right())).max(EDGE),
+            f32::from(chip.left()).clamp(EDGE, most),
         ),
-        None => (tokens::FRAME_INSET + tokens::HEADER + GAP, EDGE),
+        None => (EDGE + 52. + GAP, EDGE),
     }
 }
 
@@ -247,134 +232,6 @@ impl Launcher {
                 self.profile_heads
                     .draw(Some(uuid), size, self.scale, &self.theme),
             )
-    }
-
-    /// The top bar's account control: the chip, or Microsoft's sign-in button when nobody is
-    /// signed in.
-    pub(crate) fn account_chip(&mut self, compact: bool, cx: &mut Context<Self>) -> Stateful<Div> {
-        if self.accounts.accounts.is_empty() {
-            let p = palette();
-            let label = tr("Sign in with Microsoft");
-            // By the window's width alone, so the sidebar being open or folded doesn't change
-            // the chip: at one window width it always looks the same.
-            let icon_only = compact && self.window_width < 750.;
-            // Figma: a small raised chip, the Microsoft mark and "Sign in".
-            return div()
-                .id("account-sign-in")
-                .flex()
-                .flex_none()
-                .items_center()
-                // As tall as the search field beside it.
-                .h(px(34.))
-                .px(px(12.))
-                .gap(px(8.))
-                .rounded(crate::tokens::r(crate::tokens::R_CONTROL))
-                .bg(rgb(p.chrome_raised))
-                .text_size(px(tokens::LABEL))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(rgb(p.chrome_text))
-                .whitespace_nowrap()
-                .cursor_pointer()
-                .hover(move |s| s.bg(rgb(p.hover)))
-                .reach()
-                .tooltip(crate::widgets::tooltip::tip(label))
-                .child(crate::microsoft::logo(16.))
-                .when(!icon_only, |chip| chip.child(tr("Sign in")))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    this.account_action(Action::Add);
-                    cx.notify();
-                }));
-        }
-        let open = self.ui.sheet == Some(Sheet::AccountMenu);
-        let who = self.accounts.selected();
-        let signed_out = who.is_some_and(|a| {
-            self.auth_status
-                .get(&a.uuid)
-                .is_some_and(|s| s.state == account::session::State::SignInRequired)
-        });
-        let name = who.map_or_else(|| tr("Choose who plays").to_string(), |a| a.name.clone());
-        let tip_text = if signed_out {
-            format!("{name} · {}", tr("Sign in again"))
-        } else {
-            name.clone()
-        };
-        let face = match who {
-            Some(account) => self.face(&account.uuid, CHIP_FACE),
-            // Accounts are here, but the one that played signed out: none is picked yet.
-            None => self
-                .profile_heads
-                .draw(None, CHIP_FACE, self.scale, &self.theme),
-        };
-        let seen = self.account_menu.chip.clone();
-        let chip = div()
-            .id("account-chip")
-            .min_w_0()
-            .flex()
-            .items_center()
-            .gap(px(if compact { 6. } else { 8. }))
-            .h(px(CHIP_HEIGHT))
-            // The compact chip is its face and chevron with the same 5 px all round (34 less
-            // the border, less the 22 px face, over two).
-            .when(compact, |d| d.px(px(5.)))
-            .when(!compact, |d| d.pl(px(6.)).pr(px(8.)))
-            .rounded(crate::tokens::r(crate::tokens::R_CONTROL))
-            .border_1()
-            .border_color(if signed_out {
-                rgb(palette().warning).into()
-            } else {
-                palette().input_edge()
-            })
-            .bg(palette().input_fill())
-            .when(open, |d| d.bg(rgb(palette().chrome_raised)))
-            .hover(|s| s.bg(rgb(palette().chrome_raised)))
-            .cursor_pointer()
-            .reach_edge()
-            .child(
-                gpui::canvas(move |bounds, _, _| seen.set(Some(bounds)), |_, _, _, _| {})
-                    .absolute()
-                    .inset_0(),
-            )
-            .child(face)
-            .when(compact || signed_out, |chip| {
-                chip.tooltip(crate::widgets::tooltip::tip_unless(open, tip_text))
-            })
-            .when(!compact, |chip| {
-                chip.child(
-                    div().flex().flex_col().min_w_0().max_w(px(160.)).child(
-                        div()
-                            .truncate()
-                            .text_size(px(tokens::BODY))
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(rgb(palette().chrome_text))
-                            .child(name),
-                    ),
-                )
-            })
-            .when(signed_out, |chip| {
-                chip.child(
-                    div()
-                        .flex_none()
-                        .size(px(7.))
-                        .rounded_full()
-                        .bg(rgb(palette().warning)),
-                )
-            })
-            .child(crate::widgets::motion_bits::chevron(
-                "account-chip-chevron",
-                open,
-                12.,
-                rgb(palette().chrome_muted).into(),
-            ))
-            .on_click(cx.listener(|this, _, _, cx| {
-                let was_open = this.ui.sheet == Some(Sheet::AccountMenu);
-                this.close_menus();
-                if !was_open {
-                    this.open_sheet(Sheet::AccountMenu);
-                }
-                cx.notify();
-            }));
-        // Pressed, it sits a pixel lower, as the dropdown's and the buttons' faces do.
-        crate::widgets::press(chip, &SharedString::from("account-chip"), |d| d.top(px(1.)))
     }
 
     /// Does what a row of an account's menu says; the UUID goes on the clipboard first.

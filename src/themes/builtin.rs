@@ -66,25 +66,25 @@ pub const NORD: Theme = Theme {
     light_palette: None,
 };
 
-/// Dawn's night: the Sunrise website's Morning palette (sunny `frontend/site/styles/globals.css`): a
-/// warm charcoal room, cream light, peach and amber from the sun, the burnt-orange brand on its
-/// buttons. A warm dusk sky, never magenta or saturated red.
+/// Dawn's night: a warm charcoal room (the rework's Charcoal, darker and less pink than the
+/// Sunrise website's Morning palette), cream light, peach from the sun, and the brand's orange,
+/// a touch brighter, on its buttons. A warm dusk sky, never magenta or saturated red.
 pub const DAWN_DARK: Night = Night {
-    sky: [0x1f1a1c, 0x2c2427, 0x3b2f2e, 0x5a4034, 0x8f5e3e, 0xd9935a],
-    page: 0x2b2324,
-    side: 0x1e1b1a,
-    card: 0x322829,
+    sky: [0x100e0d, 0x191615, 0x262120, 0x332c29, 0x8f5e3e, 0xd9935a],
+    page: 0x211e1c,
+    side: 0x161413,
+    card: 0x292523,
     card_alpha: 0.88,
-    card_hi: 0x3a2f30,
+    card_hi: 0x332e2b,
     card_hi_alpha: 0.92,
     stroke: 0xf7c9a2,
     stroke_alpha: 0.12,
     rule_alpha: 0.10,
-    ink: 0xf3eae6,
-    ink_soft: 0xd8cac4,
-    muted: 0xb9aba6,
-    accent: 0xc2552d,
-    accent_hi: 0xf2bc96,
+    ink: 0xf2ece8,
+    ink_soft: 0xd6ccc7,
+    muted: 0xb3a9a4,
+    accent: 0xd35a28,
+    accent_hi: 0xf6b98c,
     on_accent: 0xffffff,
     success: 0x7dc98c,
     warn: 0xefc56e,
@@ -184,7 +184,7 @@ pub const DAWN_THEME: Theme = Theme {
     name: "Sunrise",
     description: "Warm charcoal and orange",
     sky: DAWN_DARK.sky,
-    accent: ThemeAccent::Colour(0xc2552d),
+    accent: ThemeAccent::Colour(0xd35a28),
     palette: Some(&DAWN_DARK),
     // Only reached when the look is forced light (`SUNRISE_LAUNCHER_APPEARANCE=light`); the
     // light look a player picks is `DAWN_LIGHT_THEME`.

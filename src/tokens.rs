@@ -69,8 +69,6 @@ pub(crate) const CONTROL: f32 = 32.;
 pub(crate) const FIELD: f32 = 36.;
 /// A page's or a sheet's main action.
 pub(crate) const ACTION: f32 = 44.;
-/// The height of the frame's tab and account row.
-pub(crate) const HEADER: f32 = 54.;
 /// The equal inset of the sidebar and content from the window edges.
 pub(crate) const FRAME_INSET: f32 = 12.;
 /// Play, and the build picker beside it.

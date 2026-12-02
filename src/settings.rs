@@ -15,6 +15,7 @@ use sunrise_launcher_telemetry::Choices;
 mod account_section;
 mod appearance;
 mod game;
+mod help;
 mod launcher;
 mod privacy;
 mod proxy;
@@ -29,6 +30,7 @@ pub(super) enum Section {
     Storage,
     Privacy,
     Launcher,
+    Help,
 }
 
 /// The section list's width, the room beside it and the widest a section gets: together, the
@@ -47,13 +49,14 @@ pub(super) fn startup_section(location_error: bool, location_note: bool) -> Opti
 }
 
 impl Section {
-    pub(super) const ALL: [Section; 6] = [
+    pub(super) const ALL: [Section; 7] = [
         Section::Account,
         Section::Game,
         Section::Appearance,
         Section::Storage,
         Section::Privacy,
         Section::Launcher,
+        Section::Help,
     ];
 
     pub(super) fn label(self) -> &'static str {
@@ -64,6 +67,7 @@ impl Section {
             Section::Storage => "Storage",
             Section::Privacy => "Privacy",
             Section::Launcher => "Launcher",
+            Section::Help => "Help & community",
         })
     }
 
@@ -77,6 +81,7 @@ impl Section {
             Section::Privacy => "shield",
             // Language and network: no launcher or app icon in the set.
             Section::Launcher => "globe-02",
+            Section::Help => "help-circle",
         }
     }
 
@@ -88,6 +93,7 @@ impl Section {
             Section::Storage => "Manage game builds, downloads and where your files are kept.",
             Section::Privacy => "What Sunrise sends, and what it never does.",
             Section::Launcher => "Language, network and this version.",
+            Section::Help => "Where to ask for help, and to follow Sunrise.",
         })
     }
 }
@@ -341,6 +347,7 @@ impl Section {
             "storage" => Self::Storage,
             "privacy" => Self::Privacy,
             "launcher" => Self::Launcher,
+            "help" => Self::Help,
             _ => return None,
         })
     }
@@ -412,6 +419,7 @@ impl Launcher {
             Section::Storage => self.settings_storage(cx),
             Section::Privacy => self.settings_privacy(cx),
             Section::Launcher => self.settings_launcher(cx),
+            Section::Help => self.settings_help(cx),
         };
         let pane = self.settings_pane(section, body, folded);
         div()

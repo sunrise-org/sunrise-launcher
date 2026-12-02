@@ -12,7 +12,7 @@ pub(crate) mod tabs;
 
 mod banner;
 mod banner_art;
-pub(crate) use banner_art::{asset as banner_art_asset, banner_art};
+pub(crate) use banner_art::banner_art;
 
 /// A world's picture in a row.
 const WORLD_ICON: f32 = 40.;

@@ -35,22 +35,6 @@ const ART: f32 = 28.;
 const WIDTH: f32 = 620.;
 /// A result row: one line, its picture, label and hint.
 const ROW_H: f32 = 36.;
-/// From this width the title bar's field shows its key and the long placeholder.
-const SEARCH_ROOMY: f32 = 260.;
-
-impl Launcher {
-    /// [`search_width`], for the title bar to lay itself out by.
-    pub(crate) fn search_field_width(&self, window: f32) -> f32 {
-        search_width(window)
-    }
-}
-
-/// The title bar's search field width for a `window` this wide: what the middle of the bar
-/// leaves between the brand (about 200) and the account and window controls (about 260) on
-/// each side, between 160 and 300.
-pub(crate) fn search_width(window: f32) -> f32 {
-    (window - 2. * 260.).clamp(160., 300.)
-}
 
 /// What a key did.
 #[derive(PartialEq)]
@@ -303,37 +287,44 @@ impl Launcher {
         }
     }
 
-    /// The top bar's way in: a field to press. Its key is shown whole where the bar has room
-    /// for it and not at all where it has not; on a narrow window the field is its icon alone,
-    /// with the word as its tooltip.
+    /// The sidebar's way in: a field to press, under the account, as wide as the sidebar lets it
+    /// be, with its key at the end.
     pub(crate) fn search_button(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
-        // The field sits in the middle of the title bar, between the brand and the account: it
-        // is always a field, narrowing with the window (300 wide where it fits, never under
-        // 160), and drops its key and long words only when it is narrow.
-        let width = search_width(self.window_width);
-        let roomy = width >= SEARCH_ROOMY;
-        let key = roomy.then(|| SharedString::from(keys("K")));
+        let key = Some(SharedString::from(keys("K")));
         let word = div()
             .text_size(px(tokens::LABEL))
             .text_color(rgb(palette().chrome_muted))
             .truncate()
-            .child(if roomy {
-                tr("Search profiles, mods and packs")
-            } else {
-                tr("Search…")
-            });
-        let body = search_box(false, key, word).h(px(34.)).w(px(width));
-        let button = body
+            .child(tr("Find anything"));
+        search_box(false, key, word)
+            .h(px(34.))
+            .w_full()
             .id("search-open")
-            .flex_none()
             .hover(|s| s.bg(rgb(palette().chrome_raised)))
             .cursor_pointer()
             .reach_edge()
             .on_click(cx.listener(|this, _, _, cx| {
                 this.toggle_search();
                 cx.notify();
-            }));
-        button
+            }))
+    }
+
+    /// The folded sidebar's way in: the magnifier alone, with what it finds as its tooltip.
+    pub(crate) fn search_icon(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
+        use crate::widgets::button::{icon_only, Look, Size, Style};
+        icon_only(
+            "search-open",
+            Look::new(Style::Ghost, Size::Medium).icon("search-01"),
+        )
+        .tooltip(crate::widgets::tooltip::tip(format!(
+            "{} ({})",
+            tr("Find anything"),
+            keys("K")
+        )))
+        .on_click(cx.listener(|this, _, _, cx| {
+            this.toggle_search();
+            cx.notify();
+        }))
     }
 
     /// A row's picture, `ART` square.

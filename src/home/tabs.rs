@@ -19,6 +19,9 @@ pub(crate) use header::action;
 pub(crate) use logs::{error_log, Source as LogSource};
 pub(crate) use search::{matches as matches_query, no_matches_in};
 
+/// The column of the profile's sections, beside its list.
+const SECTIONS_WIDTH: f32 = 188.;
+
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub(super) enum Tab {
     Mods,
@@ -316,24 +319,97 @@ pub(crate) fn empty(title: &'static str, line: &'static str, action: Option<Stat
 
 impl Launcher {
     /// The profile's tabs: the shared underline tabs, picked by a click or the arrow keys.
-    fn profile_tab_strip(&mut self, active: Tab, cx: &mut Context<Self>) -> Stateful<Div> {
-        let items: Vec<(Tab, SharedString)> = Tab::ALL
-            .iter()
-            .map(|tab| (*tab, SharedString::from(tab.label())))
-            .collect();
-        let this = cx.entity();
-        crate::widgets::nav::tabs("home-profile-tabs", &items, active, move |tab, _, cx| {
-            this.update(cx, |view, cx| {
-                let tabs = &mut view.ui.home.tabs;
-                if tab == Tab::Logs && tabs.selected != Tab::Logs {
-                    tabs.logs.opened();
-                }
-                tabs.selected = tab;
-                view.settings.home_tab = Some(tab.name().to_owned());
-                view.save_settings();
-                cx.notify();
-            });
-        })
+    /// How many rows `tab` has, where that is known without reading anything: the open tab's
+    /// own count, the worlds, and the mods and packs read for the profile.
+    fn section_count(&self, tab: Tab, active: Tab, active_count: Option<usize>) -> Option<usize> {
+        if tab == active {
+            return active_count;
+        }
+        match tab {
+            Tab::Worlds => (self.worlds.fresh || !self.worlds.list.is_empty())
+                .then_some(self.worlds.list.len()),
+            Tab::Mods | Tab::Packs | Tab::Shaders => {
+                self.ui.home.mods.count_read(tab.collection()?)
+            }
+            Tab::Servers | Tab::Logs => None,
+        }
+    }
+
+    /// The profile's sections down the page's left side: Worlds, Mods, Packs, Shaders, Servers
+    /// and Logs, each with its count where it is known. The open one is filled.
+    fn profile_sections(
+        &mut self,
+        active: Tab,
+        active_count: Option<usize>,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let p = palette();
+        let mut column = div()
+            .id("home-profile-tabs")
+            .flex()
+            .flex_col()
+            .flex_none()
+            .w(px(SECTIONS_WIDTH))
+            .gap(px(2.))
+            .px(px(10.))
+            .py(px(16.))
+            .border_r_1()
+            .border_color(rgb(p.divider));
+        for tab in Tab::ALL {
+            let on = tab == active;
+            let count = self.section_count(tab, active, active_count);
+            let this = cx.entity();
+            column = column.child(
+                div()
+                    .id(("home-section", tab.index()))
+                    .reach()
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .h(px(36.))
+                    .px(px(10.))
+                    .rounded(crate::tokens::r(crate::tokens::R_CONTROL))
+                    .cursor_pointer()
+                    .text_size(px(tokens::BODY))
+                    .font_weight(gpui::FontWeight::MEDIUM)
+                    .text_color(rgb(if on { p.text } else { p.muted }))
+                    .when(on, |d| d.bg(rgb(p.selected)))
+                    .when(!on, |d| d.hover(move |s| s.bg(rgb(p.hover))))
+                    .child(div().flex_1().min_w_0().truncate().child(tab.label()))
+                    .children(count.map(|n| {
+                        div()
+                            .flex_none()
+                            .text_size(px(tokens::CAPTION))
+                            .font_weight(gpui::FontWeight::NORMAL)
+                            .text_color(rgb(p.muted))
+                            .child(n.to_string())
+                    }))
+                    .on_click(move |_, _, cx| {
+                        this.update(cx, |view, cx| {
+                            let tabs = &mut view.ui.home.tabs;
+                            if tab == Tab::Logs && tabs.selected != Tab::Logs {
+                                tabs.logs.opened();
+                            }
+                            tabs.selected = tab;
+                            view.settings.home_tab = Some(tab.name().to_owned());
+                            view.save_settings();
+                            cx.notify();
+                        });
+                    }),
+            );
+        }
+        column
+    }
+
+    /// The open section's name over its list, where the tab strip used to stand.
+    fn section_title(active: Tab) -> Stateful<Div> {
+        div()
+            .id("home-section-title")
+            .flex_none()
+            .text_size(px(17.))
+            .font_weight(gpui::FontWeight::SEMIBOLD)
+            .text_color(rgb(palette().text))
+            .child(active.label())
     }
 
     pub(super) fn profile_tabs(
@@ -345,13 +421,23 @@ impl Launcher {
     ) -> Div {
         let active = self.ui.home.tabs.selected;
         self.ui.home.tabs.compact = self.actions_compact(active, inset);
-        let strip = self.profile_tab_strip(active, cx);
+        let strip = Self::section_title(active);
         let Content {
             count,
             manage,
             items,
         } = match active {
-            Tab::Logs => return self.home_logs(strip, instance, inset, window, cx),
+            Tab::Logs => {
+                let count = self.section_count(Tab::Logs, active, None);
+                let logs = self.home_logs(strip, instance, inset, window, cx);
+                let sections = self.profile_sections(active, count, cx);
+                return div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .child(sections)
+                    .child(logs.flex_1().min_w_0());
+            }
             Tab::Servers => self.home_servers(instance, cx),
             Tab::Worlds => self.home_worlds(instance, window, cx),
             Tab::Packs | Tab::Shaders | Tab::Mods => {
@@ -359,6 +445,7 @@ impl Launcher {
                 self.home_installed_tab(collection, cx)
             }
         };
+        let sections = self.profile_sections(active, count, cx);
         // An empty tab says so in its body; "0 worlds" over it says nothing more.
         let searchable = count.is_some_and(|count| count > 0) && active != Tab::Logs;
         let search = searchable.then(|| self.home_search(active, window, cx));
@@ -388,38 +475,28 @@ impl Launcher {
                 .ok();
             });
         }
-        div()
+        let column = div()
             .flex_1()
+            .min_w_0()
             .min_h_0()
             .flex()
             .flex_col()
             .overflow_hidden()
-            // On the page panel itself, under the banner (Figma: no card of its own, the tabs
-            // 30 px under the banner's edge).
+            // On the page panel itself, beside the sections, under the banner.
             .px(px(inset))
-            .pt(px(10.))
-            // The tabs, with the profile's one action for its collection on the right.
+            .pt(px(6.))
+            // The section's name, with the profile's one action for its collection on the right.
             .child(
                 div()
                     .relative()
                     .flex()
                     .flex_none()
+                    .h(px(52.))
                     .items_center()
                     .justify_between()
                     .gap(px(10.))
                     .child(header::row_measure(self.tab_row_reckoned(inset)))
-                    // The tabs scroll sideways when even icon-only actions leave them no room.
-                    .child(
-                        div()
-                            .id("home-profile-tabs-scroll")
-                            .flex()
-                            .flex_1()
-                            .min_w_0()
-                            .overflow_x_scroll()
-                            .px(px(4.))
-                            .mx(px(-4.))
-                            .child(strip),
-                    )
+                    .child(div().flex_1().min_w_0().child(strip))
                     .children(manage.map(|button| button.flex_none())),
             )
             .child(
@@ -475,7 +552,13 @@ impl Launcher {
             )
             // Under the list, not over it: the last rows stay in reach while rows are ticked.
             .children(bar)
-            .children(menu)
+            .children(menu);
+        div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .child(sections)
+            .child(column)
     }
 
     /// Install on the tab of `collection`: Discover on the same kind (mods, resource packs or

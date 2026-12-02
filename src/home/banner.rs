@@ -10,8 +10,8 @@ use crate::widgets::feedback::{banner_button, Banner, Tone};
 use gpui::rgb;
 use sunrise_launcher::backend::HeaderAlign;
 
-/// The banner's height when nothing under the buttons adds to it (Figma: the art's 208).
-const BANNER_HEIGHT: f32 = 208.;
+/// The banner's height when nothing under the buttons adds to it: the blocky scenes' 50 rows.
+const BANNER_HEIGHT: f32 = 50. * crate::home::banner_art::BLOCK;
 /// Play's width (Figma).
 const PLAY_WIDTH: f32 = 196.;
 /// The art's size, and the dark strip along its bottom (Sunrise's day banner,
@@ -149,13 +149,13 @@ impl Launcher {
         // The cat walks the ground along the art's bottom edge, right of the buttons.
         let (lane, _) = self.cat(true, false, window, cx);
         let pad = if compact { 16. } else { 24. };
-        // Where the sidebar and the frame's margin put the banner's left edge, and how far the
-        // drawn edge was last found from that. The margin is constant, so the offset is too, and
-        // the reckoned edge follows the sidebar's fold in the same frame.
-        let reckoned = crate::rail::rail_width(self.rail_open()) + tokens::FRAME_INSET;
+        // Where the sidebar puts the banner's left edge (the page runs flush beside it), and how
+        // far the drawn edge was last found from that. The offset is constant, and the reckoned
+        // edge follows the sidebar's fold in the same frame.
+        let reckoned = crate::rail::rail_width(self.rail_open());
         let measured = self.ui.home.banner_left.clone();
         let banner_left = reckoned + measured.get().unwrap_or(0.);
-        let banner_width = self.window_width - banner_left - tokens::FRAME_INSET;
+        let banner_width = self.window_width - banner_left;
         // Where the header stands. On a middle, the name, Play and the build stand there; the
         // window's middle (the top bar's search is there too) leaves, where it would give them too
         // little room on a side, for the banner's middle.
@@ -195,12 +195,9 @@ impl Launcher {
             .relative()
             .w_full()
             .overflow_hidden()
-            .rounded_t(crate::tokens::r(crate::tokens::R_PANEL))
             .when_some(art, |d, art| match art {
-                crate::home::Art::Fading(art) => {
-                    d.child(art)
-                        .child(wash(panel, align, centre, banner_width, false))
-                }
+                // A design is drawn to leave its middle quiet behind the header: no wash.
+                crate::home::Art::Fading(art) => d.child(art),
                 // A scene runs across the banner under a light even veil of the panel, so any
                 // picture reads, and the wash where the header stands.
                 crate::home::Art::Scene(art) => {
@@ -215,8 +212,8 @@ impl Launcher {
                     .flex_col()
                     .gap(px(20.))
                     .p(px(if compact { 16. } else { 24. }))
-                    .pt(px(if compact { 16. } else { 32. }))
-                    // As tall as the design's art (208), however little the banner holds.
+                    .pt(px(if compact { 24. } else { 44. }))
+                    // As tall as the design's scene, however little the banner holds.
                     .min_h(px(BANNER_HEIGHT))
                     .child(place(identity))
                     .child(place(actions))

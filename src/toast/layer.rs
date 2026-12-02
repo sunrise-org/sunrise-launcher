@@ -23,10 +23,11 @@ pub(crate) struct Layer;
 impl Render for Layer {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let me = cx.entity().downgrade();
-        // Under the title bar, the header and any active status strip, so it never covers the
-        // window's buttons, search, the account or a job's Stop button.
+        // Under the window's buttons and any active status strip, so it never covers them or a
+        // job's Stop button.
         let extra = f32::from_bits(TOP_EXTRA.load(Ordering::Relaxed));
-        let top = crate::titlebar::HEIGHT + crate::tokens::FRAME_INSET + 8. + extra;
+        // Under the strip along the page's top that holds the window's controls (36 px).
+        let top = 36. + 8. + extra;
         div().size_full().children(toast_stack(top, Some(me)))
     }
 }

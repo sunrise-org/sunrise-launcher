@@ -129,8 +129,6 @@ pub(crate) struct State {
     /// Tests: draw the sidebar this far open, as if part way through an ease.
     #[cfg(test)]
     pub rail_pin: Option<f32>,
-    /// The sidebar's Help & community section is open (its Discord and Website rows show).
-    pub help_open: bool,
     /// Where the last frame drew each profile that has a context menu: the open menu covers
     /// them, so a right-click on one reaches it through here.
     pub profile_rows: ProfileRows,
