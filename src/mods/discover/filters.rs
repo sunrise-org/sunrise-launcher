@@ -594,6 +594,8 @@ pub(in crate::mods) fn band_search(search: Stateful<Div>, sort: Div) -> Div {
         .pr(px(6.))
         .gap(px(12.))
         .text_size(px(tokens::BODY))
+        // A hairline sets the sort off from the search, which it sits at the end of.
+        .child(div().flex_none().w(px(1.)).h(px(22.)).bg(c(palette().line)))
         .child(sort);
     div().flex().justify_center().w_full().child(field)
 }

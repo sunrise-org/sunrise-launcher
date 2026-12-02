@@ -828,9 +828,14 @@ impl Dropdown {
                 d.h(px(INSET_HEIGHT))
                     .px(px(10.))
                     .border_color(gpui::transparent_black())
-                    .bg(c(p.raised))
+                    .bg(gpui::transparent_black())
                     .text_size(px(tokens::LABEL))
-                    .hover(move |s| s.border_color(gpui::transparent_black()).bg(c(p.hover)))
+                    .text_color(c(p.muted))
+                    .hover(move |s| {
+                        s.border_color(gpui::transparent_black())
+                            .bg(c(p.hover))
+                            .text_color(c(p.text))
+                    })
             })
             .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_click(move |_, window, cx| press(window, cx));
@@ -840,7 +845,9 @@ impl Dropdown {
             .flex()
             .flex_col()
             .when(self.fill, |d| d.w_full())
-            .when(!self.fill, |d| d.flex_none().self_start())
+            .when(!self.fill && !self.inset, |d| d.flex_none().self_start())
+            // Set into a taller field, it sits on that field's middle.
+            .when(self.inset, |d| d.flex_none().self_center())
             .child(field)
     }
 
