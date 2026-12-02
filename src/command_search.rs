@@ -287,44 +287,72 @@ impl Launcher {
         }
     }
 
-    /// The sidebar's way in: a field to press, under the account, as wide as the sidebar lets it
-    /// be, with its key at the end.
-    pub(crate) fn search_button(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
-        let key = Some(SharedString::from(keys("K")));
-        let word = div()
-            .text_size(px(tokens::LABEL))
-            .text_color(rgb(palette().chrome_muted))
-            .truncate()
-            .child(tr("Find anything"));
-        search_box(false, key, word)
+    /// The sidebar's search: one field at every width the sidebar eases through, so nothing in
+    /// it jumps as the sidebar folds. Its magnifier stands in a `slot` px column (the folded
+    /// sidebar's), and its words and key hint fade in by `words` (0 to 1); folded, they are the
+    /// tooltip.
+    pub(crate) fn search_button(
+        &mut self,
+        slot: f32,
+        words: f32,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let p = palette();
+        let field = crate::widgets::field::field_box(false, false)
+            .id("search-open")
+            .px(px(0.))
             .h(px(34.))
             .w_full()
-            .id("search-open")
+            .overflow_hidden()
+            .reach_edge()
             .hover(|s| s.bg(rgb(palette().chrome_raised)))
             .cursor_pointer()
-            .reach_edge()
+            .child(
+                div()
+                    .flex_none()
+                    .w(px(slot - 2.))
+                    .flex()
+                    .justify_center()
+                    .child(crate::widgets::icons::line(
+                        "search-01",
+                        16.,
+                        rgb(p.chrome_muted).into(),
+                    )),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .gap(px(8.))
+                    .pr(px(6.))
+                    .whitespace_nowrap()
+                    .opacity(words)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .text_size(px(tokens::LABEL))
+                            .text_color(rgb(p.chrome_muted))
+                            .child(tr("Find anything")),
+                    )
+                    .child(crate::widgets::field::key_chip(keys("K"))),
+            )
             .on_click(cx.listener(|this, _, _, cx| {
                 this.toggle_search();
                 cx.notify();
-            }))
-    }
-
-    /// The folded sidebar's way in: the magnifier alone, with what it finds as its tooltip.
-    pub(crate) fn search_icon(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
-        use crate::widgets::button::{icon_only, Look, Size, Style};
-        icon_only(
-            "search-open",
-            Look::new(Style::Ghost, Size::Medium).icon("search-01"),
-        )
-        .tooltip(crate::widgets::tooltip::tip(format!(
-            "{} ({})",
-            tr("Find anything"),
-            keys("K")
-        )))
-        .on_click(cx.listener(|this, _, _, cx| {
-            this.toggle_search();
-            cx.notify();
-        }))
+            }));
+        if words < 1. {
+            field.tooltip(crate::widgets::tooltip::tip(format!(
+                "{} ({})",
+                tr("Find anything"),
+                keys("K")
+            )))
+        } else {
+            field
+        }
     }
 
     /// A row's picture, `ART` square.

@@ -22,8 +22,9 @@ impl Launcher {
         let notice = self.launcher_update_notice()?;
         let p = palette();
         let accent: Hsla = rgb(p.accent).into();
-        // As a nav row, the text waits for the sidebar to be open; a hidden version never has it.
-        let labelled = open >= 1. && !notice.dot;
+        // As a nav row: the icon keeps the folded sidebar's column and the words fade in as room
+        // opens, so nothing jumps; a hidden version never has words.
+        let words = if notice.dot { 0. } else { label_opacity(open) };
         let installs = notice.installs;
         let mut card = div()
             .id("launcher-update")
@@ -38,17 +39,15 @@ impl Launcher {
             .bg(accent.opacity(0.14))
             .hover(move |d| d.bg(accent.opacity(0.22)))
             .tooltip(crate::widgets::tooltip::tip_unless(
-                notice.sheet_open,
+                notice.sheet_open || words >= 1.,
                 notice.tip.clone(),
             ));
         card = if notice.dot {
-            card.flex_none().w(px(CLOSED_ROW)).justify_center()
-        } else if labelled {
-            card.flex_1().min_w_0().px(px(ICON_PAD)).gap(px(GAP))
+            card.flex_none().w(px(CLOSED_ROW))
         } else {
-            card.flex_1().min_w_0().justify_center()
+            card.flex_1().min_w_0()
         };
-        card = card.child(crate::widgets::icons::line(
+        card = card.child(icon_slot(crate::widgets::icons::line(
             notice.icon,
             ICON,
             if notice.dot {
@@ -56,33 +55,42 @@ impl Launcher {
             } else {
                 accent
             },
-        ));
-        if labelled {
-            card = card
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .overflow_hidden()
-                        .whitespace_nowrap()
-                        .text_ellipsis()
-                        .text_size(px(tokens::LABEL))
-                        .text_color(rgb(p.chrome_text))
-                        .child(notice.label.clone()),
-                )
-                .when(installs, |card| card.child(self.notes_button(cx)));
-        } else {
-            // The label is the tooltip; the dot says there is something to take.
+        )));
+        if !notice.dot {
             card = card.child(
                 div()
-                    .absolute()
-                    .top(px(6.))
-                    .right(px(if notice.dot { 4. } else { 2. }))
-                    .size(px(7.))
-                    .rounded_full()
-                    .bg(accent),
+                    .flex_1()
+                    .min_w_0()
+                    .flex()
+                    .items_center()
+                    .gap(px(GAP))
+                    .whitespace_nowrap()
+                    .opacity(words)
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .text_size(px(tokens::LABEL))
+                            .text_color(rgb(p.chrome_text))
+                            .child(notice.label.clone()),
+                    )
+                    .when(installs && words > 0., |d| d.child(self.notes_button(cx))),
             );
         }
+        // The dot says there is something to take while the words are out of sight; it fades
+        // as they come in.
+        card = card.child(
+            div()
+                .absolute()
+                .top(px(6.))
+                .left(px(CLOSED_ROW - 9.))
+                .size(px(7.))
+                .rounded_full()
+                .bg(accent)
+                .opacity(1. - words),
+        );
         if let Some(progress) = notice.progress {
             card = card.child(
                 div()

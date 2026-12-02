@@ -1,16 +1,17 @@
 //! The sidebar's own rows: the account at the top, a slim Settings row and the search under it,
 //! and at the foot the two places that aren't a profile (Browse, Skins), each with a line saying
-//! what it holds. Help & community is a section of Settings. Folded, each is its icon with its name as
-//! the tooltip.
+//! what it holds, and the button that folds the sidebar. Help & community is a section of
+//! Settings. Each row keeps its icon in the folded sidebar's column and its height as the
+//! sidebar eases; only its words fade. Folded, the name is the tooltip.
 use super::*;
 use crate::sheets::Sheet;
 use crate::widgets::focus::Reach;
 use gpui::FontWeight;
 
-/// The account row's height open, and the row a folded sidebar's account and search take.
+/// The account row's height, a slim row's (Settings, the fold button), and a place's at the
+/// foot (its name over its line). Each is the same folded and open, so nothing moves.
 const ACCOUNT: f32 = 36.;
-const FOLDED_ROW: f32 = 36.;
-/// A place row's height at the foot (its name over its line).
+const SLIM: f32 = 32.;
 const PLACE: f32 = 56.;
 /// The face (or Microsoft's mark) in the account block.
 const FACE: f32 = 20.;
@@ -42,8 +43,8 @@ const PLACES: [Place; 2] = [
 ];
 
 impl Launcher {
-    /// The account at the top: who plays (their face, name and that it's a Microsoft account),
-    /// pressed for the account menu; with nobody signed in, Microsoft's mark and Sign in.
+    /// The account at the top: who plays (their face and name), pressed for the account menu;
+    /// with nobody signed in, Microsoft's mark and Sign in.
     pub(super) fn account_block(&mut self, open: f32, cx: &mut Context<Self>) -> Stateful<Div> {
         let p = palette();
         let menu_open = self.ui.sheet == Some(Sheet::AccountMenu);
@@ -79,69 +80,56 @@ impl Launcher {
                 )
         };
         let seen = self.account_menu.chip.clone();
-        let labelled = open >= 1.;
-        let block = div()
-            .id("account-chip")
-            .reach_edge()
-            .relative()
+        let label = div()
             .flex()
-            .flex_none()
             .items_center()
-            .gap(px(10.))
-            .h(px(if labelled { ACCOUNT } else { FOLDED_ROW }))
-            .when(signed_out || !labelled, |d| {
-                d.tooltip(crate::widgets::tooltip::tip(tip.clone()))
+            .gap(px(8.))
+            .pr(px(10.))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(px(tokens::LABEL))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(p.chrome_text))
+                    .child(name),
+            )
+            .when(signed_out, |d| {
+                d.child(
+                    div()
+                        .flex_none()
+                        .size(px(7.))
+                        .rounded_full()
+                        .bg(rgb(p.warning)),
+                )
             })
-            .px(px(if labelled {
-                10.
-            } else {
-                (CLOSED_ROW - FACE) / 2.
-            }))
+            // Signed in, the row opens the account menu: its chevron turns with it.
+            .when(!nobody, |d| {
+                d.child(crate::widgets::motion_bits::chevron(
+                    "account-chip-chevron",
+                    menu_open,
+                    12.,
+                    rgb(p.chrome_muted).into(),
+                ))
+            });
+        let block = fold_row("account-chip", ACCOUNT, open, face, label)
+            .reach_edge()
             .mb(px(4.))
-            .rounded(crate::tokens::r(crate::tokens::R_CONTROL))
             .bg(rgb(if menu_open {
                 p.selected
             } else {
                 p.chrome_raised
             }))
             .hover(move |s| s.bg(rgb(p.selected)))
-            .cursor_pointer()
+            .when(signed_out || open < 0.99, |d| {
+                d.tooltip(crate::widgets::tooltip::tip(tip.clone()))
+            })
             .child(
                 gpui::canvas(move |bounds, _, _| seen.set(Some(bounds)), |_, _, _, _| {})
                     .absolute()
                     .inset_0(),
-            )
-            .child(icon_slot(face).w(px(FACE)))
-            .when(labelled, |d| {
-                d.child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .text_size(px(tokens::LABEL))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(p.chrome_text))
-                        .child(name),
-                )
-                .when(signed_out, |d| {
-                    d.child(
-                        div()
-                            .flex_none()
-                            .size(px(7.))
-                            .rounded_full()
-                            .bg(rgb(p.warning)),
-                    )
-                })
-                // Signed in, the row opens the account menu: its chevron turns with it.
-                .when(!nobody, |d| {
-                    d.child(crate::widgets::motion_bits::chevron(
-                        "account-chip-chevron",
-                        menu_open,
-                        12.,
-                        rgb(p.chrome_muted).into(),
-                    ))
-                })
-            });
+            );
         block.on_click(cx.listener(move |this, _, _, cx| {
             if this.accounts.accounts.is_empty() {
                 this.account_action(crate::account_chip::Action::Add);
@@ -156,88 +144,46 @@ impl Launcher {
         }))
     }
 
-    /// The search field under the account. Folded, its icon, with the button that opens the
-    /// sidebar again above it (open, Ctrl+B and the search's Sidebar command fold it).
+    /// The search field under Settings: one field at every width, its magnifier in the folded
+    /// sidebar's column.
     pub(super) fn find_row(&mut self, open: f32, cx: &mut Context<Self>) -> Div {
-        if open < 1. {
-            let unfold = self.sidebar_toggle(open, cx);
-            return div()
-                .flex()
-                .flex_col()
-                .flex_none()
-                .items_center()
-                .gap(px(4.))
-                .child(unfold)
-                .child(self.search_icon(cx));
-        }
-        div().flex().flex_none().child(self.search_button(cx))
+        div()
+            .flex()
+            .flex_none()
+            .child(self.search_button(CLOSED_ROW, label_opacity(open), cx))
     }
 
-    /// Folds or opens the sidebar (Ctrl+B does the same). Its tooltip says what it will do.
-    fn sidebar_toggle(&mut self, open: f32, cx: &mut Context<Self>) -> Stateful<Div> {
-        use crate::widgets::button::{icon_only, Look, Size, Style};
-        let tip = if open >= 1. {
-            tr("Hide sidebar")
-        } else {
-            tr("Show sidebar")
-        };
-        icon_only(
-            "sidebar-toggle",
-            Look::new(Style::Ghost, Size::Medium).icon("sidebar-left"),
-        )
-        .tooltip(crate::widgets::tooltip::tip(tip))
-        .on_click(cx.listener(|this, _, _, cx| {
-            this.toggle_sidebar();
-            cx.notify();
-        }))
-    }
-
-    /// Settings, a slim row under the account: its icon and name. Folded, the icon alone.
+    /// Settings, a slim row under the account: its icon and name, the name fading as the
+    /// sidebar folds.
     pub(super) fn settings_row(&mut self, open: f32, cx: &mut Context<Self>) -> Stateful<Div> {
         let p = palette();
         let selected = self.ui.page == Page::Settings;
-        let labelled = open >= 1.;
         let ink = if selected {
             p.chrome_text
         } else {
             p.chrome_muted
         };
-        let row = div()
-            .id("sidebar-settings")
-            .reach()
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(px(10.))
-            .h(px(32.))
-            .mb(px(6.))
-            .px(px(if labelled { 10. } else { 0. }))
-            .when(!labelled, |d| d.justify_center())
-            .rounded(crate::tokens::r(crate::tokens::R_CONTROL))
-            .cursor_pointer()
+        let icon = crate::widgets::icons::line("settings-01", 16., crate::widgets::focus::c(ink));
+        let label = div()
             .text_size(px(tokens::LABEL))
             .text_color(rgb(ink))
+            .child(tr("Settings"));
+        fold_row("sidebar-settings", SLIM, open, icon, label)
+            .reach()
+            .mb(px(6.))
             .when(selected, |d| d.bg(rgb(p.selected)))
-            .when(!selected, |d| {
-                d.hover(move |s| s.bg(rgb(p.chrome_raised)).text_color(rgb(p.chrome_text)))
+            .when(!selected, |d| d.hover(move |s| s.bg(rgb(p.chrome_raised))))
+            .when(open < 0.99, |d| {
+                d.tooltip(crate::widgets::tooltip::tip(tr("Settings")))
             })
-            .child(crate::widgets::icons::line(
-                "settings-01",
-                16.,
-                crate::widgets::focus::c(ink),
-            ));
-        let row = if labelled {
-            row.child(tr("Settings"))
-        } else {
-            row.tooltip(crate::widgets::tooltip::tip(tr("Settings")))
-        };
-        row.on_click(cx.listener(|this, _, _, cx| {
-            this.navigate(Page::Settings);
-            cx.notify();
-        }))
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.navigate(Page::Settings);
+                cx.notify();
+            }))
     }
 
-    /// The places at the foot: Browse and Skins, each its name over what it holds.
+    /// The places at the foot: Browse and Skins, each its name over what it holds, then the
+    /// button that folds or opens the sidebar (Ctrl+B does the same).
     pub(super) fn places(&mut self, open: f32, cx: &mut Context<Self>) -> Div {
         let active = self.ui.page.active_tab();
         let mut column = div().flex().flex_col().flex_none().mt(px(8.));
@@ -264,66 +210,116 @@ impl Launcher {
                 ),
             );
         }
-        column
+        column.child(self.fold_button(open, cx))
+    }
+
+    /// Folds or opens the sidebar. Its words say what it will do, and fade with the sidebar.
+    fn fold_button(&mut self, open: f32, cx: &mut Context<Self>) -> Stateful<Div> {
+        let p = palette();
+        // What a press does: the setting, not the width (which can rest a hair short of 1).
+        let words = if self.settings.sidebar_expanded {
+            tr("Hide sidebar")
+        } else {
+            tr("Show sidebar")
+        };
+        let icon = crate::widgets::icons::line(
+            "sidebar-left",
+            16.,
+            crate::widgets::focus::c(p.chrome_muted),
+        );
+        let label = div()
+            .text_size(px(tokens::LABEL))
+            .text_color(rgb(p.chrome_muted))
+            .child(words);
+        fold_row("sidebar-toggle", SLIM, open, icon, label)
+            .reach()
+            .mt(px(4.))
+            .hover(move |s| s.bg(rgb(p.chrome_raised)))
+            .when(open < 0.99, |d| {
+                d.tooltip(crate::widgets::tooltip::tip(words))
+            })
+            .on_click(cx.listener(|this, _, _, cx| {
+                this.toggle_sidebar();
+                cx.notify();
+            }))
     }
 }
 
-/// A place's row: its icon in the accent's ink, its name over its line and an arrow; folded,
-/// the icon alone with the name as its tooltip.
-fn place_row(place: &Place, open: f32, selected: bool, rule: bool) -> Stateful<Div> {
-    let p = palette();
-    let labelled = open >= 1.;
-    let row = div()
-        .id(place.id)
-        .reach()
+/// A sidebar row that folds without moving: its icon centred in the folded sidebar's column
+/// (where it stays as the sidebar eases), then `label`, fading in as room opens. The row is
+/// `height` tall however open the sidebar is, and cuts what doesn't fit yet.
+fn fold_row(
+    id: &'static str,
+    height: f32,
+    open: f32,
+    icon: impl IntoElement,
+    label: impl IntoElement,
+) -> Stateful<Div> {
+    div()
+        .id(id)
         .relative()
         .flex()
         .flex_none()
         .items_center()
-        .gap(px(12.))
-        .h(px(if labelled { PLACE } else { FOLDED_ROW }))
-        .px(px(if labelled { 10. } else { 0. }))
-        .when(!labelled, |d| d.justify_center())
+        .h(px(height))
+        .w_full()
+        .overflow_hidden()
         .rounded(crate::tokens::r(crate::tokens::R_CONTROL))
         .cursor_pointer()
-        .when(rule && labelled, |d| {
-            d.border_t_1().border_color(rgb(p.divider))
-        })
+        .child(icon_slot(icon))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .whitespace_nowrap()
+                .opacity(label_opacity(open))
+                .child(label),
+        )
+}
+
+/// A place's row: its icon in the accent's ink, its name over its line and an arrow, all but
+/// the icon fading as the sidebar folds; folded, the name is its tooltip.
+fn place_row(place: &Place, open: f32, selected: bool, rule: bool) -> Stateful<Div> {
+    let p = palette();
+    let icon = crate::widgets::icons::line(place.icon, 20., crate::widgets::focus::c(p.accent_ink));
+    let label = div()
+        .flex()
+        .items_center()
+        .gap(px(8.))
+        .pr(px(10.))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_col()
+                .child(
+                    div()
+                        .truncate()
+                        .text_size(px(tokens::BODY))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(p.chrome_text))
+                        .child(tr(place.name)),
+                )
+                .child(
+                    div()
+                        .truncate()
+                        .text_size(px(tokens::CAPTION))
+                        .text_color(rgb(p.chrome_muted))
+                        .child(tr(place.line)),
+                ),
+        )
+        .child(crate::widgets::icons::line(
+            "arrow-right-01",
+            14.,
+            crate::widgets::focus::c(p.chrome_muted),
+        ));
+    fold_row(place.id, PLACE, open, icon, label)
+        .reach()
+        .when(rule, |d| d.border_t_1().border_color(rgb(p.divider)))
         .when(selected, |d| d.bg(rgb(p.selected)))
         .when(!selected, |d| d.hover(move |s| s.bg(rgb(p.chrome_raised))))
-        .child(crate::widgets::icons::line(
-            place.icon,
-            20.,
-            crate::widgets::focus::c(p.accent_ink),
-        ));
-    if !labelled {
-        return row.tooltip(crate::widgets::tooltip::tip(tr(place.name)));
-    }
-    row.child(
-        div()
-            .flex_1()
-            .min_w_0()
-            .flex()
-            .flex_col()
-            .child(
-                div()
-                    .truncate()
-                    .text_size(px(tokens::BODY))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(p.chrome_text))
-                    .child(tr(place.name)),
-            )
-            .child(
-                div()
-                    .truncate()
-                    .text_size(px(tokens::CAPTION))
-                    .text_color(rgb(p.chrome_muted))
-                    .child(tr(place.line)),
-            ),
-    )
-    .child(crate::widgets::icons::line(
-        "arrow-right-01",
-        14.,
-        crate::widgets::focus::c(p.chrome_muted),
-    ))
+        .when(open < 0.99, |d| {
+            d.tooltip(crate::widgets::tooltip::tip(tr(place.name)))
+        })
 }
