@@ -98,6 +98,10 @@ pub(crate) struct Run {
     pub output_open: bool,
     /// The compiler's latest lines, as the output pane's reader last found them.
     pub output: Option<String>,
+    /// Whether the build is in its long compile step (the mods against the prebuilt game), when
+    /// the crate Cargo is compiling is read from its log, and that reader while it runs.
+    pub compiling: bool,
+    pub crate_reader: Option<std::sync::Arc<()>>,
     /// The output pane's reader while one runs for this build. Its loop holds the same token
     /// and stops once this one is another or gone, so a new build never inherits an old loop.
     pub output_reader: Option<std::sync::Arc<()>>,
@@ -150,6 +154,8 @@ impl Run {
             output_open: false,
             output: None,
             output_reader: None,
+            compiling: false,
+            crate_reader: None,
             for_play,
             failed_build: None,
             stop_requested: false,
@@ -160,6 +166,7 @@ impl Run {
     /// The build said where it is.
     pub(crate) fn step(&mut self, step: &Step) {
         self.step = step.shown();
+        self.compiling = matches!(step, Step::PrebuiltMods);
         self.progress = Some(step.progress());
         match step {
             Step::Mod { id, done, total } => {
@@ -394,6 +401,17 @@ impl Run {
             }
         }
         counts
+    }
+
+    /// The compile got to its `done`th crate, `name`: the step says so, so a long compile is
+    /// never a silent stretch. Only during the compile step; a later step's words stay.
+    pub(crate) fn compiled(&mut self, done: usize, name: &str) {
+        if self.compiling {
+            self.step = trf(
+                "Compiling {name} · {done} crates",
+                &[("name", name), ("done", &done.to_string())],
+            );
+        }
     }
 
     /// The summary's headline.

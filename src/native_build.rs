@@ -1,7 +1,7 @@
 use super::*;
 
 impl Launcher {
-    pub(crate) fn on_native_message(&mut self, msg: Msg) {
+    pub(crate) fn on_native_message(&mut self, msg: Msg, cx: &mut Context<Self>) {
         match msg {
             Msg::NightlyReceiptRetried(warning, result) => {
                 if result.is_ok() {
@@ -19,6 +19,8 @@ impl Launcher {
                 if let Some(run) = &mut self.mods_state.build {
                     run.step(&step);
                 }
+                // The long compile says which crate it is at, read from its log.
+                self.read_build_crates(cx);
             }
             Msg::Native(result) => {
                 self.native_cancellation = None;

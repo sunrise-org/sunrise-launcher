@@ -351,9 +351,20 @@ impl Launcher {
         logs.checked = Some(std::time::Instant::now());
         let known = logs.file.as_ref().and_then(|f| f.stamp);
         let path = latest;
+        // The current build's log, while it runs: with the compiler's live output after it.
+        let live = fast
+            && path
+                .file_name()
+                .is_some_and(|name| name == std::ffi::OsStr::new("build.log"));
         let task = cx.background_executor().spawn({
             let path = path.clone();
-            async move { tail::load_tail(&path, known) }
+            async move {
+                if live {
+                    Some(tail::load_build_live(&path))
+                } else {
+                    tail::load_tail(&path, known)
+                }
+            }
         });
         cx.spawn(async move |this, cx| {
             let loaded = task.await;

@@ -504,6 +504,58 @@ impl Launcher {
         .detach();
     }
 
+    /// While the build compiles, reads which crate Cargo is at off the UI thread every
+    /// [`LIVE_REFRESH`] and says it in the run's step ("Compiling sunrise_patched · 37 crates"),
+    /// whether or not the window is open: the header's progress line shows it too. One reader
+    /// per build; it stops when the compile step does.
+    pub(crate) fn read_build_crates(&mut self, cx: &mut Context<Self>) {
+        let Some(run) = self.mods_state.build.as_mut() else {
+            return;
+        };
+        if run.crate_reader.is_some() || !run.compiling {
+            return;
+        }
+        let token = std::sync::Arc::new(());
+        run.crate_reader = Some(token.clone());
+        cx.spawn(async move |this, cx| loop {
+            let crates = cx
+                .background_executor()
+                .spawn(async { native_mods::live_crates() })
+                .await;
+            let Ok(more) = this.update(cx, |this, cx| {
+                let Some(run) = this.mods_state.build.as_mut() else {
+                    return false;
+                };
+                if !run
+                    .crate_reader
+                    .as_ref()
+                    .is_some_and(|reader| std::sync::Arc::ptr_eq(reader, &token))
+                {
+                    return false;
+                }
+                if !(run.compiling && run.running()) {
+                    run.crate_reader = None;
+                    return false;
+                }
+                if let Some((done, name)) = crates {
+                    let before = run.step.clone();
+                    run.compiled(done, &name);
+                    if run.step != before {
+                        cx.notify();
+                    }
+                }
+                true
+            }) else {
+                break;
+            };
+            if !more {
+                break;
+            }
+            cx.background_executor().timer(LIVE_REFRESH).await;
+        })
+        .detach();
+    }
+
     /// One mod's line: its picture, its name and version, and where it stands.
     fn build_line_of(&mut self, n: usize, line: &Line, details: bool, ended: bool) -> Div {
         let picture = line

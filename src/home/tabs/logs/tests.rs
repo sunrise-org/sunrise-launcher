@@ -159,3 +159,19 @@ fn the_log_window_covers_a_view_either_side_and_moves_in_steps() {
     // It never runs past the list.
     assert_eq!(window_for(0., 400., 10).end, 10);
 }
+
+#[test]
+fn a_build_log_without_a_running_build_reads_as_its_own_lines() {
+    let dir = tempfile::tempdir().expect("scratch folder");
+    let path = dir.path().join("build.log");
+    std::fs::write(&path, "Resolving pins\nPreparing\n").expect("write");
+    // No build names a live log in this test process: only the file's own lines.
+    let (stamp, tail) = super::tail::load_build_live(&path);
+    assert_eq!(stamp, None, "read every time while a build runs");
+    assert_eq!(
+        tail,
+        Tail::Lines(vec!["Resolving pins".into(), "Preparing".into()])
+    );
+    let (_, empty) = super::tail::load_build_live(&dir.path().join("missing.log"));
+    assert_eq!(empty, Tail::Absent);
+}

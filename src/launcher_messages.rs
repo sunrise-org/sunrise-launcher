@@ -200,7 +200,7 @@ impl Launcher {
                 | Msg::PublisherChangeQuestion(_, _)
                 | Msg::ReceiptAcknowledged(_, _) => self.on_provider_message(msg),
                 Msg::NightlyReceiptRetried(_, _) | Msg::NativeProgress(_) | Msg::Native(_) => {
-                    self.on_native_message(msg)
+                    self.on_native_message(msg, cx)
                 }
                 Msg::Removed(_)
                 | Msg::BuildInventory(_, _)

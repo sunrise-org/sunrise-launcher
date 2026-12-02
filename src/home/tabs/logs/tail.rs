@@ -75,3 +75,27 @@ pub(super) fn plain_error(e: &std::io::Error) -> String {
     let text = e.to_string();
     text.split(" (os error").next().unwrap_or(&text).to_string()
 }
+
+/// The build log while a native build runs: what `path` (the launcher's `build.log`) holds so
+/// far, then what the compiler has written to the running build's own log, which reaches
+/// `path` only when the step ends. So the Build view follows the compile line by line, warnings
+/// and errors with it, instead of going quiet until it is over. Read off the UI thread; it is
+/// read every time (no stamp), as the live part changes apart from `path`.
+pub(super) fn load_build_live(path: &std::path::Path) -> (Option<Stamp>, Tail) {
+    let base = match load_tail(path, None) {
+        Some((_, Tail::Lines(lines))) => lines,
+        Some((_, Tail::Failed(why))) => return (None, Tail::Failed(why)),
+        _ => Vec::new(),
+    };
+    let live: Vec<String> = sunrise_launcher::native_mods::live_tail(LOG_LINES)
+        .map(|text| sunrise_launcher::launcher_log::scrub(&text))
+        .map(|text| text.lines().map(str::to_owned).collect())
+        .unwrap_or_default();
+    let mut all = base;
+    all.extend(live);
+    if all.is_empty() {
+        return (None, Tail::Absent);
+    }
+    let keep = all.split_off(all.len().saturating_sub(LOG_LINES));
+    (None, Tail::Lines(keep))
+}

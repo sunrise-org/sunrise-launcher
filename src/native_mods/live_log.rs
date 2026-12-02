@@ -35,6 +35,12 @@ impl Slot {
         LiveLog { slot: self, named }
     }
 
+    fn crates(&self) -> Option<(usize, String)> {
+        let named = self.get()?;
+        super::workspace::regular_under(&named.workspace, &named.log).ok()?;
+        crates(&named.log)
+    }
+
     fn tail(&self, lines: usize) -> Option<String> {
         let named = self.get()?;
         // The compiler runs mod code in this workspace, which can swap the log for a link or a
@@ -77,6 +83,36 @@ pub fn live_tail(lines: usize) -> Option<String> {
     LIVE.tail(lines)
 }
 
+/// How far the running build's compile has got: how many crates Cargo has started compiling
+/// ("Compiling <crate> v…" lines in its log) and the newest one's name. `None` when no build
+/// names a log or it has compiled nothing yet. It reads the disk, so call it off the UI thread.
+pub fn live_crates() -> Option<(usize, String)> {
+    LIVE.crates()
+}
+
+/// The most of a log read for its crate count: a build's log is a few MB at most.
+const CRATES_LIMIT: u64 = 32 << 20;
+
+fn crates(path: &Path) -> Option<(usize, String)> {
+    let file = open_regular(path)?;
+    let mut bytes = Vec::new();
+    file.take(CRATES_LIMIT).read_to_end(&mut bytes).ok()?;
+    crates_in(&String::from_utf8_lossy(&bytes))
+}
+
+/// The count and the newest name of the "Compiling <crate>" lines in `text`.
+fn crates_in(text: &str) -> Option<(usize, String)> {
+    let mut count = 0;
+    let mut newest = None;
+    for line in text.lines() {
+        if let Some(rest) = line.trim_start().strip_prefix("Compiling ") {
+            count += 1;
+            newest = rest.split_whitespace().next();
+        }
+    }
+    Some((count, newest?.to_owned()))
+}
+
 /// Opens `path` for reading without following a final link or waiting on a pipe, and only if
 /// the opened file is a regular one: a check before opening alone leaves a moment to swap it.
 fn open_regular(path: &Path) -> Option<fs::File> {
@@ -112,3 +148,16 @@ fn tail(path: &Path, lines: usize) -> Option<String> {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(test)]
+mod crate_count {
+    #[test]
+    fn counts_the_compiling_lines_and_names_the_newest() {
+        let log = "   Compiling quote v1.0.47\nwarning: unused\n   Compiling sunrise_patched v0.1.0 (/x)\n";
+        assert_eq!(
+            super::crates_in(log),
+            Some((2, "sunrise_patched".to_owned()))
+        );
+        assert_eq!(super::crates_in("Resolving pins\n"), None);
+    }
+}

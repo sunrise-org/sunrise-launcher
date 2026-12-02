@@ -30,7 +30,7 @@ pub use bundle::{
     bundle_in, bundles, copy_bundle, digest, scan_bundles, source_digest, Bundle, Target,
     MIXINS_REV, NATIVE_MANIFEST,
 };
-pub use live_log::live_tail;
+pub use live_log::{live_crates, live_tail};
 mod planning;
 pub use planning::{routes, update_check, UpdateCheck};
 pub(crate) use planning::{source_routes, SourceCheckError};
