@@ -1,5 +1,5 @@
-//! The Mods, Packs and Shaders tabs' rows, drawn as the Worlds tab draws its own: a bordered card
-//! of one height with a picture, a name over a muted line, and on the right a switch and a "…" menu.
+//! The Mods, Packs and Shaders tabs' rows, drawn as the Worlds tab draws its own: a flat row
+//! with a hairline on top, of one height with a picture, a name over a muted line, and on the right a switch and a "…" menu.
 //! Pressing the card opens the item; the switch and the menu take their own presses. The tick
 //! box of a multi-selection has a column left of the picture, always drawn faintly and at full
 //! strength under the pointer.
@@ -403,7 +403,7 @@ impl Launcher {
             .child(title.clone());
         let ticked = pick.ticked;
         let lit = id.clone();
-        let card = crate::home::card()
+        let card = crate::home::list_row()
             .id(id)
             .track_focus(&focus)
             .reach()

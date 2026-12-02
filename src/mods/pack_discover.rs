@@ -302,7 +302,7 @@ impl Launcher {
 
     /// The filter column of a wide window, the one Mods › Discover draws: All, the scope's
     /// categories (uncounted: Modrinth is searched, not a list read here), the fit switch.
-    fn pack_sidebar(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn pack_sidebar(&self, cx: &mut Context<Self>) -> Div {
         let f = &self.mods_state.packs.filters;
         let all = match self.mods_state.packs.scope {
             Scope::Resource => tr("All resource packs"),
@@ -319,8 +319,11 @@ impl Launcher {
                 pick: pack_pick(Some(k)),
             })
             .collect();
+        let kind = KindTab::from_scope(self.mods_state.packs.scope);
         filter_column(
             FilterColumn {
+                head: Some(self.discover_column_head(kind, cx)),
+                foot: Some(self.discover_column_foot(cx)),
                 all: FilterRow {
                     label: all.to_owned(),
                     count: None,
@@ -535,20 +538,24 @@ impl Launcher {
             self.data_list(cx);
         }
         let search = self.discover_search(KindTab::from_scope(scope), focus, window, cx);
-        let page = self
-            .discover_shell(KindTab::from_scope(scope), cx)
-            .child(from);
         let wide = self.discover_sidebar_shown();
-        let filter_row = if wide {
-            div()
+        // Wide, the search and the sort stand in the page's band; narrow, in the filter row.
+        let (band, filter_row) = if wide {
+            let band = div()
                 .flex()
                 .items_center()
-                .gap(px(12.))
-                .child(search.max_w(px(640.)))
-                .child(self.pack_sort_menu(cx))
+                .gap(px(8.))
+                .w_full()
+                .max_w(px(680.))
+                .child(search.flex_1())
+                .child(self.pack_sort_menu(cx));
+            (Some(band), None)
         } else {
-            self.pack_filter_bar(search, cx)
+            (None, Some(self.pack_filter_bar(search, cx)))
         };
+        let page = self
+            .discover_shell(KindTab::from_scope(scope), band, cx)
+            .child(from);
         let body = self.pack_body(shared.as_deref(), cx);
         crate::widgets::scrolls::scrolls_with(&self.mods_state.packs.scroll);
         let list = crate::scrollbar::wrap_handle(
@@ -569,7 +576,7 @@ impl Launcher {
             .flex()
             .flex_col()
             .gap(px(14.))
-            .child(filter_row)
+            .children(filter_row)
             .child(list);
         if !wide {
             return page.child(results).into_any_element();

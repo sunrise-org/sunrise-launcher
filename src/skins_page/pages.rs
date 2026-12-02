@@ -260,6 +260,9 @@ pub(crate) struct SkinsPages {
     pub(super) resources: RefCell<Option<ResourcesFound>>,
     /// The game's default skins, read from the client jar.
     pub(super) defaults: RefCell<DefaultSkins>,
+    /// Whether the stage's cape menu is open. One flag for every account's page: only the page
+    /// shown draws it.
+    pub(super) cape_menu: bool,
     /// The offline developer view, as a test sets it.
     #[cfg(test)]
     pub(super) offline_for_test: Option<bool>,
@@ -283,6 +286,11 @@ impl std::ops::DerefMut for SkinsPages {
 }
 
 impl SkinsPages {
+    /// Closes the stage's cape menu, as every other menu closes when another opens.
+    pub(crate) fn close_menu(&mut self) {
+        self.cape_menu = false;
+    }
+
     /// Shows the page of account `uuid`: the one it had, else a new one. Pages of accounts no
     /// longer `signed_in` are forgotten, unless a Save of theirs is still under way.
     pub(super) fn show(&mut self, uuid: &str, signed_in: impl Fn(&str) -> bool) {

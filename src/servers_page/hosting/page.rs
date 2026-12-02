@@ -1,9 +1,9 @@
-//! One hosted server's page and its tabs (the list of servers is Home's Servers tab).
+//! One hosted server's page (the list of servers is Home's Servers tab): its banner
+//! (`banner.rs`), then its sections down the left (`sections.rs`) beside the open one: Overview
+//! (`overview.rs`), Players, Settings and Backups. It is built as the profile page is, so the two
+//! read as one family.
 use super::widgets::*;
 use super::*;
-use crate::widgets::button::secondary;
-use crate::widgets::{chip, nav};
-use gpui::SharedString;
 
 impl Launcher {
     /// Escape closes the card menu or its dialog, the Create dialog, or takes back a delete that
@@ -67,6 +67,8 @@ impl Launcher {
         self.show_saved_servers();
     }
 
+    /// The whole page: the banner across the top, and under it the sections beside the open
+    /// one's content, which alone scrolls.
     pub(crate) fn hosting(&mut self, cx: &mut Context<Self>) -> AnyElement {
         self.load_hosted();
         let open = self
@@ -74,26 +76,51 @@ impl Launcher {
             .open
             .clone()
             .filter(|dir| self.servers.list.iter().any(|e| &e.dir == dir));
-        let body = match open {
-            Some(dir) => self.host_server(&dir, cx),
-            None => div(),
+        let Some(dir) = open else {
+            return div().flex_1().into_any_element();
         };
-        crate::scrollbar::Scrollbar::page("host")
+        let status = self.servers.status();
+        let banner = self.host_banner(&dir, &status, cx);
+        let sections = self.host_sections(&status, cx);
+        let content = self.host_server(&dir, &status, cx);
+        let inset = if self.host_compact() { 20. } else { 32. };
+        let column = crate::scrollbar::Scrollbar::page("host")
             .wrap(
                 div()
                     .id("alt-hosting-scroll")
                     .flex_1()
                     .min_h_0()
                     .overflow_y_scroll()
-                    .px(px(24.))
-                    .pt(px(18.))
+                    .px(px(inset))
+                    .pt(px(6.))
                     .pb(px(24.))
-                    .text_color(rgb(palette().text))
-                    .child(body.max_w(px(1180.)).flex().flex_col().gap(px(18.))),
+                    .child(content.max_w(px(1180.))),
                 &self.theme,
             )
-            .size_full()
+            .flex_1()
+            .min_w_0()
+            .min_h_0();
+        div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .flex_col()
+            .text_color(rgb(palette().text))
+            .child(banner)
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .child(sections)
+                    .child(column),
+            )
             .into_any_element()
+    }
+
+    /// The page at a small window (800 × 600): tighter margins and a narrower name column.
+    pub(super) fn host_compact(&self) -> bool {
+        self.window_width < 1000.
     }
 
     pub(super) fn host_problem(&self, cx: &mut Context<Self>) -> Option<Div> {
@@ -144,132 +171,30 @@ impl Launcher {
         }
     }
 
-    fn host_server(&mut self, dir: &Path, cx: &mut Context<Self>) -> Div {
-        let status = self.servers.status();
-        let name = self
-            .servers
-            .list
-            .iter()
-            .find(|e| e.dir == dir)
-            .map(|e| e.name.clone())
-            .unwrap_or_default();
+    /// The open section under its title, with what the server has to say between them.
+    fn host_server(&mut self, dir: &Path, status: &Status, cx: &mut Context<Self>) -> Div {
+        let head = self.host_section_head(dir, status, cx);
+        let notices = self.host_notices(dir, status, cx);
+        let body = match self.servers.tab {
+            Tab::Overview => self.host_overview(dir, status, cx),
+            Tab::Players => self.host_players(dir, status, cx),
+            Tab::Settings => self.host_settings(status, cx),
+            Tab::Backups => self.host_backups(status, cx),
+        };
+        div()
+            .flex()
+            .flex_col()
+            .child(head)
+            .child(notices)
+            .child(body)
+    }
+
+    /// What the server has to say over its section: a crash, a status that can't be read, a job
+    /// under way, a problem, a note and settings waiting for a restart. Nothing takes no room.
+    fn host_notices(&mut self, dir: &Path, status: &Status, cx: &mut Context<Self>) -> Div {
         let running = status.running();
         let idle = self.servers.busy.is_none();
-        let mut said = phase_label(&status);
-        if let Some(up) = status.uptime.filter(|_| running) {
-            said = trf(
-                "{phase} · up {time}",
-                &[("phase", &said), ("time", &uptime(up))],
-            );
-        }
-        let start = if running {
-            self.host_button("host-stop", tr("Stop"), idle, cx, |this, _| {
-                this.stop_server()
-            })
-        } else {
-            // Only a server the engine reported stopped: an unknown status (not polled yet, or a
-            // failed poll) may be a server started elsewhere, which Start would claim as this
-            // launcher's and stop when it quits.
-            let why = start_off_reason(&status, idle);
-            let start =
-                self.host_primary("host-start", tr("Start"), why.is_none(), cx, |this, _| {
-                    this.start_server()
-                });
-            match why {
-                Some(why) => start.tooltip(crate::widgets::tooltip::tip(tr(why))),
-                None => start,
-            }
-        };
-        let restart = self.host_button(
-            "host-restart",
-            tr("Restart"),
-            idle && running,
-            cx,
-            |this, _| this.restart_server(),
-        );
-        let panel_dir = dir.to_path_buf();
-        let panel = self.host_button(
-            "host-panel",
-            tr("Web panel"),
-            running,
-            cx,
-            move |this, cx| match servers::Api::open(&panel_dir).map(|a| a.panel_link()) {
-                Some(Ok(url)) => cx.open_url(&url),
-                Some(Err(e)) => this.servers.problem = Some(Problem::plain(e)),
-                None => {}
-            },
-        );
-        let folder = dir.to_path_buf();
-        let (listener, _) = self.servers.share_address(&status);
-        let address = self.share_text(listener);
-        let head = div()
-            .flex()
-            .items_center()
-            .gap(px(12.))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .gap(px(6.))
-                    .child(title(name))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .items_center()
-                            .gap(px(10.))
-                            .child(chip::tag(
-                                said,
-                                if running {
-                                    chip::Kind::Selected
-                                } else {
-                                    chip::Kind::Neutral
-                                },
-                            ))
-                            .children(address.map(|address| {
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap(px(6.))
-                                    .child(
-                                        div()
-                                            .font_family(theme::MONO)
-                                            .text_size(px(tokens::LABEL))
-                                            .text_color(rgb(palette().muted))
-                                            .child(address.clone()),
-                                    )
-                                    .child(crate::widgets::motion_bits::copy_button(
-                                        "host-header-copy",
-                                        tr("Copy"),
-                                        address,
-                                    ))
-                            })),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    // One height along the row: Start is the field's height, so are the rest.
-                    .child(
-                        secondary("host-folder", tr("Open folder"))
-                            .h(px(tokens::FIELD))
-                            .on_click(move |_, _, cx| crate::toast::open(cx, &folder)),
-                    )
-                    .child(panel.h(px(tokens::FIELD)))
-                    .child(restart.h(px(tokens::FIELD)))
-                    .child(
-                        start
-                            .h(px(tokens::FIELD))
-                            .min_w(px(96.))
-                            .text_size(px(tokens::BODY)),
-                    ),
-            );
-        let mut page = div();
-        page = page.child(head);
+        let mut page: Vec<Div> = Vec::new();
         if status.crashes > 0 {
             let last = status
                 .last_crash
@@ -284,7 +209,7 @@ impl Launcher {
                 )
             ));
             // A server that is down after a crash can be started again, and its log says why.
-            page = page.child(if running {
+            page.push(if running {
                 said
             } else {
                 div()
@@ -302,7 +227,7 @@ impl Launcher {
             });
         }
         if status.phase == "unknown" {
-            page = page.child(notice(
+            page.push(notice(
                 palette().warning,
                 tr("The server's status can't be read right now, so Start stays off in case it is already running."),
                 div().child(self.host_button(
@@ -316,15 +241,15 @@ impl Launcher {
         }
         if let Some(doing) = &self.servers.busy {
             let last = self.servers.job_log.back().cloned().unwrap_or_default();
-            page = page.child(notice(
+            page.push(notice(
                 palette().warning,
                 format!("{}… {last}", tr(doing)),
                 div(),
             ));
         }
-        page = page.children(self.host_problem(cx));
+        page.extend(self.host_problem(cx));
         if let Some(note) = self.servers.note.clone() {
-            page = page.child(notice(palette().success, note, div()));
+            page.push(notice(palette().success, note, div()));
         }
         if let Some(outcome) = self
             .servers
@@ -337,7 +262,7 @@ impl Launcher {
                 .iter()
                 .map(|k| tr(setting_name(k)).to_string())
                 .collect();
-            page = page.child(notice(
+            page.push(notice(
                 palette().warning,
                 trf(
                     "Saved. Restart to apply: {settings}.",
@@ -352,130 +277,13 @@ impl Launcher {
                 )),
             ));
         }
-        let chosen = self.servers.tab;
-        let tabs: Vec<(Tab, SharedString)> = TABS
-            .into_iter()
-            .map(|(tab, name)| (tab, tr(name).into()))
-            .collect();
-        let this = cx.entity();
-        let tabs = div()
+        // Room under the notices before the section, only when there are some.
+        div()
             .flex()
-            .child(nav::tabs("host-tab", &tabs, chosen, move |tab, _, cx| {
-                this.update(cx, |this, cx| {
-                    if this.servers.tab == Tab::Overview && tab != Tab::Overview {
-                        this.servers.reset_public_lookup();
-                    }
-                    this.servers.tab = tab;
-                    this.servers.confirm_restore = None;
-                    cx.notify();
-                })
-            }));
-        let body = match self.servers.tab {
-            Tab::Overview => self.host_overview(&status, cx),
-            Tab::Players => self.host_players(dir, &status, cx),
-            Tab::Settings => self.host_settings(&status, cx),
-            Tab::Backups => self.host_backups(&status, cx),
-        };
-        page.child(tabs).child(body)
-    }
-
-    fn host_overview(&mut self, status: &Status, cx: &mut Context<Self>) -> Div {
-        let (listener, saved) = self.servers.share_address(status);
-        let here = self.host_address_card(listener, saved, status, cx);
-        let on = status.running();
-        let dash = || "–".to_string();
-        let stat = |value: String, name: &str| {
-            div()
-                .flex_1()
-                .flex()
-                .flex_col()
-                .gap(px(2.))
-                .child(
-                    div()
-                        .text_size(px(tokens::HEADING))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(value),
-                )
-                .child(caption(name))
-        };
-        let stats = card()
-            .flex_row()
-            .gap(px(12.))
-            .p(px(16.))
-            .child(stat(
-                if on {
-                    format!(
-                        "{} / {}",
-                        crate::join::group_digits(status.players.len() as u64),
-                        crate::join::group_digits(status.max_players.unwrap_or(0))
-                    )
-                } else {
-                    dash()
-                },
-                tr("Players"),
-            ))
-            .child(stat(
-                status
-                    .tps
-                    .filter(|_| on)
-                    .map_or_else(dash, |v| format!("{v:.1}")),
-                tr("TPS of 20"),
-            ))
-            .child(stat(
-                status.mspt.filter(|_| on).map_or_else(dash, |v| {
-                    trf("{value} ms", &[("value", &format!("{v:.1}"))])
-                }),
-                tr("Tick time"),
-            ))
-            .child(stat(
-                status.ram_bytes.filter(|_| on).map_or_else(dash, |b| {
-                    trf(
-                        "{value} GB",
-                        &[("value", &format!("{:.2}", b as f64 / 1e9))],
-                    )
-                }),
-                tr("Memory"),
-            ));
-        let mut right = div().flex_1().min_w_0().flex().flex_col().gap(px(14.));
-        if !status.players.is_empty() {
-            let mut who = div().flex().flex_wrap().gap(px(14.));
-            for p in status.players.clone() {
-                who = who.child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(8.))
-                        .child(self.head(&p.uuid, 20.))
-                        .child(p.name),
-                );
-            }
-            right = right.child(
-                card()
-                    .gap(px(10.))
-                    .p(px(16.))
-                    .child(label("Online now"))
-                    .child(who),
-            );
-        }
-        right = right.child(self.host_console(on, cx));
-        let sharing = self.hosting_share(listener, cx);
-        div().flex().flex_col().gap(px(14.)).child(stats).child(
-            div()
-                .flex()
-                .items_start()
-                .gap(px(14.))
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .flex()
-                        .flex_col()
-                        .gap(px(14.))
-                        .child(here)
-                        .child(sharing),
-                )
-                .child(right),
-        )
+            .flex_col()
+            .gap(px(10.))
+            .when(!page.is_empty(), |d| d.pb(px(14.)))
+            .children(page)
     }
 
     fn host_backups(&mut self, status: &Status, cx: &mut Context<Self>) -> Div {
@@ -505,7 +313,7 @@ impl Launcher {
                 .flex()
                 .flex_col()
                 .gap(px(14.))
-                .child(group(vec![now]))
+                .child(rows(vec![now]))
                 .child(hint(tr(
                     "This server's Sunrise is too old to list its backups here: they're in its backups folder. Update it below.",
                 )))
@@ -595,13 +403,14 @@ impl Launcher {
         div()
             .flex()
             .flex_col()
-            .gap(px(14.))
-            .child(group(vec![now, automatic]))
+            .child(rows(vec![now, automatic]))
+            .child(sub_head(tr("Saved backups")))
             .child(if list.is_empty() {
-                card().p(px(16.)).child(hint(tr("No backup yet.")))
+                flat_note(tr("No backup yet."))
             } else {
-                group(list)
+                rows(list)
             })
+            .child(sub_head(tr("Updates")))
             .child(self.host_updates(status, cx))
     }
 
@@ -684,18 +493,18 @@ impl Launcher {
                 )
             }
         };
-        let mut rows = vec![row(
+        let mut list = vec![row(
             tr("This server's Sunrise"),
             about,
             div().child(control),
         )];
         if self.servers.setting("updates", "keep").is_some() {
-            rows.push(row(
+            list.push(row(
                 tr("Older versions kept"),
                 tr("Downloaded versions kept besides the one in use and the one an update can go back to."),
                 self.host_stepper("updates.keep", 0..=5, cx),
             ));
         }
-        group(rows)
+        rows(list)
     }
 }

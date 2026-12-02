@@ -21,6 +21,24 @@ fn lan_ip(
         })
 }
 
+/// Local network or Internet: which address the Overview shares. Changing it starts the public
+/// address lookup over.
+fn network_choice(internet: bool, cx: &mut Context<Launcher>) -> Div {
+    chip_group(
+        "host-address-network",
+        &[("lan", "Local network"), ("internet", "Internet")],
+        if internet { "internet" } else { "lan" },
+        cx,
+        |this, value| {
+            let internet = value == "internet";
+            if internet != this.servers.internet_address {
+                this.servers.internet_address = internet;
+                this.servers.reset_public_lookup();
+            }
+        },
+    )
+}
+
 impl Launcher {
     /// The address this server is shared at, as the address card shows it and its copy button
     /// copies it: the public one in internet mode once detected, else the local one.
@@ -46,18 +64,21 @@ impl Launcher {
         }
     }
 
-    pub(super) fn host_address_card(
+    /// The Overview's address facts: "Address to share" with Copy and the choice of network,
+    /// and in internet mode "On this network" with the LAN address too. Then what the player
+    /// should know about the address (port forwarding, the public IP lookup), as quiet lines
+    /// under the facts.
+    pub(super) fn host_address_rows(
         &mut self,
         listener: Option<std::net::SocketAddr>,
         saved: Option<u16>,
         status: &Status,
+        name_width: f32,
         cx: &mut Context<Self>,
-    ) -> Div {
+    ) -> (Vec<Div>, Div) {
         let s = &self.servers;
         let internet = s.internet_address;
         let lookup = s.public_lookup;
-        let last = s.last_public_address;
-        let port = listener.map(|address| address.port());
         let local_only = listener.is_some_and(|address| address.ip().is_loopback());
         let public_port = listener
             .filter(|address| address.is_ipv4() && !address.ip().is_loopback())
@@ -65,19 +86,7 @@ impl Launcher {
         let lan = lan_ip(listener, internet, local_only);
         let address = self.share_text(listener);
 
-        let modes = chip_group(
-            "host-address-network",
-            &[("lan", "Local network"), ("internet", "Internet")],
-            if internet { "internet" } else { "lan" },
-            cx,
-            |this, value| {
-                let internet = value == "internet";
-                if internet != this.servers.internet_address {
-                    this.servers.internet_address = internet;
-                    this.servers.reset_public_lookup();
-                }
-            },
-        );
+        let modes = network_choice(internet, cx);
         let shown = address.clone().unwrap_or_else(|| {
             tr(match (internet, lookup) {
                 _ if local_only => "Local connections only",
@@ -91,42 +100,76 @@ impl Launcher {
             })
             .to_owned()
         });
-        let mut panel = card()
-            .gap(px(8.))
-            .p(px(16.))
-            .child(label("Address to share"))
-            .child(modes)
-            .child(label(if internet {
-                "Last detected public address"
-            } else {
-                "Address on this network"
-            }))
+        let found = address.is_some();
+        let value = div()
+            .flex_1()
+            .min_w_0()
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .gap_x(px(14.))
+            .gap_y(px(6.))
             .child(
+                div()
+                    .min_w_0()
+                    .when(!found, |d| d.text_color(rgb(palette().muted)))
+                    .child(crate::selectable::selectable(shown)),
+            )
+            .children(address.map(|address| copy_link("host-address-copy", address)))
+            // The network the address is for, at the row's right.
+            .child(div().ml_auto().child(modes));
+        let mut facts = vec![fact(tr("Address to share"), value, name_width)];
+        // In internet mode the address above is the public one; friends on the same Wi-Fi still
+        // use the local one.
+        let local = listener
+            .filter(|_| internet && !local_only)
+            .and_then(|listener| {
+                lan_ip(Some(listener), false, false)
+                    .map(|ip| servers::network::address(ip, listener.port()))
+            });
+        if let Some(local) = local {
+            facts.push(fact(
+                tr("On this network"),
                 div()
                     .flex()
                     .items_center()
-                    .gap(px(12.))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .font_family(theme::MONO)
-                            .text_size(px(tokens::HEADING))
-                            .child(shown),
-                    )
-                    .child(match address {
-                        Some(address) => crate::widgets::motion_bits::copy_button(
-                            "host-address-copy",
-                            tr("Copy"),
-                            address,
-                        )
-                        .into_any_element(),
-                        None => self
-                            .host_button("host-address-copy", tr("Copy"), false, cx, |_, _| {})
-                            .into_any_element(),
-                    }),
-            );
+                    .gap(px(14.))
+                    .child(crate::selectable::selectable(local.clone()))
+                    .child(copy_link("host-lan-copy", local)),
+                name_width,
+            ));
+        }
+        let notes = self.host_address_notes(listener, saved, status, lan, cx);
+        (facts, notes)
+    }
 
+    /// What the address rows leave to say, as quiet lines: who can reach the address, the public
+    /// IP lookup and port forwarding, and a port waiting for a restart.
+    fn host_address_notes(
+        &mut self,
+        listener: Option<std::net::SocketAddr>,
+        saved: Option<u16>,
+        status: &Status,
+        lan: Option<std::net::IpAddr>,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let s = &self.servers;
+        let internet = s.internet_address;
+        let lookup = s.public_lookup;
+        let last = s.last_public_address;
+        let port = listener.map(|address| address.port());
+        let local_only = listener.is_some_and(|address| address.ip().is_loopback());
+        let public_port = listener
+            .filter(|address| address.is_ipv4() && !address.ip().is_loopback())
+            .map(|address| address.port());
+        let mut panel = div()
+            .flex()
+            .flex_col()
+            .items_start()
+            .gap(px(8.))
+            .py(px(12.))
+            .border_t_1()
+            .border_color(rgb(palette().divider));
         if local_only {
             panel = panel.child(hint(tr("This server listens only on this computer.")));
         } else if internet && (listener.is_none() || public_port.is_some()) {
@@ -254,7 +297,7 @@ impl Launcher {
             .h(px(tokens::FIELD))
             .px(px(0.))
             .border_0()
-            .bg(palette().card())
+            .bg(rgb(palette().field))
             .font_family(theme::MONO)
             .text_size(px(tokens::SMALL))
             .text_color(rgb(palette().text))
@@ -269,15 +312,15 @@ impl Launcher {
                 .child(tr("Start the server to type commands"))
                 .into_any_element()
         };
-        card()
+        let well = div()
+            .flex()
+            .flex_col()
             .overflow_hidden()
-            .child(
-                div()
-                    .px(px(16.))
-                    .pt(px(14.))
-                    .pb(px(10.))
-                    .child(label("Console")),
-            )
+            .pt(px(10.))
+            .rounded(crate::tokens::r(crate::tokens::R_CONTROL))
+            .border_1()
+            .border_color(rgb(palette().divider))
+            .bg(rgb(palette().field))
             .child(div().relative().child(log).when(!whole.is_empty(), |d| {
                 d.child(crate::code_box::copy_button("host-console".into(), whole))
             }))
@@ -288,10 +331,15 @@ impl Launcher {
                     .gap(px(10.))
                     .px(px(16.))
                     .border_t_1()
-                    .border_color(palette().rule())
+                    .border_color(rgb(palette().divider))
                     .child(div().text_color(rgb(palette().accent_ink)).child("›"))
                     .child(input),
-            )
+            );
+        div()
+            .flex()
+            .flex_col()
+            .child(sub_head(tr("Console")))
+            .child(well)
     }
 
     pub(super) fn host_players(
@@ -366,13 +414,13 @@ impl Launcher {
             online.push(Self::host_person(p.name, about, face, actions));
         }
         let online = if online.is_empty() {
-            card().p(px(16.)).child(hint(tr(if running {
+            flat_note(tr(if running {
                 "Nobody is playing right now."
             } else {
                 "The server is stopped."
-            })))
+            }))
         } else {
-            group(online)
+            rows(online)
         };
 
         let friends_only = self
@@ -466,13 +514,12 @@ impl Launcher {
         let mut tab = div()
             .flex()
             .flex_col()
-            .gap(px(10.))
-            .child(label("Online now"))
+            .child(sub_head(tr("Online now")))
             .child(online)
-            .child(div().pt(px(8.)).child(label("Who may join")))
-            .child(group(allowed));
+            .child(sub_head(tr("Who may join")))
+            .child(rows(allowed));
         if !banned.is_empty() {
-            let rows = banned
+            let banned_rows = banned
                 .into_iter()
                 .enumerate()
                 .map(|(i, name)| {
@@ -488,9 +535,11 @@ impl Launcher {
                 })
                 .collect();
             tab = tab
-                .child(div().pt(px(8.)).child(label("Banned")))
-                .children((!running).then(|| hint(tr("Start the server to unban someone."))))
-                .child(group(rows));
+                .child(sub_head(tr("Banned")))
+                .children(
+                    (!running).then(|| hint(tr("Start the server to unban someone.")).pb(px(8.))),
+                )
+                .child(rows(banned_rows));
         }
         tab
     }

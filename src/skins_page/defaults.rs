@@ -240,7 +240,7 @@ impl Launcher {
         cx: &mut Context<Self>,
     ) -> Option<Div> {
         let title = crate::i18n::tr_key("Default skins");
-        let group = div().flex().flex_col().gap(px(12.));
+        let group = div().pt(px(12.)).flex().flex_col().gap(px(8.));
         match self.default_skins() {
             Defaults::None => Some(group.child(Self::section(
                 title,
@@ -270,13 +270,16 @@ impl Launcher {
             let name = default.name;
             let skin = SkinPick::Default(name);
             let arms = default.only_arms();
-            let title: String = name[..1].to_uppercase() + &name[1..];
+            let title = super::view::default_title(name);
             let on = *chosen == skin;
             grid = grid.child(
                 self.tile(
                     SharedString::from(format!("skin-default-{name}")),
                     self.skin_thumb(uuid, &skin, arms.unwrap_or(chosen_slim)),
                     title.into(),
+                    // A skin with a single pair of arms says which; one with both is drawn with
+                    // the arms chosen, so says nothing.
+                    arms.map(super::view::arms_word),
                     on,
                 )
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {

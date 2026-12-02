@@ -9,18 +9,20 @@ impl Launcher {
         focus: &FocusHandle,
         cx: &mut Context<Self>,
     ) -> AnyElement {
-        let page = self.discover_shell(KindTab::Mods, cx);
         if let V2Catalog::Failed(error) = &self.mods_state.v2_catalog {
             let error = error.to_string();
-            return page
+            return self
+                .discover_shell(KindTab::Mods, None, cx)
                 .child(self.registry_failed(&error, cx))
                 .into_any_element();
         }
         if matches!(self.mods_state.v2_catalog, V2Catalog::Ready { .. }) {
             let search = self.discover_search(KindTab::Mods, focus, window, cx);
-            return self.discover_ready(page, search, cx).into_any_element();
+            return self.discover_ready(search, cx).into_any_element();
         }
-        page.child(self.registry_loading()).into_any_element()
+        self.discover_shell(KindTab::Mods, None, cx)
+            .child(self.registry_loading())
+            .into_any_element()
     }
 
     /// The registry is still being read: placeholder cards in the list's shape, breathing.
@@ -52,7 +54,7 @@ impl Launcher {
     }
 
     /// The registry is read: the notices, the filter row, the list and its empty states.
-    fn discover_ready(&mut self, page: Div, search: Stateful<Div>, cx: &mut Context<Self>) -> Div {
+    fn discover_ready(&mut self, search: Stateful<Div>, cx: &mut Context<Self>) -> Div {
         let (cards, collections, categories) = match &self.mods_state.v2_catalog {
             V2Catalog::Ready {
                 cards,
@@ -60,7 +62,7 @@ impl Launcher {
                 categories,
                 ..
             } => (cards.clone(), collections.clone(), categories.clone()),
-            _ => return page,
+            _ => return self.discover_shell(KindTab::Mods, None, cx),
         };
         let f = self.mods_state.filters.clone();
         let matching = discover_v2::discover(&cards, &f);
@@ -106,15 +108,19 @@ impl Launcher {
             cx,
         );
         let wide = self.discover_sidebar_shown();
-        let filter_row = if wide {
-            div()
+        // Wide, the search and the sort stand in the page's band; narrow, in the filter row.
+        let (band, filter_row) = if wide {
+            let band = div()
                 .flex()
                 .items_center()
-                .gap(px(12.))
-                .child(search.max_w(px(640.)))
-                .child(sort_menu)
+                .gap(px(8.))
+                .w_full()
+                .max_w(px(680.))
+                .child(search.flex_1())
+                .child(sort_menu);
+            (Some(band), None)
         } else {
-            self.filter_bar(
+            let row = self.filter_bar(
                 search,
                 category_menu,
                 f.show_all,
@@ -124,8 +130,10 @@ impl Launcher {
                 },
                 sort_menu,
                 cx,
-            )
+            );
+            (None, Some(row))
         };
+        let page = self.discover_shell(KindTab::Mods, band, cx);
         let mut body = div()
             .flex_1()
             .min_w_0()
@@ -133,7 +141,7 @@ impl Launcher {
             .flex()
             .flex_col()
             .gap(px(14.))
-            .child(filter_row)
+            .children(filter_row)
             .children(self.discover_notices(cx));
         if matched > 0 {
             let count = CountLine {

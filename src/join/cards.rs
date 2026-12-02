@@ -153,7 +153,7 @@ fn no_tick() -> AnyElement {
 
 /// A server card, built as a world's row is: its height, padding, gaps and hover light.
 pub(crate) fn server_row(id: SharedString, parts: RowParts) -> Stateful<Div> {
-    crate::widgets::list_card()
+    crate::widgets::list_row()
         .id(id)
         .flex_none()
         .h(px(ROW))

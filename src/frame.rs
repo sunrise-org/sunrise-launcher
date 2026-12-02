@@ -182,48 +182,8 @@ impl Launcher {
             Page::Settings => self.settings(window, cx),
             Page::Skins => self.skins_page(window, cx).into_any_element(),
             Page::Home => self.home(window, cx),
-            Page::Hosting => {
-                let body = self.hosting(cx);
-                // Back to Home's Servers tab, where the server's card is.
-                let back = div()
-                    .id("host-back-home")
-                    .reach()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(px(6.))
-                    .text_size(px(tokens::LABEL))
-                    .text_color(rgb(palette().muted))
-                    .cursor_pointer()
-                    .hover(|s| s.text_color(rgb(palette().text)))
-                    .child(crate::widgets::icons::line(
-                        "arrow-left-01",
-                        16.,
-                        crate::widgets::focus::c(palette().muted),
-                    ))
-                    .child(tr("Servers"))
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.leave_hosted();
-                        cx.notify();
-                    }));
-                let head = div()
-                    .px(px(24.))
-                    .pt(px(20.))
-                    .flex()
-                    .flex_col()
-                    .gap(px(8.))
-                    .child(div().flex().child(back))
-                    .child(crate::widgets::nav::page_head(self.hosted_title(), None));
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .min_h_0()
-                    .text_color(rgb(palette().text))
-                    .child(head)
-                    .child(body)
-                    .into_any_element()
-            }
+            // The hosted server's page draws its whole self: banner, back link, sections.
+            Page::Hosting => self.hosting(cx),
             _ => self.mods(window, cx),
         };
         let content = if let Some(at) = self.ui.page_transition(page, now, crate::motion::still()) {

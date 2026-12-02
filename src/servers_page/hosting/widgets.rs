@@ -3,34 +3,104 @@ use super::*;
 use crate::widgets::button::{button, Look, Size, Style};
 use crate::widgets::field::field_box;
 
-pub(super) fn title(text: impl Into<SharedString>) -> Div {
-    div()
-        .text_size(px(tokens::DISPLAY))
-        .font_weight(FontWeight::BOLD)
-        .child(crate::selectable::selectable(text))
-}
-
-pub(super) fn label(text: &'static str) -> Div {
-    caption(tr(text))
-}
-
-/// A small heading in capitals; `text` is already in the player's language.
-pub(super) fn caption(text: &str) -> Div {
-    div()
-        .text_size(px(tokens::CAPTION))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(rgb(palette().muted))
-        .child(crate::selectable::selectable(text.to_uppercase()))
-}
-
-pub(super) fn card() -> Div {
+/// A heading inside a section, as the section's own title is drawn but over part of it:
+/// "Online now", "Who may join", "Console". `text` is already in the player's language.
+pub(super) fn sub_head(text: &str) -> Div {
     div()
         .flex()
-        .flex_col()
-        .rounded(crate::tokens::r(crate::tokens::R_CARD))
-        .border_1()
-        .border_color(palette().rule())
-        .bg(palette().card())
+        .flex_none()
+        .items_center()
+        .h(px(52.))
+        .mt(px(6.))
+        .text_size(px(17.))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(rgb(palette().text))
+        .child(text.to_string())
+}
+
+/// Rows one under another, each with a hairline over it: the page is flat, so a list of rows
+/// is drawn on the page itself rather than in a card.
+pub(super) fn rows(items: Vec<Div>) -> Div {
+    let mut list = div().flex().flex_col();
+    for row in items {
+        list = list.child(
+            row.py(px(12.))
+                .border_t_1()
+                .border_color(rgb(palette().divider)),
+        );
+    }
+    list
+}
+
+/// A quiet line in place of a list that has nothing in it, on the list's hairline.
+pub(super) fn flat_note(text: impl Into<SharedString>) -> Div {
+    div()
+        .py(px(12.))
+        .border_t_1()
+        .border_color(rgb(palette().divider))
+        .child(hint(text))
+}
+
+/// One fact of the Overview: its name on the left, in a column as wide as `name_width`, and its
+/// value beside it, 40 px tall with a hairline over it. The value may wrap onto a second line
+/// (the address's network choice does at a narrow window), so the height is a minimum.
+pub(super) fn fact(name: impl Into<SharedString>, value: impl IntoElement, name_width: f32) -> Div {
+    let p = palette();
+    div()
+        .flex()
+        .items_center()
+        .min_h(px(40.))
+        .py(px(4.))
+        .gap(px(12.))
+        .border_t_1()
+        .border_color(rgb(p.divider))
+        .text_size(px(tokens::LABEL))
+        .child(
+            div()
+                .flex_none()
+                .w(px(name_width))
+                .text_color(rgb(p.muted))
+                .child(name.into()),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .flex()
+                .flex_wrap()
+                .items_center()
+                .gap_x(px(14.))
+                .gap_y(px(6.))
+                .font_weight(FontWeight::MEDIUM)
+                .text_color(rgb(p.text))
+                .child(value),
+        )
+}
+
+/// "Copy" in the accent, as a link beside an address: it copies `text` and says Copied for a
+/// moment, as the other copy buttons do, with no toast.
+pub(super) fn copy_link(id: &'static str, text: String) -> Stateful<Div> {
+    let key: SharedString = format!("{id}:{text}").into();
+    let copied = crate::widgets::copies::copied(&key).is_some();
+    let p = palette();
+    div()
+        .id(id)
+        .reach()
+        .flex_none()
+        .px(px(2.))
+        .text_size(px(tokens::SMALL))
+        .font_weight(FontWeight::MEDIUM)
+        .text_color(rgb(if copied { p.success } else { p.accent_ink }))
+        .cursor_pointer()
+        .hover(|s| s.underline())
+        .child(tr(if copied { "Copied" } else { "Copy" }))
+        .on_click(move |_, window, cx| {
+            crate::selectable::clipboard::copy_quietly(
+                cx,
+                gpui::ClipboardItem::new_string(text.clone()),
+            );
+            crate::widgets::copies::note_copy(key.clone(), window, cx);
+        })
 }
 
 pub(super) fn dot(color: u32) -> Div {
@@ -58,14 +128,18 @@ pub(super) fn start_off_reason(status: &Status, idle: bool) -> Option<&'static s
     }
 }
 
-/// A line that says something happened, with what can be done about it.
+/// A line that says something happened, with what can be done about it: edged with a hairline
+/// on the page, no fill, the dot giving its tone.
 pub(super) fn notice(color: u32, text: impl Into<SharedString>, actions: Div) -> Div {
-    card()
-        .flex_row()
+    div()
+        .flex()
         .items_center()
         .gap(px(12.))
-        .px(px(16.))
-        .py(px(12.))
+        .px(px(14.))
+        .py(px(10.))
+        .rounded(crate::tokens::r(crate::tokens::R_CONTROL))
+        .border_1()
+        .border_color(rgb(palette().divider))
         .child(dot(color))
         .child(div().flex_1().min_w_0().child(text.into()))
         .child(actions.flex_none().flex().items_center().gap(px(6.)))

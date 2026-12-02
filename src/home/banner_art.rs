@@ -128,10 +128,16 @@ fn scene_for(id: &str) -> Option<&'static Scene> {
 /// The design for the built-in theme `id`, drawn over the whole banner, or None for a theme
 /// without one.
 pub(crate) fn banner_art(id: &str) -> Option<Div> {
+    banner_art_at(id, BLOCK)
+}
+
+/// The design for theme `id` drawn with blocks `block` px square: smaller in a short band, so
+/// the whole scene fits instead of its lower part alone.
+pub(crate) fn banner_art_at(id: &str, block: f32) -> Option<Div> {
     let scene = scene_for(id)?;
     let art = canvas(
         |_, _, _| {},
-        move |bounds, _, window, _| paint(scene, bounds, window),
+        move |bounds, _, window, _| paint(scene, bounds, block, window),
     )
     .absolute()
     .inset_0();
@@ -139,15 +145,15 @@ pub(crate) fn banner_art(id: &str) -> Option<Div> {
 }
 
 /// Paints `scene` into `bounds`, standing on its bottom edge.
-fn paint(scene: &Scene, bounds: Bounds<Pixels>, window: &mut gpui::Window) {
+fn paint(scene: &Scene, bounds: Bounds<Pixels>, block_size: f32, window: &mut gpui::Window) {
     let left = f32::from(bounds.left());
     let right = f32::from(bounds.right());
     let bottom = f32::from(bounds.bottom());
-    let top = bottom - scene.rows as f32 * BLOCK;
+    let top = bottom - scene.rows as f32 * block_size;
     let half = scene.cols / 2;
     let block = |x: f32, y: f32, w: f32, colour: u32, window: &mut gpui::Window| {
         window.paint_quad(fill(
-            Bounds::new(point(px(x), px(y)), size(px(w), px(BLOCK))),
+            Bounds::new(point(px(x), px(y)), size(px(w), px(block_size))),
             rgb(colour),
         ));
     };
@@ -163,26 +169,26 @@ fn paint(scene: &Scene, bounds: Bounds<Pixels>, window: &mut gpui::Window) {
             ));
         }
     }
-    let left_end = left + half as f32 * BLOCK;
-    let right_start = right - (scene.cols - half) as f32 * BLOCK;
+    let left_end = left + half as f32 * block_size;
+    let right_start = right - (scene.cols - half) as f32 * block_size;
     for r in 0..scene.rows {
-        let y = top + r as f32 * BLOCK;
+        let y = top + r as f32 * block_size;
         if right_start > left_end {
             block(left_end, y, right_start - left_end, scene.seam[r], window);
         }
         for run in &scene.left[r] {
             block(
-                left + run.col as f32 * BLOCK,
+                left + run.col as f32 * block_size,
                 y,
-                run.len as f32 * BLOCK,
+                run.len as f32 * block_size,
                 run.colour,
                 window,
             );
         }
         // On a narrow banner the right half is drawn last, over the left one's middle.
         for run in &scene.right[r] {
-            let x = right_start + (run.col - half) as f32 * BLOCK;
-            block(x, y, run.len as f32 * BLOCK, run.colour, window);
+            let x = right_start + (run.col - half) as f32 * block_size;
+            block(x, y, run.len as f32 * block_size, run.colour, window);
         }
     }
 }

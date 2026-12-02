@@ -322,6 +322,16 @@ pub(crate) fn short(path: &std::path::Path) -> String {
 
 /// A card of Home's lists and of the ones like them (servers): the card's fill, a soft rule and
 /// the card corners.
+/// A list's row, flat: no fill and no box, a hairline along its top edge, small corners for the
+/// hover and the selected fill. The profile's lists and the saved servers are rows of these.
+pub(crate) fn list_row() -> Div {
+    div()
+        .border_t_1()
+        .border_color(crate::paint::palette().rule())
+        .rounded(crate::tokens::r(crate::tokens::R_SMALL))
+        .overflow_hidden()
+}
+
 pub(crate) fn list_card() -> Div {
     div()
         .bg(crate::paint::palette().card())

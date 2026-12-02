@@ -6,11 +6,11 @@ impl Launcher {
     pub(super) fn host_settings(&mut self, status: &Status, cx: &mut Context<Self>) -> Div {
         let running = status.running();
         if self.servers.config.is_none() {
-            return card().p(px(16.)).child(hint(tr(if self.older_sunrise() {
+            return flat_note(tr(if self.older_sunrise() {
                 "This server's Sunrise is too old to show its settings here. Update it on the Backups tab, then they appear."
             } else {
                 "Reading the settings…"
-            })));
+            }));
         }
         for (field, key) in [(Field::Motd, "motd"), (Field::Port, "port")] {
             if !self.servers.has_focus(field) && !self.servers.texts.contains_key(&field) {
@@ -69,7 +69,7 @@ impl Launcher {
         } else {
             off(background)
         };
-        let world = group(vec![
+        let world = rows(vec![
             row(
                 tr("Game mode"),
                 format!("{} {live}", tr("For players who join for the first time.")),
@@ -90,7 +90,7 @@ impl Launcher {
                 div().child(pvp),
             ),
         ]);
-        let server = group(vec![
+        let server = rows(vec![
             row(
                 tr("Message in the server list"),
                 format!(
@@ -158,16 +158,24 @@ impl Launcher {
                 div().child(background),
             ),
         ]);
+        // Flat lists on the page, one after another: the world's rules, the server's own, and
+        // deleting it set apart.
         div()
             .flex()
             .flex_col()
-            .gap(px(14.))
-            .child(hint(tr(
-                "Changes save as you make them. Those the game can't take while it runs wait for a restart, and the page says so.",
-            )))
+            .child(
+                hint(tr(
+                    "Changes save as you make them. Those the game can't take while it runs wait for a restart, and the page says so.",
+                ))
+                .pb(px(4.)),
+            )
+            .child(sub_head(tr("World")))
             .child(world)
+            .child(sub_head(tr("Server")))
             .child(server)
-            .child(group(vec![self.host_delete(status, cx)]))
+            // Apart from the rest: its row says what it is.
+            .child(div().h(px(24.)))
+            .child(rows(vec![self.host_delete(status, cx)]))
     }
 
     fn host_delete(&mut self, status: &Status, cx: &mut Context<Self>) -> Div {

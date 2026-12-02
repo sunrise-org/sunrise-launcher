@@ -11,13 +11,11 @@ const HEIGHT: f32 = 24.;
 const PADDING: f32 = 10.;
 const GAP: f32 = 4.;
 
-/// What a chip says: a plain filter, the one that is on, or the source it comes from.
+/// What a chip says: a plain filter, or the source it comes from.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum Kind {
     /// An outline chip, off.
     Neutral,
-    /// A filled chip, on.
-    Selected,
     /// Sunrise's own mods and servers: the peach.
     Sunrise,
     /// From Modrinth.
@@ -39,12 +37,6 @@ fn look(kind: Kind) -> Look {
             fill: None,
             stroke: c(p.line),
             label: c(p.muted),
-        },
-        // A step stronger than the outline: the selected fill, with a muted edge.
-        Kind::Selected => Look {
-            fill: Some(c(p.selected)),
-            stroke: c(p.muted).opacity(0.4),
-            label: c(p.text),
         },
         Kind::Sunrise => Look {
             fill: Some(c(p.accent_ink)),

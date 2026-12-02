@@ -19,9 +19,12 @@ pub(in crate::mods) struct FilterRow {
     pub pick: Pick,
 }
 
-/// What the column shows: the All row, the categories, and the fit switch (its words, whether it
-/// is on, and what flipping it does).
+/// What the column shows: what stands on top (the profile picker and the kinds), the All row,
+/// the categories, the fit switch (its words, whether it is on, and what flipping it does), and
+/// what stands at its foot (Add from source).
 pub(in crate::mods) struct FilterColumn {
+    pub head: Option<AnyElement>,
+    pub foot: Option<AnyElement>,
     pub all: FilterRow,
     pub categories: Vec<FilterRow>,
     pub fit_label: &'static str,
@@ -53,7 +56,7 @@ impl Launcher {
         all: usize,
         mut counts: Vec<(String, usize)>,
         cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
+    ) -> Div {
         let f = &self.mods_state.filters;
         counts.retain(|(k, n)| *n > 0 || f.category.as_ref() == Some(k));
         counts.sort_by_key(|&(_, n)| std::cmp::Reverse(n));
@@ -73,6 +76,8 @@ impl Launcher {
             })
             .collect();
         let column = FilterColumn {
+            head: Some(self.discover_column_head(KindTab::Mods, cx)),
+            foot: Some(self.discover_column_foot(cx)),
             all: FilterRow {
                 label: tr("All mods").to_owned(),
                 count: Some(all),
@@ -94,11 +99,10 @@ impl Launcher {
 }
 
 /// The column `rows` describe: All, the categories under their heading, then the fit switch.
-pub(in crate::mods) fn filter_column(
-    rows: FilterColumn,
-    cx: &mut Context<Launcher>,
-) -> Stateful<Div> {
+pub(in crate::mods) fn filter_column(rows: FilterColumn, cx: &mut Context<Launcher>) -> Div {
     let FilterColumn {
+        head,
+        foot,
         all,
         categories,
         fit_label,
@@ -111,8 +115,9 @@ pub(in crate::mods) fn filter_column(
         .flex_col()
         .gap(px(2.))
         .pb(px(16.))
-        .child(category_row(("discover-category-all", 0), all, cx))
+        .children(head)
         .child(heading(tr("Categories")))
+        .child(category_row(("discover-category-all", 0), all, cx))
         .when(loading, |d| {
             d.child(crate::widgets::feedback::skeleton_lines(8))
         });
@@ -122,15 +127,25 @@ pub(in crate::mods) fn filter_column(
     let column = column
         .child(heading(tr("Show")))
         .child(fit_switch(fit_label, fit_on, flip_fit, cx));
-    // A long list of categories scrolls in its own column, beside the results' own scroll.
+    // A long list of categories scrolls in its own column, beside the results' own scroll; Add
+    // from source stays at the column's foot.
     div()
-        .id("discover-filter-column")
         .flex_none()
         .w(px(COLUMN))
         .h_full()
         .min_h_0()
-        .overflow_y_scroll()
-        .child(column)
+        .flex()
+        .flex_col()
+        .gap(px(10.))
+        .child(
+            div()
+                .id("discover-filter-column")
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .child(column),
+        )
+        .children(foot)
 }
 
 /// The switch that keeps to what fits: on keeps the list to the build's; off is Show all.

@@ -15,6 +15,9 @@ pub(in crate::mods) enum KindTab {
     Data,
 }
 
+/// The scene band across Discover's top.
+const BAND: f32 = 168.;
+
 impl KindTab {
     const ALL: [KindTab; 4] = [
         KindTab::Mods,
@@ -40,6 +43,16 @@ impl KindTab {
         }
     }
 
+    /// Its icon in the filter column.
+    fn icon(self) -> &'static str {
+        match self {
+            KindTab::Mods => "puzzle",
+            KindTab::Resource => "image-01",
+            KindTab::Shader => "sparkles",
+            KindTab::Data => "folder-01",
+        }
+    }
+
     fn search_placeholder(self) -> &'static str {
         match self {
             KindTab::Mods => tr("Search mods…"),
@@ -53,8 +66,20 @@ impl KindTab {
 impl Launcher {
     /// The page's head and kind tabs; the filter row (search, sort) and the page's own content
     /// follow.
-    pub(in crate::mods) fn discover_shell(&mut self, tab: KindTab, cx: &mut Context<Self>) -> Div {
-        let header = self.discover_header(tab, cx);
+    ///
+    /// The page opens on a band of the theme's scene holding `band` (the search and sort, on a
+    /// window wide enough for the filter column, where the kinds and the profile picker are). On
+    /// a narrower one the band is the scene alone and the old head (title, the profile picker,
+    /// the kind tabs) follows it, so nothing becomes unreachable.
+    pub(in crate::mods) fn discover_shell(
+        &mut self,
+        tab: KindTab,
+        band: Option<Div>,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let header = (!self.discover_sidebar_shown()).then(|| self.discover_header(tab, cx));
+        // Smaller blocks than the profile's banner: the whole scene fits the short band.
+        let scene = self.banner_design_at(4.);
         div()
             .size_full()
             .flex()
@@ -62,7 +87,30 @@ impl Launcher {
             .gap(px(14.))
             .p(px(24.))
             .text_color(c(palette().text))
-            .child(header)
+            .child(
+                // The band runs to the panel's edges, out of the page's padding.
+                div()
+                    .relative()
+                    .flex_none()
+                    .mx(px(-24.))
+                    .mt(px(-24.))
+                    .h(px(BAND))
+                    .overflow_hidden()
+                    .border_b_1()
+                    .border_color(c(palette().divider))
+                    .children(scene)
+                    .child(
+                        div()
+                            .absolute()
+                            .inset_0()
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .px(px(24.))
+                            .children(band),
+                    ),
+            )
+            .children(header)
             .children(self.strip(cx))
             .on_mouse_down(
                 MouseButton::Left,
@@ -117,6 +165,88 @@ impl Launcher {
                 self.kind_tabs(tab, cx).seen(),
                 Some(self.installed_link(tab, cx).into_any_element()),
             ))
+    }
+
+    /// The top of the filter column on a wide window: the profile things are installed into,
+    /// then the kinds Discover browses, each a row with its icon.
+    pub(in crate::mods) fn discover_column_head(
+        &self,
+        tab: KindTab,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        let p = palette();
+        let caption = |text: &'static str| {
+            div()
+                .px(px(10.))
+                .pt(px(4.))
+                .pb(px(6.))
+                .text_size(px(tokens::SMALL))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(c(p.muted))
+                .child(text)
+        };
+        let mut kinds = div().flex().flex_col().gap(px(2.));
+        for kind in KindTab::ALL {
+            let on = kind == tab;
+            let this = cx.entity();
+            kinds = kinds.child(
+                div()
+                    .id(("discover-kind", kind as usize))
+                    .flex()
+                    .items_center()
+                    .gap(px(10.))
+                    .h(px(34.))
+                    .px(px(10.))
+                    .rounded(tokens::r(tokens::R_CONTROL))
+                    .cursor_pointer()
+                    .tab_index(0)
+                    .text_size(px(tokens::BODY))
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(c(if on { p.text } else { p.muted }))
+                    .when(on, |d| d.bg(c(p.selected)))
+                    .when(!on, |d| d.hover(|s| s.bg(c(p.hover)).text_color(c(p.text))))
+                    .focus_visible(|s| s.border_1().border_color(c(p.focus)))
+                    .child(crate::widgets::icons::line(
+                        kind.icon(),
+                        16.,
+                        c(if on { p.text } else { p.muted }),
+                    ))
+                    .child(div().min_w_0().truncate().child(kind.label()))
+                    .on_click(move |_, _, cx| {
+                        this.update(cx, |view, cx| {
+                            view.pick_kind(kind);
+                            cx.notify();
+                        })
+                    }),
+            );
+        }
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(2.))
+            .child(caption(tr("Installing into")))
+            .child(self.profile_picker_named(cx))
+            .child(caption(tr("Browse")).pt(px(14.)))
+            .child(kinds)
+            .child(self.installed_link(tab, cx).mt(px(4.)))
+            .into_any_element()
+    }
+
+    /// The foot of the filter column: Add from source, across its width.
+    pub(in crate::mods) fn discover_column_foot(&self, cx: &mut Context<Self>) -> AnyElement {
+        button(
+            "add-from-source",
+            tr("Add from source"),
+            Look::new(Style::Secondary, Size::Medium).icon("plus-sign"),
+        )
+        .w_full()
+        .justify_center()
+        .seen()
+        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+            this.open_add_from_source();
+            cx.notify();
+        }))
+        .into_any_element()
     }
 
     fn kind_tabs(&self, tab: KindTab, cx: &mut Context<Self>) -> Stateful<Div> {
@@ -227,8 +357,24 @@ impl Launcher {
 
     /// The profile Mods are added to, as a dropdown over the profiles.
     fn profile_picker(&self, cx: &mut Context<Self>) -> Div {
+        self.install_profile_menu(true, cx)
+    }
+
+    /// The profile picker as the filter column shows it, under "Installing into": the name alone.
+    fn profile_picker_named(&self, cx: &mut Context<Self>) -> Div {
+        self.install_profile_menu(false, cx)
+    }
+
+    /// The menu of profiles to install into; `adding` says "Adding to …" on its face.
+    fn install_profile_menu(&self, adding: bool, cx: &mut Context<Self>) -> Div {
         let selected = self.selected_instance().map(|i| i.id.clone());
-        let adding = |name: &str| trf("Adding to {profile}", &[("profile", name)]);
+        let adding = move |name: &str| {
+            if adding {
+                trf("Adding to {profile}", &[("profile", name)])
+            } else {
+                name.to_owned()
+            }
+        };
         let (items, picks): (Vec<Item>, Vec<Pick>) = self
             .instances
             .list

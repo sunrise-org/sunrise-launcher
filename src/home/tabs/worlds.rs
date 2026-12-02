@@ -270,7 +270,7 @@ impl Launcher {
         });
         let lit = id.clone();
         let (key, order) = (world.folder.clone(), order.clone());
-        let row = card()
+        let row = crate::home::list_row()
             .id(id)
             // Ctrl or Shift ticks the row; once any is ticked, a plain press does too.
             .on_click(cx.listener(move |this, ev: &ClickEvent, _, cx| {

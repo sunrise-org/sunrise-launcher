@@ -84,11 +84,10 @@ impl Launcher {
         }
     }
 
-    /// The width a page's own content has: the window less its edges, the sidebar (open, closed or
-    /// on its way), the gap beside it, the pane's border and the page's margins.
+    /// The width a page's own content has: the window less the sidebar (open, closed or on its
+    /// way), the hairline beside it and the page's margins.
     pub(crate) fn content_width(&self) -> f32 {
-        let edges = 2. * crate::tokens::FRAME_INSET + 12.;
-        self.window_width - edges - crate::rail::rail_width(self.rail_open()) - 2. - 48.
+        self.window_width - crate::rail::rail_width(self.rail_open()) - 1. - 48.
     }
 
     pub(crate) fn open_url(url: &str, cx: &mut Context<Self>) {

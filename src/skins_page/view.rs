@@ -1,34 +1,51 @@
-//! Drawing the page: the title and the preview on the left, with the player model and Save under
-//! it; the account's skins and capes on the right, as tiles. The preview turns by dragging.
+//! Drawing the page: a stage across the top, with the theme's banner behind the player turned by
+//! dragging, the look's name on the left and its arms, cape and Save on the right; under it,
+//! shelves of tiles for the skins, the capes and the game's default skins.
 use super::*;
-use crate::widgets::button::{button, danger, primary, secondary, Look, Size, Style};
-use crate::widgets::choice::compact_choices;
+use crate::widgets::button::{danger, secondary};
 use crate::widgets::feedback::{banner, empty_state_icon, progress, Tone};
-use crate::widgets::focus::c;
-use sunrise_launcher::account::capes::Cape;
 
-/// The left column: the preview's card, wide enough for the card's padding.
-const SIDE_W: f32 = PREVIEW_W + 32.;
-/// The choices' narrowest, beside the side and its gap.
-const CHOICES_MIN: f32 = 320.;
-/// The preview on a window too narrow for the two columns: two thirds of its size, with the
-/// player model and Save beside it instead of under it.
-const SMALL_W: f32 = 180.;
-const SMALL_H: f32 = 270.;
+mod shelves;
+mod stage;
+pub(super) use shelves::arms_word;
+
+/// The stage's height on a window tall enough, and the least it shrinks to on a short one.
+const STAGE_H: f32 = 380.;
+const STAGE_MIN_H: f32 = 260.;
+/// Below the stage, the window keeps at least this much for the shelves before the stage
+/// shrinks.
+const SHELVES_ROOM: f32 = 420.;
+/// The room the stage's caption ("Drag to turn") and its top margin take from the preview.
+const PREVIEW_MARGIN: f32 = 48.;
+/// The narrowest stage that has the name, the player and the controls side by side; narrower,
+/// the player stands on the left with the name and controls beside it.
+const STAGE_WIDE: f32 = 820.;
+/// A tile on the shelves, and its picture: a skin's model, two thirds as wide as tall.
+const TILE_W: f32 = 100.;
+const TILE_H: f32 = 128.;
+const PICTURE_W: f32 = 48.;
+const PICTURE_H: f32 = 72.;
+/// A cape's face: 10 by 16 texels at 3.5 points.
+const CAPE_W: f32 = 35.;
+const CAPE_H: f32 = 56.;
+/// The shelves' side padding, as the stage's controls stand in from its edge.
+const SHELF_PAD: f32 = 28.;
 
 impl Launcher {
-    /// Too narrow for the side and the choices side by side.
-    fn skins_narrow(&self) -> bool {
-        self.content_width() < SIDE_W + 32. + CHOICES_MIN
+    /// The stage's height for the window's.
+    fn stage_height(&self) -> f32 {
+        (self.window_height - SHELVES_ROOM).clamp(STAGE_MIN_H, STAGE_H)
     }
 
-    /// The preview's size as the window has room for it.
+    /// Too narrow for the name, the player and the controls side by side.
+    fn skins_narrow(&self) -> bool {
+        self.content_width() + 48. < STAGE_WIDE
+    }
+
+    /// The preview's size: as tall as the stage leaves it, two thirds as wide.
     fn preview_size(&self) -> (f32, f32) {
-        if self.skins_narrow() {
-            (SMALL_W, SMALL_H)
-        } else {
-            (PREVIEW_W, PREVIEW_H)
-        }
+        let h = (self.stage_height() - PREVIEW_MARGIN).round();
+        ((h * 2. / 3.).round(), h)
     }
 
     pub(crate) fn skins_page(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
@@ -36,7 +53,7 @@ impl Launcher {
         // The files the page asked for while it was drawn.
         self.skins_read_files();
         self.skins_read_defaults();
-        crate::scrollbar::wrap_page("skins-page", page, &self.theme)
+        div().flex_1().min_h_0().flex().flex_col().child(page)
     }
 
     pub(super) fn skins_view(
@@ -44,16 +61,7 @@ impl Launcher {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let page = div()
-            .id("skins-page")
-            .flex_1()
-            .min_h_0()
-            .flex()
-            .flex_col()
-            .p(px(24.))
-            .gap(px(20.))
-            .overflow_y_scroll()
-            .child(crate::widgets::nav::page_head(tr("Skins"), None));
+        let page = div().id("skins-page").flex_1().min_h_0().flex().flex_col();
         let offline = self.skins_offline();
         let account = self.look_account();
         // Another account plays now (switched in the account menu while the page is open), or
@@ -67,26 +75,20 @@ impl Launcher {
         let account = match account {
             Some(account) if !offline => account,
             account => {
-                let columns = self.skins_unsigned(account, offline, window, cx);
-                return self.turned_by_dragging(page.child(columns), cx);
+                let shown = self.skins_unsigned(account, offline, window, cx);
+                return self.turned_by_dragging(page.child(shown), cx);
             }
         };
         let worn = self.worn_look(&account);
         let (skin, slim, cape) = self.skins.chosen(&worn);
         let preview = self.look_preview(&account.uuid, (&skin, slim, cape.as_ref()), window, cx);
-        let under = self.look_actions(slim, cx);
-        let choices = div()
-            .flex_1()
-            .min_w(px(CHOICES_MIN))
-            .flex()
-            .flex_col()
-            .gap(px(28.))
-            .child(self.skin_choices(&account, &worn, &skin, slim, cx))
-            .child(self.cape_choices(cape.as_ref(), cx));
+        let stage = self.look_stage(&skin, slim, cape.as_ref(), preview, cx);
+        let shelves = self.skin_shelves(&account, &worn, (&skin, slim, cape.as_ref()), cx);
         self.turned_by_dragging(
-            page.child(skins_columns(
-                skins_side(Some(preview), Some(under), self.skins_narrow()),
-                choices,
+            page.child(stage).child(crate::scrollbar::wrap_page(
+                "skins-shelves",
+                shelves,
+                &self.theme,
             )),
             cx,
         )
@@ -99,8 +101,36 @@ impl Launcher {
         }))
     }
 
-    /// The page with no choice to make: the game's look in the preview, and either why the
-    /// skin can't be changed here (the offline developer view) or the sign-in (signed out).
+    /// The shelves under the stage: what the last Save or file said, the skins, the capes and
+    /// the game's default skins. They scroll when the window is too short for them.
+    fn skin_shelves(
+        &mut self,
+        account: &account::Account,
+        worn: &Worn,
+        look: (&SkinPick, bool, Option<&CapePick>),
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let (skin, slim, cape) = look;
+        let uuid = account.uuid.as_str();
+        div()
+            .id("skins-shelves")
+            .flex_1()
+            .min_h_0()
+            .overflow_y_scroll()
+            .flex()
+            .flex_col()
+            .px(px(SHELF_PAD))
+            .pt(px(4.))
+            .pb(px(24.))
+            .children(self.look_notices(cx))
+            .child(self.skin_shelf(uuid, worn, skin, cx))
+            .child(self.cape_shelf(cape, cx))
+            .children(self.default_skins_group(uuid, skin, slim, cx))
+    }
+
+    /// The page with no choice to make. Signed out there is no look to show: the sign-in, centred
+    /// in the page. In the offline developer view, the stage shows the game's offline look and why
+    /// it can't be changed here.
     fn skins_unsigned(
         &mut self,
         account: Option<account::Account>,
@@ -108,27 +138,33 @@ impl Launcher {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Div {
-        // Signed out there is no look to show: the empty state, centred in the page.
         if !offline {
-            return empty_state_icon(
-                Some("t-shirt"),
-                tr("Sign in to choose your skin"),
-                tr(
-                    "Sign in with the Microsoft account that owns Minecraft: Java Edition to choose its skin and cape.",
-                ),
-                Some(
-                    secondary("skins-sign-in", tr("Sign in with Microsoft"))
-                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.sign_in_to_play();
-                            cx.notify();
-                        }))
-                        .into_any_element(),
-                ),
-            );
+            return div()
+                .flex_1()
+                .flex()
+                .flex_col()
+                .p(px(24.))
+                .gap(px(20.))
+                .child(crate::widgets::nav::page_head(tr("Skins"), None))
+                .child(empty_state_icon(
+                    Some("t-shirt"),
+                    tr("Sign in to choose your skin"),
+                    tr(
+                        "Sign in with the Microsoft account that owns Minecraft: Java Edition to choose its skin and cape.",
+                    ),
+                    Some(
+                        secondary("skins-sign-in", tr("Sign in with Microsoft"))
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.sign_in_to_play();
+                                cx.notify();
+                            }))
+                            .into_any_element(),
+                    ),
+                ));
         }
-        // In the offline developer view, the game's offline look: the account's default skin
-        // (Steve's with no account). Nothing the page knows from online is shown.
-        let (uuid, skin, slim) = match account.as_ref().filter(|_| offline) {
+        // The account's default skin (Steve's with no account). Nothing the page knows from online
+        // is shown.
+        let (uuid, skin, slim) = match account.as_ref() {
             Some(a) => (
                 a.uuid.clone(),
                 SkinPick::AccountDefault,
@@ -144,13 +180,7 @@ impl Launcher {
         };
         let preview =
             has_picture.then(|| self.look_preview(&uuid, (&skin, slim, None), window, cx));
-        let beside = crate::settings::hint(tr(
-            "Offline developer session: skins and capes can't be changed here.",
-        ));
-        skins_columns(
-            skins_side(preview, None, self.skins_narrow()),
-            div().flex_1().min_w(px(CHOICES_MIN)).child(beside),
-        )
+        self.offline_stage(&skin, preview)
     }
 
     /// A drag begun on the preview turns it wherever the pointer goes on `page`.
@@ -239,8 +269,9 @@ impl Launcher {
         }
     }
 
-    /// The player in the chosen look, turned by dragging, in its card. `look` is the skin, its
-    /// arms and the cape, on account `uuid`'s page.
+    /// The player in the chosen look, turned by dragging, with "Drag to turn" small under it. It
+    /// stands straight on the stage, with no card of its own. `look` is the skin, its arms and the
+    /// cape, on account `uuid`'s page.
     pub(super) fn look_preview(
         &mut self,
         uuid: &str,
@@ -255,7 +286,7 @@ impl Launcher {
             self.preview_image(&skin_key, &skin, slim, cape.as_ref(), window)
         });
         let (pw, ph) = self.preview_size();
-        let stage = div()
+        let figure = div()
             .id("skin-preview")
             .w(px(pw))
             .h(px(ph))
@@ -281,111 +312,43 @@ impl Launcher {
                     cx.notify();
                 }),
             );
-        crate::home::card()
+        div()
             .flex_none()
-            .w(px(pw + 32.))
-            .p(px(16.))
             .flex()
             .flex_col()
-            .gap(px(12.))
-            .child(stage)
+            .items_center()
+            .gap(px(2.))
+            .child(figure)
             .child(
                 div()
-                    .text_center()
-                    .child(crate::settings::hint(tr("Drag to turn"))),
+                    .text_size(px(tokens::CAPTION))
+                    .text_color(rgb(palette().muted))
+                    .child(tr("Drag to turn")),
             )
     }
 
-    /// What goes under the preview: the player model, Save and Undo, the progress of a Save or of
-    /// saved skins being written, and what the last Save said.
-    pub(super) fn look_actions(&mut self, slim: bool, cx: &mut Context<Self>) -> Div {
-        let p = palette();
-        let changed = !self.skins.edit.is_empty();
-        // A Save also waits while what an earlier one confirmed is being recorded.
-        let saving = self.skins.saving.is_some() || self.skins.recording > 0;
-        let this = cx.entity();
-        // The bar before each word is the arm's width as the game draws it: 4 pixels wide, 3
-        // slim.
-        let arms: [(bool, SharedString, Option<f32>); 2] = [
-            (false, tr("Wide").into(), Some(4.)),
-            (true, tr("Slim").into(), Some(3.)),
-        ];
-        // The arms the skin is drawn for: wide (like Steve) or slim (like Alex), named as the
-        // official launcher names them. Only an edit: the saved skin takes these arms once it is
-        // worn with them.
-        let model = div()
-            .flex()
-            .items_center()
-            .justify_between()
-            .gap(px(12.))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_size(px(tokens::BODY))
-                    .text_color(rgb(p.text))
-                    .child(tr("Player model")),
-            )
-            .child(compact_choices(
-                "skins-model",
-                &arms,
-                slim,
-                move |wanted, _, cx| {
-                    this.update(cx, |this, cx| {
-                        this.choose(|edit| edit.slim = Some(wanted));
-                        cx.notify();
-                    });
-                },
-            ));
-        let save = primary(
-            "skins-save",
-            if saving {
-                tr("Saving…")
-            } else {
-                tr("Save skin")
-            },
-        )
-        .when(!changed || saving, |d| d.opacity(0.5).cursor_default())
-        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-            this.look_save();
-            cx.notify();
-        }));
-        let actions = div()
-            .flex()
-            .items_center()
-            .justify_end()
-            .gap(px(8.))
-            .when(changed && !saving, |d| {
-                d.child(
-                    button(
-                        "skins-undo",
-                        tr("Undo"),
-                        Look::new(Style::Ghost, Size::Medium),
-                    )
-                    .text_color(rgb(p.muted))
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.skins.edit = Edit::default();
-                        this.skins.said.clear();
-                        cx.notify();
-                    })),
-                )
-            })
-            .child(save);
-        let writing_line = (self.skins.disk_writes > 0)
+    /// What the last Save and the saved skins being written say, above the shelves: the progress
+    /// of writing, each line the Save said, and the question after the Trash refused a skin.
+    fn look_notices(&self, cx: &mut Context<Self>) -> Option<Div> {
+        let writing = (self.skins.disk_writes > 0)
             .then(|| progress(tr("Updating your saved skins…"), None, None));
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(12.))
-            .child(model)
-            .children(writing_line)
-            .child(actions)
-            .children(self.skins.said.iter().map(|line| match line.clone() {
-                Ok(done) => crate::settings::hint(done),
-                Err(why) => banner(Tone::Danger, why, None),
-            }))
-            .children(self.delete_ask(cx))
+        let ask = self.delete_ask(cx);
+        if writing.is_none() && self.skins.said.is_empty() && ask.is_none() {
+            return None;
+        }
+        Some(
+            div()
+                .pt(px(16.))
+                .flex()
+                .flex_col()
+                .gap(px(8.))
+                .children(writing)
+                .children(self.skins.said.iter().map(|line| match line.clone() {
+                    Ok(done) => crate::settings::hint(done),
+                    Err(why) => banner(Tone::Danger, why, None),
+                }))
+                .children(ask),
+        )
     }
 
     /// The question after the Trash refused a saved skin: delete it for good, or keep it.
@@ -431,106 +394,6 @@ impl Launcher {
         )
     }
 
-    pub(super) fn section(title: &str, about: &str) -> Div {
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(4.))
-            .child(crate::home::heading(tr(title)))
-            .when(!about.is_empty(), |d| {
-                d.child(crate::settings::hint(tr(about)))
-            })
-    }
-
-    /// The Skin section's heading and hint.
-    fn skin_heading() -> Div {
-        Self::section(
-            crate::i18n::tr_key("Skin"),
-            crate::i18n::tr_key(
-                "Add a skin from a PNG file, or drop one here. Saved skins stay on this computer.",
-            ),
-        )
-    }
-
-    /// The last tile of the saved skins: a dashed outline with a plus, which picks PNG files
-    /// to add, the size of the tiles beside it.
-    fn add_tile(&self, cx: &mut Context<Self>) -> Stateful<Div> {
-        let p = palette();
-        let plus = div()
-            .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .child(crate::widgets::icons::line("plus-sign", 22., c(p.muted)));
-        self.tile(
-            "skin-add".into(),
-            plus.into_any_element(),
-            tr("Add skin").into(),
-            false,
-        )
-        .border_dashed()
-        .border_color(p.input_edge())
-        .hover(|s| s.bg(rgb(p.hover)).border_color(rgb(p.text)))
-        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-            this.skins_pick_file(cx);
-        }))
-    }
-
-    /// One choice: a picture and its name. The chosen one has the selected fill and an accent
-    /// edge. The name always takes two lines, so every tile, skin or cape, is the same size.
-    pub(super) fn tile(
-        &self,
-        id: SharedString,
-        picture: AnyElement,
-        label: SharedString,
-        chosen: bool,
-    ) -> Stateful<Div> {
-        let p = palette();
-        div()
-            .id(id.clone())
-            .group(id)
-            .reach_edge()
-            .relative()
-            .w(px(TILE_W))
-            .p(px(8.))
-            .flex()
-            .flex_col()
-            .items_center()
-            .gap(px(6.))
-            .rounded(crate::tokens::r(crate::tokens::R_CARD))
-            .border_1()
-            .cursor_pointer()
-            .when(chosen, |d| {
-                d.bg(rgb(p.selected)).border_color(rgb(p.accent_ink))
-            })
-            .when(!chosen, |d| {
-                d.bg(p.card())
-                    .border_color(p.rule())
-                    .hover(|s| s.bg(rgb(p.hover)))
-            })
-            .child(
-                div()
-                    .w(px(PICTURE_W))
-                    .h(px(PICTURE_H))
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(picture),
-            )
-            .child(
-                div()
-                    .w_full()
-                    .h(px(2. * LABEL_LINE))
-                    .text_center()
-                    .text_size(px(tokens::SMALL))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .line_height(px(LABEL_LINE))
-                    .overflow_hidden()
-                    .line_clamp(2)
-                    .child(label),
-            )
-    }
-
     /// What a saved skin's tile is called: its name, or, for one kept without a name (the skin
     /// worn, kept as it was), "Skin" and its place among the saved skins, oldest first.
     pub(super) fn saved_label(&self, saved: &Saved) -> String {
@@ -546,11 +409,26 @@ impl Launcher {
         trf("Skin {n}", &[("n", &place.to_string())])
     }
 
-    /// A small picture of the model in `skin`, for its tile.
+    /// What skin `skin` is called, on its tile and over the stage.
+    pub(super) fn skin_name(&self, skin: &SkinPick) -> String {
+        match skin {
+            SkinPick::Saved(id) => self
+                .skins
+                .saved
+                .iter()
+                .find(|s| &s.id == id)
+                .map_or_else(|| tr("Your skin").to_string(), |s| self.saved_label(s)),
+            SkinPick::Default(name) => default_title(name),
+            SkinPick::Texture(_) | SkinPick::AccountDefault => tr("Your skin").to_string(),
+        }
+    }
+
+    /// A small picture of the model in `skin`, for its tile, standing straight on the tile's fill.
     pub(super) fn skin_thumb(&self, uuid: &str, skin: &SkinPick, slim: bool) -> AnyElement {
         let Ok((key, texture)) = self.skin_texture(uuid, skin, slim) else {
             return div()
-                .size_full()
+                .w(px(PICTURE_W))
+                .h(px(PICTURE_H))
                 .rounded(crate::tokens::r(crate::tokens::R_SMALL))
                 .bg(rgb(palette().field))
                 .into_any_element();
@@ -579,11 +457,9 @@ impl Launcher {
                 art::bake(&texels, w, h, 1. / self.scale, self.scale)
             })
             .clone();
-        div()
-            .size_full()
-            .rounded(crate::tokens::r(crate::tokens::R_SMALL))
-            .bg(rgb(palette().field))
-            .child(img(image).w(px(PICTURE_W)).h(px(PICTURE_H)))
+        img(image)
+            .w(px(PICTURE_W))
+            .h(px(PICTURE_H))
             .into_any_element()
     }
 
@@ -596,303 +472,13 @@ impl Launcher {
             }
         });
     }
-
-    pub(super) fn skin_choices(
-        &mut self,
-        account: &account::Account,
-        worn: &Worn,
-        chosen: &SkinPick,
-        chosen_slim: bool,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let uuid = account.uuid.as_str();
-        let mut tiles = div().flex().flex_wrap().gap(px(8.));
-        if let Some(tile) = self.worn_tile(uuid, worn, chosen, cx) {
-            tiles = tiles.child(tile);
-        }
-        let mut history = self.skins.saved.clone();
-        history.reverse();
-        history.sort_by_key(|saved| SkinPick::Saved(saved.id.clone()) != worn.skin);
-        for saved in &history {
-            tiles = tiles.child(self.saved_tile(uuid, saved, worn, chosen, cx));
-        }
-        tiles = tiles.child(self.add_tile(cx));
-        let section = div()
-            .flex()
-            .flex_col()
-            .gap(px(12.))
-            .child(Self::skin_heading())
-            .child(tiles)
-            // Files that couldn't be added, beside the one that was (chosen, with its tile).
-            .children(
-                self.skins
-                    .added
-                    .iter()
-                    .map(|why| banner(Tone::Danger, why.clone(), None)),
-            )
-            .when_some(self.skins.library_error.clone(), |d, why| {
-                d.child(banner(Tone::Danger, why, None))
-            })
-            .when_some(self.skins.keep_error.clone(), |d, why| {
-                d.child(banner(Tone::Danger, why, None))
-            });
-        let defaults = self.default_skins_group(uuid, chosen, chosen_slim, cx);
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(28.))
-            .child(section)
-            .children(defaults)
-    }
-
-    /// The skin worn, while no saved skin keeps it: the picture it is now, so a click on it
-    /// during a Save stays that picture whatever the Save leaves worn.
-    fn worn_tile(
-        &self,
-        uuid: &str,
-        worn: &Worn,
-        chosen: &SkinPick,
-        cx: &mut Context<Self>,
-    ) -> Option<Stateful<Div>> {
-        if !matches!(worn.skin, SkinPick::Texture(_) | SkinPick::AccountDefault) {
-            return None;
-        }
-        let skin = worn.skin.clone();
-        let (slim, on) = (worn.slim, *chosen == skin);
-        Some(
-            self.tile(
-                "skin-worn".into(),
-                self.skin_thumb(uuid, &skin, slim),
-                tr("Your skin").into(),
-                on,
-            )
-            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                this.pick_skin(skin.clone(), Some(slim));
-                cx.notify();
-            })),
-        )
-    }
-
-    /// A saved skin's tile. The skin worn is shown with the arms the profile wears it with, not
-    /// the ones saved for it; it can't be forgotten, it would be kept again at once.
-    fn saved_tile(
-        &self,
-        uuid: &str,
-        saved: &Saved,
-        worn: &Worn,
-        chosen: &SkinPick,
-        cx: &mut Context<Self>,
-    ) -> Stateful<Div> {
-        let skin = SkinPick::Saved(saved.id.clone());
-        let is_worn = skin == worn.skin;
-        let slim = if is_worn { worn.slim } else { saved.slim };
-        let group = SharedString::from(format!("skin-{}", saved.id));
-        let forget = Self::forget_button(&saved.id, group.clone(), cx);
-        self.tile(
-            group,
-            self.skin_thumb(uuid, &skin, slim),
-            self.saved_label(saved).into(),
-            *chosen == skin,
-        )
-        .when(!is_worn, |d| d.child(forget))
-        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-            this.pick_skin(skin.clone(), Some(slim));
-            cx.notify();
-        }))
-    }
-
-    /// The button that forgets saved skin `id`, always in its tile's corner (GPUI's group hover
-    /// isn't always drawn again in this window, so it doesn't wait for one): a raised square
-    /// with the delete glyph, turning the danger colour under the pointer.
-    fn forget_button(id: &str, _group: SharedString, cx: &mut Context<Self>) -> Stateful<Div> {
-        let p = palette();
-        let target = id.to_owned();
-        div()
-            .id(SharedString::from(format!("skin-forget-{id}")))
-            .reach()
-            .absolute()
-            .top(px(6.))
-            .right(px(6.))
-            .size(px(26.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(crate::tokens::r(crate::tokens::R_SMALL))
-            .bg(rgb(p.raised))
-            .border_1()
-            .border_color(rgb(p.line))
-            .shadow_sm()
-            .cursor_pointer()
-            .hover(|s| s.bg(c(p.danger).opacity(0.18)).border_color(c(p.danger)))
-            .tooltip(crate::widgets::tooltip::tip(tr("Move to the Trash")))
-            .child(crate::widgets::icons::line("delete-02", 14., c(p.text)))
-            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                cx.stop_propagation();
-                this.skin_forget(&target, false);
-                cx.notify();
-            }))
-    }
-
-    pub(super) fn cape_choices(
-        &mut self,
-        chosen: Option<&CapePick>,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let section = div().flex().flex_col().gap(px(12.)).child(Self::section(
-            crate::i18n::tr_key("Cape"),
-            crate::i18n::tr_key("The capes your account owns. Everyone sees the one you wear, in every launcher and on every server."),
-        ));
-        let (list, problem) = self.cape_listing(cx);
-        // No cape is a choice even while the account's capes can't be listed.
-        let mut choices: Vec<(CapePick, String)> = vec![(CapePick::None, tr("No cape").into())];
-        choices.extend(
-            list.iter()
-                .map(|cape| (CapePick::Minecraft(cape.id.clone()), cape.alias.clone())),
-        );
-        let mut tiles = div().flex().flex_wrap().gap(px(8.));
-        for (cape, label) in choices {
-            let picture = self.cape_picture(&cape);
-            let id = SharedString::from(match &cape {
-                CapePick::None => "cape-none".to_string(),
-                CapePick::Minecraft(id) => format!("cape-{id}"),
-            });
-            let on = chosen == Some(&cape);
-            tiles = tiles.child(
-                self.tile(id, picture, label.into(), on)
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        let cape = cape.clone();
-                        this.choose(|edit| edit.cape = Some(cape));
-                        cx.notify();
-                    })),
-            );
-        }
-        section
-            .child(tiles)
-            .when_some(problem, |d, problem| d.child(problem))
-    }
-
-    /// The capes the account owns, and what keeps them from being listed, if anything does.
-    fn cape_listing(&self, cx: &mut Context<Self>) -> (Vec<Cape>, Option<Div>) {
-        match &self.skins.profile {
-            None => (
-                Vec::new(),
-                Some(crate::settings::hint(tr("Looking up your capes…"))),
-            ),
-            Some(Err(_)) if self.skins.reading.is_some() => (
-                Vec::new(),
-                Some(crate::settings::hint(tr("Looking up your capes…"))),
-            ),
-            Some(Err(why)) => (Vec::new(), Some(self.cape_problem(why, cx))),
-            Some(Ok(profile)) => (profile.capes.clone(), None),
-        }
-    }
-
-    /// Why the capes can't be listed, with the action that helps: sign in again, or try again.
-    fn cape_problem(&self, why: &str, cx: &mut Context<Self>) -> Div {
-        let needs_sign_in = self.look_account().is_some_and(|a| {
-            self.auth_status
-                .get(&a.uuid)
-                .is_some_and(|s| s.state == crate::account::session::State::SignInRequired)
-        });
-        let action = if needs_sign_in {
-            secondary("capes-sign-in", tr("Sign in again")).on_click(cx.listener(
-                |this, _: &ClickEvent, _, cx| {
-                    if let Some(account) = this.look_account() {
-                        this.re_sign_in(&account.uuid);
-                    }
-                    cx.notify();
-                },
-            ))
-        } else {
-            secondary("capes-retry", tr("Try again")).on_click(cx.listener(
-                |this, _: &ClickEvent, _, cx| {
-                    if let Some(account) = this.look_account() {
-                        this.profile_read(&account);
-                    }
-                    cx.notify();
-                },
-            ))
-        };
-        div()
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .gap(px(12.))
-            .child(banner(Tone::Danger, why.to_owned(), None))
-            .child(action)
-    }
-
-    /// A cape's picture: its front, or the close mark for no cape.
-    fn cape_picture(&self, cape: &CapePick) -> AnyElement {
-        let face = self.cape_texture(cape).map(|(key, texture)| {
-            let front = player_model::cape_front(&texture);
-            let image = self
-                .skins
-                .baked
-                .borrow_mut()
-                .entry((format!("{key}:front"), self.scale.to_bits()))
-                .or_insert_with(|| {
-                    art::bake(
-                        &front.texels,
-                        front.w,
-                        front.h,
-                        PICTURE_W / front.w as f32,
-                        self.scale,
-                    )
-                })
-                .clone();
-            img(image).w(px(PICTURE_W)).h(px(PICTURE_H))
-        });
-        let none = *cape == CapePick::None;
-        div()
-            .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .rounded(crate::tokens::r(crate::tokens::R_SMALL))
-            .bg(rgb(palette().field))
-            .map(|d| match face {
-                Some(face) => d.child(face),
-                None if none => d.child(crate::widgets::icons::line(
-                    "cancel-01",
-                    22.,
-                    c(palette().muted),
-                )),
-                None => d,
-            })
-            .into_any_element()
-    }
 }
 
-/// The left column: the preview and what goes under it. `narrow`: the whole width, the player
-/// model and Save beside the smaller preview, so they stay in view on a short window.
-fn skins_side(preview: Option<Div>, under: Option<Div>, narrow: bool) -> Div {
-    if narrow {
-        return div()
-            .w_full()
-            .flex()
-            .items_start()
-            .gap(px(20.))
-            .children(preview)
-            .children(under.map(|u| u.flex_1().min_w_0()));
+/// A default skin's name as a title: "steve" is "Steve".
+pub(super) fn default_title(name: &str) -> String {
+    let mut chars = name.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+        None => String::new(),
     }
-    div()
-        .flex_none()
-        .w(px(SIDE_W))
-        .flex()
-        .flex_col()
-        .gap(px(16.))
-        .children(preview)
-        .children(under)
-}
-
-/// The page's two columns: the side (title, preview) and the choices, wrapping on a narrow window.
-fn skins_columns(side: Div, choices: Div) -> Div {
-    div()
-        .flex()
-        .flex_wrap()
-        .items_start()
-        .gap(px(32.))
-        .child(side)
-        .child(choices)
 }

@@ -59,15 +59,6 @@ use library::*;
 pub(crate) use pages::SkinsPages;
 use pages::*;
 
-/// The preview's size, in points.
-const PREVIEW_W: f32 = 280.;
-const PREVIEW_H: f32 = 420.;
-/// A tile's picture: a skin's model or a cape's face (10 by 16 texels at 6 points).
-const PICTURE_W: f32 = 60.;
-const PICTURE_H: f32 = 96.;
-const TILE_W: f32 = 88.;
-/// A tile's name takes two lines of this height, filled or not, so every tile is one size.
-const LABEL_LINE: f32 = 17.;
 /// The game's default skins, each with wide and slim arms.
 const DEFAULT_SKINS: [&str; 9] = [
     "steve", "alex", "ari", "efe", "kai", "makena", "noor", "sunny", "zuri",

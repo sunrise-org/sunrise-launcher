@@ -12,14 +12,41 @@ pub(crate) mod tabs;
 
 mod banner;
 mod banner_art;
-pub(crate) use banner_art::banner_art;
+pub(crate) use banner_art::{banner_art, banner_art_at};
+
+impl Launcher {
+    /// The blocky scene of the theme in use, for a page's top (Browse's band, Skins' stage, a
+    /// hosted server's banner): Sunrise's whichever of its two themes is picked, else the
+    /// built-in theme's own. None for a theme without a design, or with the player's picture
+    /// or the scenery turned off.
+    pub(crate) fn banner_design(&self) -> Option<Div> {
+        self.banner_design_at(banner_art::BLOCK)
+    }
+
+    /// [`Self::banner_design`] with blocks `block` px square.
+    pub(crate) fn banner_design_at(&self, block: f32) -> Option<Div> {
+        use sunrise_launcher::themes::{resolve, Resolved, DAWN_THEME};
+        // The player's own picture, or scenery turned off, leaves the page plain.
+        if self.settings.background.is_some() || !self.settings.scenery() {
+            return None;
+        }
+        match resolve(self.settings.theme.as_deref()) {
+            Resolved::Builtin(t) if t.is_sunrise() && self.theme.dark => {
+                banner_art_at(DAWN_THEME.id, block)
+            }
+            Resolved::Builtin(t) if !t.is_sunrise() => banner_art_at(t.id, block),
+            _ => None,
+        }
+    }
+}
 
 /// A world's picture in a row.
 const WORLD_ICON: f32 = 40.;
 /// A world's card row, and the room between two: taller than the other tabs' rows, for the
 /// picture and the two lines beside it.
-const WORLD_ROW: f32 = 52.;
-const WORLD_ROW_GAP: f32 = crate::tokens::LIST_GAP;
+const WORLD_ROW: f32 = 56.;
+/// Rows meet at their hairlines: no room between them.
+const WORLD_ROW_GAP: f32 = 0.;
 /// And as a tile: its 64 pixels, doubled.
 const WORLD_TILE: f32 = 128.;
 /// How far the tabs and their content stand in from the panel's edge: as far as the banner's
@@ -204,15 +231,7 @@ pub(crate) fn sentence(text: &str) -> String {
     }
 }
 
-pub(crate) use crate::widgets::list_card as card;
-
-pub(crate) fn heading(label: &str) -> Div {
-    div()
-        .text_size(px(tokens::HEADING))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(rgb(palette().text))
-        .child(crate::selectable::selectable(label.to_string()))
-}
+pub(crate) use crate::widgets::{list_card as card, list_row};
 
 pub(crate) fn muted(text: impl Into<SharedString>) -> Div {
     div()
