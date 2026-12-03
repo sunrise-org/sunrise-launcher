@@ -9,12 +9,10 @@ mod keys;
 mod page;
 mod play;
 mod status_slot;
+mod window_top;
 pub(crate) use crate::widgets::focus::Reach;
 use crate::widgets::scrolls::scrolls_begin;
 pub(crate) use page::{Page, ProfileRows, State};
-
-/// The strip along the page's top that drags the window, as tall as its controls.
-const DRAG_STRIP: f32 = 36.;
 
 impl Launcher {
     /// Shows `page`, remembering the one left so Back returns to it.
@@ -204,8 +202,7 @@ impl Launcher {
     // (a banner's buttons) takes its own presses first.
     fn page_pane(
         &mut self,
-        drag: Stateful<Div>,
-        controls: Option<Div>,
+        (strip, controls): (Div, Option<Div>),
         status: Option<gpui::AnimationElement<gpui::Stateful<Div>>>,
         content: AnyElement,
         cx: &mut Context<Self>,
@@ -221,43 +218,11 @@ impl Launcher {
             .border_l_1()
             .border_color(rgb(palette().divider))
             .overflow_hidden()
-            .child(
-                div()
-                    .absolute()
-                    .top_0()
-                    .left_0()
-                    .right_0()
-                    .h(px(DRAG_STRIP))
-                    .flex()
-                    .child(drag),
-            )
+            .child(strip)
             .children(status)
             .children(self.registry_notice_strip(cx))
             .child(content)
-            .children(controls.map(|controls| self.window_controls_plate(controls)))
-    }
-
-    fn window_controls_plate(&self, controls: Div) -> Div {
-        let seen = self.ui.window_controls.clone();
-        // On a plate of the page's colour, so the buttons read over a banner's art
-        // (stars, a moon) as on a plain page, where the plate doesn't show.
-        div()
-            .absolute()
-            .top_0()
-            .right_0()
-            .h(px(DRAG_STRIP))
-            .bg(rgb(palette().background))
-            .rounded_bl(crate::tokens::r(crate::tokens::R_CONTROL))
-            .overflow_hidden()
-            .child(controls)
-            .child(
-                gpui::canvas(
-                    move |bounds, _, _| seen.set(f32::from(bounds.size.width)),
-                    |_, _, _, _| {},
-                )
-                .absolute()
-                .inset_0(),
-            )
+            .children(controls)
     }
 
     fn frame_layers(
@@ -293,12 +258,11 @@ impl Launcher {
             window.request_animation_frame();
         }
         // No title bar: the window's controls and its drag strip lie along the page's top edge.
-        let drag = titlebar::drag_area(window, cx);
-        let controls = titlebar::controls(&self.theme, window, cx);
+        let top = self.window_top(window, cx);
         let content = self.page_content(page, window, cx);
         let content = self.page_turn(content, page, now);
         let status = self.status_slot(cx);
-        let pane = self.page_pane(drag, controls, status, content, cx);
+        let pane = self.page_pane(top, status, content, cx);
         let mut frame = div()
             .id("launcher-frame")
             .track_focus(&self.root_focus)
