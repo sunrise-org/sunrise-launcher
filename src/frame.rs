@@ -230,7 +230,7 @@ impl Launcher {
         page: Page,
         window: &mut Window,
         cx: &mut Context<Self>,
-    ) -> (Vec<Stateful<Div>>, Option<AnyElement>) {
+    ) -> (Vec<Stateful<Div>>, Option<AnyElement>, Option<AnyElement>) {
         // What lies over the page, bottom to top. The top one has the keyboard (`modal`).
         crate::widgets::tooltip::tips_layers();
         self.versions_focus(window);
@@ -245,7 +245,8 @@ impl Launcher {
             .flatten()
             .collect();
         let top = self.modal(layers.pop(), window, cx);
-        (layers, top)
+        let viewer = self.viewer(window, cx);
+        (layers, top, viewer)
     }
 
     pub(super) fn frame(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Div {
@@ -289,9 +290,8 @@ impl Launcher {
                     .child(rail)
                     .child(pane),
             );
-        let (layers, top) = self.frame_layers(page, window, cx);
-        frame = frame.children(layers).children(top);
-        frame = frame.children(self.viewer(window, cx));
+        let (layers, top, viewer) = self.frame_layers(page, window, cx);
+        frame = frame.children(layers).children(top).children(viewer);
         self.pictures.free_retired(window);
         div()
             .relative()
