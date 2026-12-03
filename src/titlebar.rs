@@ -311,90 +311,137 @@ pub fn resize_handles(window: &Window) -> Option<Div> {
 /// window, and no edge took a press (#474).
 #[cfg(target_os = "linux")]
 fn resize_edges() -> Div {
-    use gpui::{div, prelude::*, px, CursorStyle, MouseButton, ResizeEdge};
-
-    let handle = |id: &'static str, edge, cursor| {
-        div()
-            .id(id)
-            .debug_selector(move || id.into())
-            .absolute()
-            .cursor(cursor)
-            .on_mouse_down(MouseButton::Left, move |_, window, _| {
-                window.start_window_resize(edge)
-            })
-    };
+    use gpui::{div, prelude::*};
 
     div()
         .absolute()
         .inset_0()
-        .child(
-            handle("resize-top", ResizeEdge::Top, CursorStyle::ResizeUp)
-                .top_0()
-                .left(px(8.))
-                .right(px(8.))
-                .h(px(5.)),
-        )
-        .child(
-            handle("resize-left", ResizeEdge::Left, CursorStyle::ResizeLeft)
-                .left_0()
-                .top(px(8.))
-                .bottom(px(8.))
-                .w(px(5.)),
-        )
-        .child(
-            handle("resize-right", ResizeEdge::Right, CursorStyle::ResizeRight)
-                .right_0()
-                .top(px(8.))
-                .bottom(px(8.))
-                .w(px(5.)),
-        )
-        .child(
-            handle("resize-bottom", ResizeEdge::Bottom, CursorStyle::ResizeDown)
-                .bottom_0()
-                .left(px(8.))
-                .right(px(8.))
-                .h(px(5.)),
-        )
-        .child(
-            handle(
-                "resize-top-left",
-                ResizeEdge::TopLeft,
-                CursorStyle::ResizeUpLeftDownRight,
-            )
-            .left_0()
-            .top_0()
-            .size(px(8.)),
-        )
-        .child(
-            handle(
-                "resize-top-right",
-                ResizeEdge::TopRight,
-                CursorStyle::ResizeUpRightDownLeft,
-            )
-            .right_0()
-            .top_0()
-            .size(px(8.)),
-        )
-        .child(
-            handle(
-                "resize-bottom-left",
-                ResizeEdge::BottomLeft,
-                CursorStyle::ResizeUpRightDownLeft,
-            )
-            .left_0()
-            .bottom_0()
-            .size(px(8.)),
-        )
-        .child(
-            handle(
-                "resize-bottom-right",
-                ResizeEdge::BottomRight,
-                CursorStyle::ResizeUpLeftDownRight,
-            )
-            .right_0()
-            .bottom_0()
-            .size(px(8.)),
-        )
+        .child(resize_top())
+        .child(resize_left())
+        .child(resize_right())
+        .child(resize_bottom())
+        .child(resize_top_left())
+        .child(resize_top_right())
+        .child(resize_bottom_left())
+        .child(resize_bottom_right())
+}
+
+#[cfg(target_os = "linux")]
+fn resize_handle(
+    id: &'static str,
+    edge: gpui::ResizeEdge,
+    cursor: gpui::CursorStyle,
+) -> gpui::Stateful<Div> {
+    use gpui::{div, prelude::*, MouseButton};
+
+    div()
+        .id(id)
+        .debug_selector(move || id.into())
+        .absolute()
+        .cursor(cursor)
+        .on_mouse_down(MouseButton::Left, move |_, window, _| {
+            window.start_window_resize(edge)
+        })
+}
+
+#[cfg(target_os = "linux")]
+fn resize_top() -> gpui::Stateful<Div> {
+    use gpui::{prelude::*, px, CursorStyle, ResizeEdge};
+
+    resize_handle("resize-top", ResizeEdge::Top, CursorStyle::ResizeUp)
+        .top_0()
+        .left(px(8.))
+        .right(px(8.))
+        .h(px(5.))
+}
+
+#[cfg(target_os = "linux")]
+fn resize_left() -> gpui::Stateful<Div> {
+    use gpui::{prelude::*, px, CursorStyle, ResizeEdge};
+
+    resize_handle("resize-left", ResizeEdge::Left, CursorStyle::ResizeLeft)
+        .left_0()
+        .top(px(8.))
+        .bottom(px(8.))
+        .w(px(5.))
+}
+
+#[cfg(target_os = "linux")]
+fn resize_right() -> gpui::Stateful<Div> {
+    use gpui::{prelude::*, px, CursorStyle, ResizeEdge};
+
+    resize_handle("resize-right", ResizeEdge::Right, CursorStyle::ResizeRight)
+        .right_0()
+        .top(px(8.))
+        .bottom(px(8.))
+        .w(px(5.))
+}
+
+#[cfg(target_os = "linux")]
+fn resize_bottom() -> gpui::Stateful<Div> {
+    use gpui::{prelude::*, px, CursorStyle, ResizeEdge};
+
+    resize_handle("resize-bottom", ResizeEdge::Bottom, CursorStyle::ResizeDown)
+        .bottom_0()
+        .left(px(8.))
+        .right(px(8.))
+        .h(px(5.))
+}
+
+#[cfg(target_os = "linux")]
+fn resize_top_left() -> gpui::Stateful<Div> {
+    use gpui::{prelude::*, px, CursorStyle, ResizeEdge};
+
+    resize_handle(
+        "resize-top-left",
+        ResizeEdge::TopLeft,
+        CursorStyle::ResizeUpLeftDownRight,
+    )
+    .left_0()
+    .top_0()
+    .size(px(8.))
+}
+
+#[cfg(target_os = "linux")]
+fn resize_top_right() -> gpui::Stateful<Div> {
+    use gpui::{prelude::*, px, CursorStyle, ResizeEdge};
+
+    resize_handle(
+        "resize-top-right",
+        ResizeEdge::TopRight,
+        CursorStyle::ResizeUpRightDownLeft,
+    )
+    .right_0()
+    .top_0()
+    .size(px(8.))
+}
+
+#[cfg(target_os = "linux")]
+fn resize_bottom_left() -> gpui::Stateful<Div> {
+    use gpui::{prelude::*, px, CursorStyle, ResizeEdge};
+
+    resize_handle(
+        "resize-bottom-left",
+        ResizeEdge::BottomLeft,
+        CursorStyle::ResizeUpRightDownLeft,
+    )
+    .left_0()
+    .bottom_0()
+    .size(px(8.))
+}
+
+#[cfg(target_os = "linux")]
+fn resize_bottom_right() -> gpui::Stateful<Div> {
+    use gpui::{prelude::*, px, CursorStyle, ResizeEdge};
+
+    resize_handle(
+        "resize-bottom-right",
+        ResizeEdge::BottomRight,
+        CursorStyle::ResizeUpLeftDownRight,
+    )
+    .right_0()
+    .bottom_0()
+    .size(px(8.))
 }
 
 #[cfg(not(target_os = "linux"))]
