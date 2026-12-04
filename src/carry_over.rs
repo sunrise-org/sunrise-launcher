@@ -276,6 +276,12 @@ pub fn import_into(
         bytes_done: bytes_copied,
         bytes_total: preview.total_bytes,
     });
+    // Horizon kept its default profile in the game folder itself: put the copy in the layout
+    // the target has, so its worlds join the default profile there.
+    if crate::instances::default_home_in(&target.game) != target.game && is_real_dir(&staged.game) {
+        crate::instances::arrange_default_home(&staged.game, &staged.launcher, &target.game)
+            .map_err(|refused| ImportError::Failed(refused.to_string()))?;
+    }
     merge_tree(&staged.game, &target.game)?;
     merge_launcher_state(&staged.launcher, &target.launcher)?;
     Ok(Outcome {

@@ -54,6 +54,8 @@ fn make_horizon_fixture(base: &Path) -> (PathBuf, PathBuf, Roots) {
     fs::write(from_game.join("resourcepacks/pack.zip"), [4, 5, 6, 7]).unwrap();
     fs::write(from_game.join("sunrise-mods/mod.smod"), [8, 9]).unwrap();
     fs::write(from_game.join("options.txt"), "fov:90").unwrap();
+    fs::create_dir_all(from_game.join("screenshots")).unwrap();
+    fs::write(&background, [5]).unwrap();
     fs::write(from_game.join("instances/modded/cache/kept.txt"), "kept").unwrap();
     fs::write(
         from_game.join(".horizon-cache/mod-content/blocks.json"),
@@ -153,6 +155,8 @@ fn accepted_import_copies_data_rewrites_paths_and_leaves_horizon_untouched() {
         game: crate::identity::game_folder_in(&data),
         build: crate::identity::launcher_folder_in(&data),
     };
+    // A game folder nothing has used yet keeps its default profile in `instances/sunrise`:
+    // what Horizon kept in its game folder itself joins it there.
     let preview = detect_preview_in(&data, &config).unwrap().unwrap();
     let mut steps = Vec::new();
     let outcome = import_into(&preview.source, &target, &Cancel::default(), |p| {
@@ -172,15 +176,15 @@ fn accepted_import_copies_data_rewrites_paths_and_leaves_horizon_untouched() {
         "Horizon's own folders must stay untouched"
     );
     assert_eq!(
-        fs::read(target.game.join("saves/World/level.dat")).unwrap(),
+        fs::read(target.game.join("instances/sunrise/saves/World/level.dat")).unwrap(),
         [1, 2, 3]
     );
     assert_eq!(
-        fs::read(target.game.join("resourcepacks/pack.zip")).unwrap(),
+        fs::read(target.game.join("instances/sunrise/resourcepacks/pack.zip")).unwrap(),
         [4, 5, 6, 7]
     );
     assert_eq!(
-        fs::read(target.game.join("sunrise-mods/mod.smod")).unwrap(),
+        fs::read(target.game.join("instances/sunrise/sunrise-mods/mod.smod")).unwrap(),
         [8, 9]
     );
     assert_eq!(
@@ -195,16 +199,20 @@ fn accepted_import_copies_data_rewrites_paths_and_leaves_horizon_untouched() {
         serde_json::from_slice(&fs::read(target.launcher.join("settings.json")).unwrap()).unwrap();
     assert_eq!(
         copied["background"].as_str().map(PathBuf::from),
-        Some(target.game.join("screenshots/a.png"))
+        Some(target.game.join("instances/sunrise/screenshots/a.png"))
     );
     assert_eq!(copied["language"], "fr");
     assert_eq!(copied["horizon_import_prompted"], true);
 
     // Existing Sunrise files are never overwritten by a later import.
-    fs::write(target.game.join("saves/World/level.dat"), [9, 9, 9]).unwrap();
+    fs::write(
+        target.game.join("instances/sunrise/saves/World/level.dat"),
+        [9, 9, 9],
+    )
+    .unwrap();
     import_into(&preview.source, &target, &Cancel::default(), |_| {}).unwrap();
     assert_eq!(
-        fs::read(target.game.join("saves/World/level.dat")).unwrap(),
+        fs::read(target.game.join("instances/sunrise/saves/World/level.dat")).unwrap(),
         [9, 9, 9]
     );
 
@@ -367,7 +375,7 @@ fn import_merges_instances_settings_and_servers_into_default_initialized_sunrise
     assert_eq!(merged_settings["language"], "fr");
     assert_eq!(
         merged_settings["background"].as_str().map(PathBuf::from),
-        Some(target.game.join("screenshots/a.png"))
+        Some(target.game.join("instances/sunrise/screenshots/a.png"))
     );
 
     // servers.json appends Horizon's non-duplicate entry with rewritten path.
