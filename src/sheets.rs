@@ -126,6 +126,8 @@ pub(crate) struct SheetsState {
     error: Option<String>,
     /// The Resolve sheet shows what the check said word for word.
     details: bool,
+    /// The profile menu's Sunrise Extras flyout is open.
+    pub(super) extras_open: bool,
     /// What the Notice sheet says, and the way out it offers.
     notice: String,
     /// The notice's own title when it isn't a problem (`open_info`).
@@ -227,6 +229,7 @@ impl Launcher {
         self.close_menus();
         self.ui.sheets.error = None;
         self.ui.sheets.details = false;
+        self.ui.sheets.extras_open = false;
         self.ui.sheet = Some(sheet);
     }
 

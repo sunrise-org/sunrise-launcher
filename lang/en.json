@@ -3340,5 +3340,6 @@
   "Install updates automatically": "Install updates automatically",
   "A new version downloads in the background and goes in when you close the launcher. The next start runs it.": "A new version downloads in the background and goes in when you close the launcher. The next start runs it.",
   "Install…": "Install…",
-  "Compiling {name} · {done} crates": "Compiling {name} · {done} crates"
+  "Compiling {name} · {done} crates": "Compiling {name} · {done} crates",
+  "{on} of {total} on": "{on} of {total} on"
 }

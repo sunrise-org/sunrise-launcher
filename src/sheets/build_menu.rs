@@ -14,6 +14,9 @@ const ROW_HEIGHT: f32 = 32.;
 const SUB_WIDTH: f32 = 224.;
 const SUB_MAX: f32 = 300.;
 const SUB_GAP: f32 = 2.;
+/// The profile menu's Sunrise Extras flyout: its width, and the space between it and the menu.
+const FLYOUT_WIDTH: f32 = 216.;
+const FLYOUT_GAP: f32 = 6.;
 /// How long the pointer may be away from every row and the submenu before the submenu closes.
 const LEAVE_DELAY: Duration = Duration::from_millis(200);
 /// How far the submenu slides while it fades in.
@@ -371,36 +374,34 @@ impl Launcher {
         row_moves(row, channel, has_choices, cx)
     }
 
-    /// The profile menu's Sunrise Extras, as the profile's build stages them: its switches, or why
-    /// there are none.
+    /// The profile menu's Sunrise Extras, as the profile's build stages them: a row, and the
+    /// switches in a flyout beside the menu while it is open, or why there are none.
     fn extras_section(
         &self,
         instance: &instances::Instance,
         home: &std::path::Path,
         cx: &mut Context<Self>,
-    ) -> Div {
+    ) -> (AnyElement, Option<Stateful<Div>>) {
         let tag = self.version_of(instance);
         let resolved = tag
             .map(|tag| backend::builtins::resolve(&backend::version_dir(tag), home))
             .unwrap_or_default();
         if let Some(error) = resolved.error {
-            extras_error(error, cx)
-        } else if resolved.extras.is_empty() {
-            extras_placeholder(if tag.is_some() {
+            return (extras_error(error, cx).into_any_element(), None);
+        }
+        if resolved.extras.is_empty() {
+            let why = if tag.is_some() {
                 tr("This build has no extras")
             } else {
                 tr("Install a build first")
-            })
-        } else {
-            // Only the extras list scrolls when the window is short: the rows under it stay in
-            // view.
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(1.))
-                .child(extras_header())
-                .child(extras_list(resolved.extras, home, cx))
+            };
+            return (extras_placeholder(why).into_any_element(), None);
         }
+        let open = self.ui.sheets.extras_open;
+        let on = resolved.extras.iter().filter(|row| row.enabled).count();
+        let row = extras_row(on, resolved.extras.len(), open, cx);
+        let flyout = open.then(|| extras_list(resolved.extras, home, cx));
+        (row.into_any_element(), flyout)
     }
 
     /// What a channel's row says after its name: the build it is pinned to (`pin`), else how old
@@ -522,7 +523,7 @@ impl Launcher {
                 .flex_none()
                 .child(crate::widgets::icons::line(name, 15., rgb(p.muted).into()))
         };
-        let extras = self.extras_section(&instance, &home, cx);
+        let (extras, flyout) = self.extras_section(&instance, &home, cx);
         let folder = row(
             "alt-profile-folder",
             glyph("folder-01"),
@@ -563,20 +564,30 @@ impl Launcher {
             .child(launch)
             .child(settings);
         let at = self.ui.home.menu_at();
-        self.popover(("alt-profile-menu", "alt-profile-menu-body"), body, at, cx)
+        self.popover(
+            ("alt-profile-menu", "alt-profile-menu-body"),
+            body,
+            flyout,
+            at,
+            cx,
+        )
     }
 
     /// A popover under one of Home's controls, its top left at `at`: a clear layer that a
-    /// press outside closes, and `body` on a raised plate inside the window. `ids`: the
-    /// layer's and the plate's.
+    /// press outside closes, and `body` on a raised plate inside the window, with `flyout`
+    /// on a plate of its own beside it. `ids`: the layer's and the plate's.
     fn popover(
         &mut self,
         (layer, plate): (&'static str, &'static str),
         body: Div,
+        flyout: Option<Stateful<Div>>,
         (left, top): (f32, f32),
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let width = 232_f32.min(self.window_width - 24.);
+        let card_left = left.min(self.window_width - width - 12.).max(12.);
+        let flyout_on_right =
+            card_left + width + FLYOUT_GAP + FLYOUT_WIDTH + 12. <= self.window_width;
         div()
             .id(layer)
             .absolute()
@@ -600,11 +611,8 @@ impl Launcher {
                 let card = body
                     .id(plate)
                     .absolute()
-                    // Never taller than the room under the picker: the choices scroll.
-                    .max_h(px((self.window_height - top - 12.).max(120.)))
-                    .overflow_hidden()
                     // Inside the window, however narrow it is.
-                    .left(px(left.min(self.window_width - width - 12.).max(12.)))
+                    .left(px(card_left))
                     .top(px(top))
                     .w(px(width))
                     .p(px(4.))
@@ -617,7 +625,26 @@ impl Launcher {
                     .text_color(rgb(palette().text))
                     .on_mouse_down(MouseButton::Left, |_: &MouseDownEvent, _, cx| {
                         cx.stop_propagation()
-                    });
+                    })
+                    .children(flyout.map(|list| {
+                        // Offsets count from the plate's inner edge, inside its 1 px border.
+                        let beside = width - 2. + FLYOUT_GAP;
+                        let list = list
+                            .absolute()
+                            .top(px(-1.))
+                            .w(px(FLYOUT_WIDTH))
+                            .p(px(4.))
+                            .rounded(crate::tokens::r(crate::tokens::R_CONTROL))
+                            .border_1()
+                            .border_color(rgb(palette().divider))
+                            .bg(rgb(palette().raised))
+                            .shadow(super::chrome::plate_shadow());
+                        if flyout_on_right {
+                            list.left(px(beside))
+                        } else {
+                            list.right(px(beside))
+                        }
+                    }));
                 // It fades in from 4 px higher up, as the shared dropdown's menu does, except
                 // while a benchmark runs (its frames measure the list, not the fade) and under
                 // reduced motion.
@@ -726,6 +753,52 @@ fn extra_switch_pill(on: bool, locked: bool) -> Div {
         .child(knob)
 }
 
+/// The profile menu's one Sunrise Extras row: how many are on, and a press opens or closes the
+/// flyout with their switches.
+fn extras_row(on: usize, total: usize, open: bool, cx: &mut Context<Launcher>) -> Stateful<Div> {
+    let p = palette();
+    div()
+        .id("alt-profile-extras-row")
+        .reach()
+        .h(px(ROW_HEIGHT))
+        .flex()
+        .items_center()
+        .gap(px(10.))
+        .px(px(10.))
+        .rounded(crate::tokens::r(crate::tokens::R_SMALL))
+        .cursor_pointer()
+        .when(open, |d| d.bg(rgb(p.hover)))
+        .hover(move |d| d.bg(rgb(p.hover)))
+        .text_size(px(tokens::LABEL))
+        .child(div().flex_none().child(crate::mark(15.)))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .child(tr("Sunrise Extras")),
+        )
+        .child(
+            div()
+                .flex_none()
+                .text_size(px(tokens::SMALL))
+                .text_color(rgb(p.muted))
+                .child(trf(
+                    "{on} of {total} on",
+                    &[("on", &on.to_string()), ("total", &total.to_string())],
+                )),
+        )
+        .child(crate::widgets::icons::line(
+            "arrow-right-01",
+            14.,
+            rgb(if open { p.text } else { p.muted }).into(),
+        ))
+        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+            this.ui.sheets.extras_open = !this.ui.sheets.extras_open;
+            cx.notify();
+        }))
+}
+
 fn extras_list(
     rows: Vec<backend::builtins::ExtraRow>,
     home: &std::path::Path,
@@ -738,6 +811,7 @@ fn extras_list(
         .flex_col()
         .gap(px(1.))
         .min_h_0()
+        .max_h(px(SUB_MAX))
         .overflow_y_scroll()
         .track_scroll(&crate::widgets::scrolls::scrolls("profile-extras"));
     for (index, row) in rows.into_iter().enumerate() {
@@ -762,23 +836,11 @@ fn extras_list(
             .rounded(crate::tokens::r(crate::tokens::R_SMALL))
             .text_size(px(tokens::LABEL))
             .text_color(rgb(p.text))
-            .child(div().flex_none().w(px(15.)))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .child(div().truncate().child(row.name))
-                    .children(subtitle.map(|text| {
-                        div()
-                            .truncate()
-                            .text_size(px(tokens::CAPTION))
-                            .text_color(rgb(p.muted))
-                            .child(text)
-                    })),
-            )
+            .child(div().flex_1().min_w_0().truncate().child(row.name))
             .child(extra_switch_pill(row.enabled, locked));
+        if let Some(text) = subtitle {
+            item = item.tooltip(crate::widgets::tooltip::tip(text));
+        }
         if locked {
             item = item.cursor_default();
         } else {
