@@ -98,11 +98,19 @@ fn each_windowless_launcher_has_its_own_marker_and_requests() {
     std::fs::write(request_in(data.path(), OTHER), "token").unwrap();
     assert_eq!(take_request(data.path(), ended), None);
     assert_eq!(take_request(data.path(), OTHER).as_deref(), Some("token"));
-    // The ended one's marker goes; the live one is asked, and answers.
-    launcher_side(data.path().to_owned(), OTHER, Some);
-    assert!(hand_over_in(data.path(), "mine", |pid| pid == OTHER, LONG));
+    // Nobody answers: every marker is visited, whatever order the folder lists them in, and the
+    // ended one's goes.
+    assert!(!hand_over_in(
+        data.path(),
+        "mine",
+        |pid| pid == OTHER,
+        SHORT
+    ));
     assert!(!marker_in(data.path(), ended).exists());
     assert!(marker_in(data.path(), OTHER).exists());
+    // The live one answers: the start ends.
+    launcher_side(data.path().to_owned(), OTHER, Some);
+    assert!(hand_over_in(data.path(), "mine", |pid| pid == OTHER, LONG));
 }
 
 /// This module's path in the test binary, without the crate's name.
