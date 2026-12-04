@@ -35,6 +35,8 @@ impl Launcher {
     pub(super) fn build_sub_back(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let sub = &mut self.ui.sheets.build_sub;
         sub.open = None;
+        sub.extras = false;
+        sub.extras_row = false;
         if let Some(back) = sub.back.take() {
             window.focus(&back, cx);
         }
@@ -75,8 +77,11 @@ impl Launcher {
             cx.background_executor().timer(LEAVE_DELAY).await;
             let _ = this.update(cx, |this, cx| {
                 let sub = &mut this.ui.sheets.build_sub;
-                if sub.row.is_none() && !sub.over && sub.open.take().is_some() {
-                    cx.notify();
+                if sub.row.is_none() && !sub.extras_row && !sub.over {
+                    let closed = sub.open.take().is_some() | std::mem::take(&mut sub.extras);
+                    if closed {
+                        cx.notify();
+                    }
                 }
             });
         })
@@ -103,24 +108,7 @@ impl Launcher {
             return None;
         }
         let high = ((tags.len() + 1) as f32 * (ROW_HEIGHT + 1.) + 15.).min(SUB_MAX);
-        let (at, at_left, slide) = match place.window {
-            Some((window_width, window_height)) => {
-                // The card's border and padding sit above its first row.
-                let row_top = place.top + 5. + index as f32 * (ROW_HEIGHT + 1.);
-                let at = (row_top - 5.).min(window_height - high - 12.).max(12.);
-                let beside = place.left + place.width + SUB_GAP;
-                if beside + SUB_WIDTH <= window_width - 8. {
-                    (at, beside, -SLIDE)
-                } else {
-                    (at, (place.left - SUB_GAP - SUB_WIDTH).max(8.), SLIDE)
-                }
-            }
-            None => (
-                place.top + index as f32 * (ROW_HEIGHT + 1.),
-                place.left + place.width + SUB_GAP,
-                -SLIDE,
-            ),
-        };
+        let (at, at_left, slide) = sub_position(&place, index, high);
         let mut list = div()
             .id("alt-build-sub-list")
             .flex()
@@ -256,5 +244,29 @@ impl Launcher {
                 )
                 .into_any_element(),
         )
+    }
+}
+
+/// Where a submenu `high` tall opens from the row `index` of the menu at `place`: its top, its
+/// left, and which way it slides in. It is beside the menu, to its right or to its left when
+/// there is no room.
+pub(super) fn sub_position(place: &Place, index: usize, high: f32) -> (f32, f32, f32) {
+    match place.window {
+        Some((window_width, window_height)) => {
+            // The card's border and padding sit above its first row.
+            let row_top = place.top + 5. + index as f32 * (ROW_HEIGHT + 1.);
+            let at = (row_top - 5.).min(window_height - high - 12.).max(12.);
+            let beside = place.left + place.width + SUB_GAP;
+            if beside + SUB_WIDTH <= window_width - 8. {
+                (at, beside, -SLIDE)
+            } else {
+                (at, (place.left - SUB_GAP - SUB_WIDTH).max(8.), SLIDE)
+            }
+        }
+        None => (
+            place.top + index as f32 * (ROW_HEIGHT + 1.),
+            place.left + place.width + SUB_GAP,
+            -SLIDE,
+        ),
     }
 }
