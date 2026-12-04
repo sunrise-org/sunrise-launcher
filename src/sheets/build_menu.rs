@@ -379,7 +379,6 @@ impl Launcher {
         home: &std::path::Path,
         cx: &mut Context<Self>,
     ) -> Div {
-        let p = palette();
         let tag = self.version_of(instance);
         let resolved = tag
             .map(|tag| backend::builtins::resolve(&backend::version_dir(tag), home))
@@ -398,15 +397,8 @@ impl Launcher {
             div()
                 .flex()
                 .flex_col()
-                .gap(px(4.))
-                .child(
-                    div()
-                        .flex_none()
-                        .px(px(10.))
-                        .text_size(px(tokens::CAPTION))
-                        .text_color(rgb(p.muted))
-                        .child(tr("SUNRISE EXTRAS")),
-                )
+                .gap(px(1.))
+                .child(extras_header())
                 .child(extras_list(resolved.extras, home, cx))
         }
     }
@@ -643,6 +635,27 @@ impl Launcher {
     }
 }
 
+fn extras_header() -> Div {
+    div()
+        .flex_none()
+        .min_h(px(32.))
+        .py(px(4.))
+        .px(px(10.))
+        .flex()
+        .items_center()
+        .gap(px(10.))
+        .text_size(px(tokens::LABEL))
+        .text_color(rgb(palette().text))
+        .child(div().flex_none().child(crate::mark(15.)))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .child(tr("Sunrise Extras")),
+        )
+}
+
 /// Sunrise Extras' switch, shown off and dim when the selected build has no staged built-ins,
 /// with `why` under its name.
 fn extras_placeholder(why: &str) -> Div {
@@ -672,43 +685,43 @@ fn extras_error(error: String, cx: &mut Context<Launcher>) -> Div {
     div()
         .flex()
         .flex_col()
-        .gap(px(6.))
-        .px(px(10.))
+        .gap(px(4.))
+        .child(extras_header())
         .child(
             div()
-                .text_size(px(tokens::CAPTION))
-                .text_color(rgb(palette().muted))
-                .child(tr("SUNRISE EXTRAS")),
+                .px(px(10.))
+                .pb(px(4.))
+                .child(build_menu_error(error, |whole| {
+                    secondary("alt-extras-error-details", tr("Details")).on_click(cx.listener(
+                        move |this, _: &ClickEvent, _, cx| {
+                            this.open_notice(whole.clone(), None);
+                            cx.notify();
+                        },
+                    ))
+                })),
         )
-        .child(build_menu_error(error, |whole| {
-            secondary("alt-extras-error-details", tr("Details")).on_click(cx.listener(
-                move |this, _: &ClickEvent, _, cx| {
-                    this.open_notice(whole.clone(), None);
-                    cx.notify();
-                },
-            ))
-        }))
 }
 
 fn extra_switch_pill(on: bool, locked: bool) -> Div {
-    let knob = div().size(px(14.)).rounded_full().bg(rgb(if on {
-        palette().background
-    } else {
-        palette().muted
-    }));
+    let p = palette();
+    let knob = div()
+        .size(px(12.))
+        .rounded_full()
+        .bg(rgb(if on { p.accent_on } else { p.muted }));
     div()
-        .mt(px(2.))
         .flex_none()
-        .w(px(34.))
-        .h(px(20.))
-        .px(px(2.))
+        .w(px(28.))
+        .h(px(16.))
         .flex()
         .items_center()
-        .when(on, |d| d.justify_end().bg(rgb(palette().text)))
-        .when(!on, |d| d.justify_start())
         .rounded_full()
-        .border_1()
-        .border_color(rgb(if on { palette().text } else { palette().line }))
+        .when(on, |d| d.px(px(2.)).justify_end().bg(rgb(p.accent)))
+        .when(!on, |d| {
+            d.px(px(1.))
+                .justify_start()
+                .border_1()
+                .border_color(rgb(p.line))
+        })
         .when(locked, |d| d.opacity(0.5))
         .child(knob)
 }
@@ -718,11 +731,12 @@ fn extras_list(
     home: &std::path::Path,
     cx: &mut Context<Launcher>,
 ) -> Stateful<Div> {
+    let p = palette();
     let mut list = div()
         .id("alt-profile-extras")
         .flex()
         .flex_col()
-        .gap(px(4.))
+        .gap(px(1.))
         .min_h_0()
         .overflow_y_scroll()
         .track_scroll(&crate::widgets::scrolls::scrolls("profile-extras"));
@@ -739,23 +753,28 @@ fn extras_list(
         let mut item = div()
             .id(("alt-extra", index))
             .flex_none()
+            .min_h(px(32.))
+            .py(px(4.))
+            .px(px(10.))
             .flex()
-            .items_start()
-            .justify_between()
-            .gap(px(12.))
-            .p(px(10.))
-            .rounded(crate::tokens::r(crate::tokens::R_CONTROL))
+            .items_center()
+            .gap(px(10.))
+            .rounded(crate::tokens::r(crate::tokens::R_SMALL))
+            .text_size(px(tokens::LABEL))
+            .text_color(rgb(p.text))
+            .child(div().flex_none().w(px(15.)))
             .child(
                 div()
                     .flex_1()
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .child(div().text_size(px(tokens::BODY)).child(row.name))
+                    .child(div().truncate().child(row.name))
                     .children(subtitle.map(|text| {
                         div()
-                            .text_size(px(tokens::SMALL))
-                            .text_color(rgb(palette().muted))
+                            .truncate()
+                            .text_size(px(tokens::CAPTION))
+                            .text_color(rgb(p.muted))
                             .child(text)
                     })),
             )
@@ -769,7 +788,7 @@ fn extras_list(
             item = item
                 .reach()
                 .cursor_pointer()
-                .hover(|d| d.bg(rgb(palette().hover)))
+                .hover(move |d| d.bg(rgb(p.hover)))
                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     if let Err(err) = backend::builtins::set_enabled(&row_home, &row_id, next) {
                         this.open_notice(err.to_string(), None);
