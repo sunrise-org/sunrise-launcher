@@ -36,13 +36,8 @@ pub(crate) fn tick_of(ticked: usize, total: usize) -> Tick {
     }
 }
 
-/// An on/off switch: a knob that slides across its track when it changes, the track turning to
-/// the accent as it goes.
-pub(crate) fn switch(id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
-    let id = id.into();
-    let key = id.to_string();
-    let hover_id = SharedString::from(key.clone());
-    let knob = div()
+fn knob_of(on: bool) -> Div {
+    div()
         .absolute()
         .top(px(INSET))
         .size(px(KNOB))
@@ -52,7 +47,31 @@ pub(crate) fn switch(id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
             palette().accent_on
         } else {
             palette().text
-        }));
+        }))
+}
+
+/// A switch's track and sliding knob alone, for a row that is the control: the row takes the
+/// press and the keys, and `key` tells the knob which switch it is, so it glides when `on`
+/// changes.
+pub(crate) fn switch_face(key: &str, on: bool) -> Div {
+    div()
+        .flex_none()
+        .relative()
+        .w(px(TRACK.0))
+        .h(px(TRACK.1))
+        .rounded_full()
+        .bg(c(palette().line))
+        .child(switch_fill(key, on))
+        .child(motion::knob(key, on, knob_of(on), INSET, TRAVEL))
+}
+
+/// An on/off switch: a knob that slides across its track when it changes, the track turning to
+/// the accent as it goes.
+pub(crate) fn switch(id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
+    let id = id.into();
+    let key = id.to_string();
+    let hover_id = SharedString::from(key.clone());
+    let knob = knob_of(on);
     let el = div()
         .id(id)
         .flex_none()

@@ -180,7 +180,11 @@ fn extras_placeholder(why: &str) -> Div {
                         .child(why.to_owned()),
                 ),
         )
-        .child(div().opacity(0.55).child(extra_switch_pill(false, true)))
+        .child(
+            div()
+                .opacity(0.55)
+                .child(crate::widgets::check::switch_face("alt-extras-none", false)),
+        )
 }
 
 fn extras_error(error: String, cx: &mut Context<Launcher>) -> Div {
@@ -202,30 +206,6 @@ fn extras_error(error: String, cx: &mut Context<Launcher>) -> Div {
                     ))
                 })),
         )
-}
-
-fn extra_switch_pill(on: bool, locked: bool) -> Div {
-    let p = palette();
-    let knob = div()
-        .size(px(12.))
-        .rounded_full()
-        .bg(rgb(if on { p.accent_on } else { p.muted }));
-    div()
-        .flex_none()
-        .w(px(28.))
-        .h(px(16.))
-        .flex()
-        .items_center()
-        .rounded_full()
-        .when(on, |d| d.px(px(2.)).justify_end().bg(rgb(p.accent)))
-        .when(!on, |d| {
-            d.px(px(1.))
-                .justify_start()
-                .border_1()
-                .border_color(rgb(p.line))
-        })
-        .when(locked, |d| d.opacity(0.5))
-        .child(knob)
 }
 
 /// The profile menu's one Sunrise Extras row: how many are on, and the arrow of a row that opens
@@ -323,7 +303,10 @@ fn extras_item(
         .text_size(px(tokens::LABEL))
         .text_color(rgb(p.text))
         .child(div().flex_1().min_w_0().truncate().child(row.name))
-        .child(extra_switch_pill(row.enabled, locked));
+        .child(
+            crate::widgets::check::switch_face(&format!("alt-extra-{}", row.id), row.enabled)
+                .when(locked, |d| d.opacity(0.5)),
+        );
     if let Some(text) = subtitle {
         item = item.tooltip(crate::widgets::tooltip::tip(text));
     }
