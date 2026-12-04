@@ -3,7 +3,7 @@ use super::*;
 
 /// The launcher's window: a new launcher's, or one for `launcher`, kept running without its window
 /// while a game it started ran (`background`).
-pub(crate) fn open(cx: &mut App, launcher: Option<gpui::Entity<Launcher>>) {
+pub(crate) fn open(cx: &mut App, launcher: Option<gpui::Entity<Launcher>>) -> gpui::Result<()> {
     let extent = size(px(1280.), px(800.));
     let bounds = Bounds::centered(None, extent, cx);
     cx.open_window(
@@ -36,17 +36,10 @@ pub(crate) fn open(cx: &mut App, launcher: Option<gpui::Entity<Launcher>>) {
                 Some(launcher) => crate::window_root::Shell::around(launcher, window, cx),
                 None => crate::window_root::Shell::new(window, cx),
             });
-            // The shell itself, not read through the window: GPUI holds the window while it asks.
-            let root = shell.clone();
-            window.on_window_should_close(cx, move |_, cx| {
-                if profile_delete::defer_shutdown(cx) {
-                    return false;
-                }
-                super::background::keep_if_playing(root.read(cx).launcher(), cx);
-                true
-            });
+            super::background::remember(shell.read(cx).launcher(), cx);
+            window.on_window_should_close(cx, |_, cx| !profile_delete::defer_shutdown(cx));
             shell
         },
-    )
-    .expect("window");
+    )?;
+    Ok(())
 }

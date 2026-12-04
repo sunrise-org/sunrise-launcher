@@ -58,6 +58,18 @@ pub fn start_now() -> Result<bool, String> {
     }
 }
 
+/// The player asked for the staged update and then closed the window while a game ran: installs it
+/// as the launcher quits, without starting the new launcher (nobody asked for a window). A failure
+/// is logged; the next start checks again.
+pub fn install_without_restart() {
+    let staged = PENDING.lock().unwrap_or_else(|e| e.into_inner()).take();
+    if let Some(staged) = staged {
+        if let Err(error) = hand_over(&staged, false) {
+            crate::elog!("Could not install the launcher update on quit: {error}");
+        }
+    }
+}
+
 /// Starts the installer for `staged`; the caller quits right after. With `restart` the installer
 /// starts the new launcher with this one's arguments.
 pub fn hand_over(staged: &Staged, restart: bool) -> Result<(), String> {

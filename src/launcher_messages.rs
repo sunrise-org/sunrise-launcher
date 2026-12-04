@@ -150,6 +150,9 @@ impl Launcher {
         }
         while let Ok(msg) = self.rx.try_recv() {
             changed = true;
+            let Some(msg) = self.hold_for_window(msg, cx) else {
+                continue;
+            };
             match msg {
                 Msg::Keychain(_)
                 | Msg::Owner(_)

@@ -155,12 +155,7 @@ fn run_launcher() {
             if profile_delete::defer_shutdown(cx) {
                 return;
             }
-            cx.defer(|cx| {
-                for window in cx.windows() {
-                    crate::app::background::keep_if_playing_in(window, cx);
-                    let _ = window.update(cx, |_, window, _| window.remove_window());
-                }
-            })
+            cx.defer(crate::app::background::close_windows)
         });
         cx.set_menus(menus());
         // The setup exe (and `sunrise-launcher.exe uninstall`) opens its own window instead.
@@ -171,14 +166,12 @@ fn run_launcher() {
         }
         #[cfg(not(windows))]
         let _ = setup_window;
-        crate::app::window::open(cx, None);
-        // A window closed while a game still needs the launcher leaves it running without one.
-        cx.on_window_closed(|cx, _| {
-            if !crate::app::background::is_windowless(cx) {
-                shut_down(cx)
-            }
-        })
-        .detach();
+        // The launcher decides when it quits: a window closed while a game still needs it leaves
+        // it running without one. GPUI would otherwise quit with the last window (not on macOS).
+        cx.set_quit_mode(gpui::QuitMode::Explicit);
+        crate::app::window::open(cx, None).expect("window");
+        cx.on_window_closed(|cx, _| crate::app::background::closed(cx))
+            .detach();
         cx.activate(true);
     });
 }

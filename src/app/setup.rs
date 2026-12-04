@@ -214,6 +214,7 @@ impl Launcher {
             world_packs: datapacks_page::WorldPacks::default(),
             launch: None,
             window: window.window_handle(),
+            background: Default::default(),
             aside: Default::default(),
             side_servers: sunrise_launcher::servers::list(),
             scale: window.scale_factor(),

@@ -400,6 +400,10 @@ impl Launcher {
 
     /// Only the player's update action arms a restart. Closing the window still drops the stage.
     pub(super) fn restart_launcher_if_ready(&mut self, cx: &mut Context<Self>) {
+        // Without a window the update goes in as the launcher quits.
+        if self.windowless(cx) {
+            return;
+        }
         self.try_restart_launcher(backend::self_update_allowed(), cx, |cx| {
             if update_handoff::start_now()? {
                 servers_page::keep_running_through_update();
