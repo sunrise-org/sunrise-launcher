@@ -386,17 +386,14 @@ impl Launcher {
                             })
                             .detach();
                         }
-                        plan = Some(
-                            if request.as_ref().and_then(|p| p.checked.get()) == Some(&true) {
-                                tr("Every mod in this profile has a release for this build.")
-                            } else {
+                        plan = (request.as_ref().and_then(|p| p.checked.get()) != Some(&true))
+                            .then(|| {
                                 tr("The mod changes aren't known until Sunrise checks this build.")
-                            },
-                        );
+                            });
                     }
                 }
                 Some(VersionAction::Prepare) => {
-                    plan = Some(tr("Prepare this build before switching. Your profile stays on its current build."));
+                    plan = Some(tr("Prepare this build first."));
                     let target = tag.clone();
                     let b = secondary("alt-versions-prepare", tr("Prepare"));
                     cache_action = Some(if idle {
@@ -410,9 +407,7 @@ impl Launcher {
                 }
                 Some(VersionAction::Download) => {
                     if let Some(release) = self.release_to_install(tag) {
-                        plan = Some(tr(
-                            "Download this build first. Your profile stays on its current build.",
-                        ));
+                        plan = Some(tr("Download this build first."));
                         let b = secondary("alt-versions-download", tr("Download"));
                         cache_action = Some(if idle {
                             b.on_click(cx.listener(move |this, _, _, cx| {
@@ -475,10 +470,6 @@ impl Launcher {
                     .p(px(4.))
                     .child(rows)
                     .children(nothing),
-            )
-            .children(
-                (!is_pack && pick.is_some())
-                    .then(|| muted(tr("This profile stays on this build until you change it."))),
             )
             .children(plan.map(|text| {
                 crate::widgets::feedback::banner(crate::widgets::feedback::Tone::Info, text, None)

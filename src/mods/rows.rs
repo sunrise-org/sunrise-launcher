@@ -150,7 +150,7 @@ impl Launcher {
                 labels.insert(
                     row.id,
                     HomeModFacts {
-                        kind: cells.kind,
+                        kind: row.make.map_or("", model::Make::label),
                         badge,
                         status: cells.status.map(|state| state.label),
                     },

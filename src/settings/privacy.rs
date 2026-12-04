@@ -139,7 +139,7 @@ impl Launcher {
         let no_ai = line(
             self,
             "No AI",
-            "Hides and turns off every AI feature.",
+            "Hides all AI features.",
             "Every AI feature in the launcher and the game is hidden and turned off: agent control of the launcher and the game, sunrise-ctl and the MCP servers.",
             switch("alt-no-ai", no_ai_on).on_click(cx.listener(
                 move |this, _: &ClickEvent, _, cx| {
@@ -169,21 +169,10 @@ impl Launcher {
             ));
             reports.push(line(self, name, summary, what, toggle, cx));
         }
-        let id = match consent.install_id.as_str() {
-            "" => tr("No install ID: nothing has been collected").to_string(),
-            id => trf(
-                "Install ID {prefix}…{suffix}",
-                &[("prefix", &id[..4]), ("suffix", &id[id.len() - 4..])],
-            ),
-        };
-        let waiting = if sunrise_launcher_telemetry::endpoint().is_some() {
-            let count = sunrise_launcher_telemetry::outbox::pending(&telemetry::home()).len();
-            trf(
-                "{count} waiting to be sent",
-                &[("count", &count.to_string())],
-            )
+        let collected = if consent.install_id.is_empty() {
+            tr("Nothing collected")
         } else {
-            tr("Sending is turned off on this computer").to_string()
+            ""
         };
         let confirm = self.collection.confirm_delete;
         let viewing = self.collection.view.is_some();
@@ -191,7 +180,7 @@ impl Launcher {
         // own.
         let mut yours = stacked(
             tr("Your data"),
-            format!("{id} · {waiting}"),
+            collected,
             div()
                 .flex()
                 .flex_row()
@@ -256,32 +245,19 @@ impl Launcher {
                 .child(yours)
                 .child(hint(note));
         }
-        let heading = |text: &'static str, note: &'static str| {
+        let heading = |text: &'static str| {
             div()
-                .flex()
-                .flex_col()
-                .gap(px(2.))
-                .child(
-                    div()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_size(px(tokens::HEADING))
-                        .child(tr(text)),
-                )
-                .child(hint(tr(note)))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_size(px(tokens::HEADING))
+                .child(tr(text))
         };
         div()
             .flex()
             .flex_col()
             .gap(px(14.))
-            .child(heading(
-                crate::i18n::tr_key("Player count"),
-                crate::i18n::tr_key("On by default, and separate from the reports below. It only counts how many people play."),
-            ))
+            .child(heading(crate::i18n::tr_key("Player count")))
             .child(group(vec![ping]))
-            .child(heading(
-                crate::i18n::tr_key("Reports"),
-                crate::i18n::tr_key("These reports are off until you turn them on."),
-            ))
+            .child(heading(crate::i18n::tr_key("Reports")))
             .child(group(reports))
             .child(group(vec![yours]))
             .child(hint(tr(telemetry::NEVER)))

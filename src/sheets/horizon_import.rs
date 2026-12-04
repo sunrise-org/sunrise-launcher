@@ -216,12 +216,10 @@ impl Launcher {
             .flex_col()
             .child(title(tr("Import from Horizon").into()))
             .child(muted(trf(
-                "Horizon data was found on this computer ({size}). You can copy your {items} into Sunrise.",
+                "Copy your {items} ({size}) from Horizon into Sunrise.",
                 &[("size", &size), ("items", &items)],
             )))
-            .child(muted(tr(
-                "Horizon's own files are never changed.",
-            )))
+            .child(muted(tr("Horizon's own files are never changed.")))
             .child(
                 div()
                     .flex()
@@ -236,12 +234,12 @@ impl Launcher {
                         )),
                     )
                     .child(
-                        primary("horizon-import-accept", tr("Import")).on_click(
-                            cx.listener(|this, _, _, cx| {
+                        primary("horizon-import-accept", tr("Import")).on_click(cx.listener(
+                            |this, _, _, cx| {
                                 this.start_horizon_import();
                                 cx.notify();
-                            }),
-                        ),
+                            },
+                        )),
                     ),
             )
     }
@@ -303,8 +301,7 @@ impl Launcher {
             ),
             Notice::Cancelled => (
                 tr("Import cancelled"),
-                tr("Nothing was changed. Your Sunrise and Horizon files are untouched.")
-                    .to_string(),
+                tr("Nothing was changed.").to_string(),
                 tr("Close"),
             ),
             Notice::Failed(error) => (tr("Import failed"), error.clone(), tr("Close")),

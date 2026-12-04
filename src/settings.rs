@@ -84,18 +84,6 @@ impl Section {
             Section::Help => "help-circle",
         }
     }
-
-    fn about(self) -> &'static str {
-        crate::i18n::tr_key(match self {
-            Section::Account => "Who plays, and the Microsoft accounts signed in here.",
-            Section::Game => "How the game starts. Its build is chosen below Play on Home.",
-            Section::Appearance => "The theme, its accent and the Home banner.",
-            Section::Storage => "Manage game builds, downloads and where your files are kept.",
-            Section::Privacy => "What Sunrise sends, and what it never does.",
-            Section::Launcher => "Language, network and this version.",
-            Section::Help => "Where to ask for help, and to follow Sunrise.",
-        })
-    }
 }
 
 impl SettingsView {
@@ -277,6 +265,7 @@ pub(crate) fn row_with(title: impl Into<SharedString>, about: Option<Div>, actio
 
 /// A row whose control needs the full width: the words above, the control below.
 fn stacked(title: impl Into<SharedString>, about: impl Into<SharedString>, below: Div) -> Div {
+    let about = about.into();
     div()
         .flex()
         .flex_col()
@@ -291,7 +280,7 @@ fn stacked(title: impl Into<SharedString>, about: impl Into<SharedString>, below
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(crate::selectable::selectable(title)),
                 )
-                .child(hint(about)),
+                .children((!about.is_empty()).then(|| hint(about))),
         )
         .child(below)
 }
@@ -317,21 +306,14 @@ pub(crate) fn log_launcher_check_failure(error: &str, log: impl FnOnce(&str)) {
 }
 
 /// What the launcher's own update row says when no update is found: a plain line for a failure
-/// (a retry is offered beside it, and the detail is in the log), "checked just now" for a
-/// minute after an explicit check, or just "Up to date" once any check has run.
-fn launcher_check_line(
-    error: Option<&str>,
-    checked_now: Option<Instant>,
-    checked_before: bool,
-) -> (String, bool) {
+/// (a retry is offered beside it, and the detail is in the log), or "Up to date" once any
+/// check has run.
+fn launcher_check_line(error: Option<&str>, checked_before: bool) -> (String, bool) {
     match error {
         Some(_) => (
             tr("Couldn't check for updates. Check your connection and try again.").to_string(),
             true,
         ),
-        None if checked_now.is_some_and(|at| at.elapsed() < Duration::from_secs(60)) => {
-            (tr("Up to date · checked just now").to_string(), false)
-        }
         None if checked_before => (tr("Up to date").to_string(), false),
         None => (String::new(), false),
     }
@@ -468,7 +450,7 @@ impl Launcher {
             .into_any_element()
     }
 
-    /// The open section on the right: its title and what it is for, the warning about a data
+    /// The open section on the right: its title, the warning about a data
     /// folder that did not open, then its groups.
     fn settings_pane(&self, section: Section, body: Div, folded: bool) -> Div {
         div()
@@ -481,16 +463,9 @@ impl Launcher {
             .gap(px(14.))
             .child(
                 div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.))
-                    .child(
-                        div()
-                            .text_size(px(tokens::TITLE))
-                            .font_weight(FontWeight::BOLD)
-                            .child(crate::selectable::selectable(tr(section.label()))),
-                    )
-                    .child(hint(tr(section.about()))),
+                    .text_size(px(tokens::TITLE))
+                    .font_weight(FontWeight::BOLD)
+                    .child(crate::selectable::selectable(tr(section.label()))),
             )
             // Storage says it beside the data folder it is about.
             .children(

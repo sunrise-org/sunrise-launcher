@@ -386,14 +386,11 @@ impl Launcher {
         );
         let by =
             (!row.authors.is_empty()).then(|| trf("by {authors}", &[("authors", &row.authors)]));
-        let kind = row
-            .make
-            .map(|make| tag(make.label(), chip::Kind::Neutral).into_any_element());
         let header_block = head(
             tile(picture, &row.id, title.as_str(), 64.).into_any_element(),
             title.as_str(),
             by,
-            kind.into_iter().collect(),
+            Vec::new(),
             None,
             vec![row.version.clone()],
         );

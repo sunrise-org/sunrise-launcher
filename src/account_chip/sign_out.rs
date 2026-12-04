@@ -47,7 +47,7 @@ impl Launcher {
                 &[("name", &name)],
             )))
             .child(div().text_color(rgb(palette().muted)).child(trf(
-                "You'll need to sign in with Microsoft again to play as {name}.",
+                "You'll need to sign in again to play as {name}.",
                 &[("name", &name)],
             )))
             .child(

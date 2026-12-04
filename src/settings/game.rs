@@ -34,16 +34,14 @@ impl Launcher {
         // One line for every choice, so the row keeps its height as the choice changes.
         let while_playing = row(
             tr("While you play"),
-            tr("What the launcher does while the game runs. It comes back when the game closes."),
+            tr("What the launcher does while the game runs."),
             picker,
         );
-        let minecraft = self.settings.minecraft_dir.as_deref().map_or_else(
-            || {
-                tr("Not found yet. Sunrise reads the game's own files from your Minecraft folder.")
-                    .to_string()
-            },
-            short,
-        );
+        let minecraft = self
+            .settings
+            .minecraft_dir
+            .as_deref()
+            .map_or_else(|| tr("Not found yet.").to_string(), short);
         let source =
             row(
                 tr("Minecraft folder"),
@@ -86,7 +84,7 @@ impl Launcher {
         );
         let args = stacked(
             tr("Game arguments"),
-            tr("Extra arguments for the game, passed through as they are. They apply the next time it starts."),
+            tr("Applied the next time the game starts."),
             div()
                 .w_full()
                 .flex()

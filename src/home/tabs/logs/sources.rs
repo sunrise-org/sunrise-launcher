@@ -202,34 +202,12 @@ impl Launcher {
 
 /// The empty state of a source with nothing to show, with `open` (Open logs folder) under it.
 pub(super) fn nothing_here(source: Source, open: AnyElement) -> Div {
-    let (glyph, title, body) = match source {
-        Source::Game => (
-            "computer-terminal-01",
-            tr("No game log yet"),
-            tr("The game's output shows here once it starts."),
-        ),
-        Source::Latest => (
-            "book",
-            tr("No latest.log yet"),
-            tr("The game writes it when it starts. Nothing has run in this profile yet."),
-        ),
-        Source::Crashes => (
-            "shield",
-            tr("No crash reports"),
-            tr("That's good news. A report shows up here if the game ever crashes."),
-        ),
-        Source::Launcher => (
-            "information-circle",
-            tr("No launcher diagnostics"),
-            tr(
-                "The launcher writes one here when it cannot start the game. Nothing has gone wrong yet.",
-            ),
-        ),
-        Source::Build => (
-            "hammer",
-            tr("No build log yet"),
-            tr("Building native mods writes its output here."),
-        ),
+    let (glyph, title) = match source {
+        Source::Game => ("computer-terminal-01", tr("No game log yet")),
+        Source::Latest => ("book", tr("No latest.log yet")),
+        Source::Crashes => ("shield", tr("No crash reports")),
+        Source::Launcher => ("information-circle", tr("No launcher diagnostics")),
+        Source::Build => ("hammer", tr("No build log yet")),
     };
-    empty_state_icon(Some(glyph), title, body, Some(open))
+    empty_state_icon(Some(glyph), title, "", Some(open))
 }

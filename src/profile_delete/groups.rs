@@ -205,7 +205,7 @@ impl Launcher {
             .join(", ");
         let single = doomed.len() == 1;
         let can_trash = !doomed.is_empty();
-        let what = tr("Delete only the group and its profiles stay, out of any group. Or delete the profiles with it: they and their worlds and mods move to the Trash, where you can restore them.");
+        let what = tr("Delete the group only, or its profiles too (moved to the Trash).");
         let ungroup = {
             let group = group.to_owned();
             cx.listener(move |this, _, _, cx| {

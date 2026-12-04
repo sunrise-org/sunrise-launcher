@@ -526,7 +526,7 @@ impl Launcher {
             groups = groups.child(empty_state_icon(
                 Some("earth"),
                 tr("No worlds yet"),
-                tr("A data pack goes into a world. Make one in the game first."),
+                tr("Make a world in the game first."),
                 None,
             ));
         } else if shown == 0 {
@@ -656,7 +656,7 @@ impl Launcher {
         };
         let say = match free {
             0 => tr("Every world of this profile has it already."),
-            _ => tr("Choose the worlds it goes into. The game turns it on when a world opens."),
+            _ => tr("Choose the worlds it goes into."),
         };
         let body = div()
             .flex()

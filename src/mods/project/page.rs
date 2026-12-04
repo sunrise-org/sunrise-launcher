@@ -115,14 +115,11 @@ impl Launcher {
                 .child(category_label(k))
         });
 
-        let mut chips: Vec<AnyElement> =
-            vec![tag(vp.make.label(), chip::Kind::Neutral).into_any_element()];
-        chips.extend(categories.map(IntoElement::into_any_element));
+        let chips: Vec<AnyElement> = categories.map(IntoElement::into_any_element).collect();
         let facts: Vec<String> = vp
             .downloads
             .map(crate::mods::model::downloads)
             .into_iter()
-            .chain((!vp.updated.is_empty()).then(|| format!("{} {}", tr("Updated"), vp.updated)))
             .collect();
         let summary = Some(vp.summary.clone()).filter(|s| !s.trim().is_empty());
         let by = (!credit.is_empty()).then(|| credit.clone());

@@ -492,7 +492,7 @@ impl Launcher {
             });
             empty_state(
                 tr("No line matches"),
-                tr("Clear the search or pick All to see the whole log."),
+                "",
                 clear.map(|clear| clear.into_any_element()),
             )
         } else {

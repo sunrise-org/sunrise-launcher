@@ -13,12 +13,7 @@ impl Launcher {
         self.servers.start_job(label.to_string(), move |log| {
             let args: Vec<&str> = args.iter().map(String::as_str).collect();
             let result = match args.first().copied() {
-                Some("start" | "restart") => {
-                    if args[0] == "start" {
-                        log(tr("A new world takes a minute the first time").into());
-                    }
-                    run_managed_server(&tx, &dir, &args, log)
-                }
+                Some("start" | "restart") => run_managed_server(&tx, &dir, &args, log),
                 _ => servers::run_streamed(&dir, &args, log),
             };
             result.map(|_| String::new())

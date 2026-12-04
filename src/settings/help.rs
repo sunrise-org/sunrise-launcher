@@ -22,7 +22,7 @@ impl Launcher {
         group(vec![
             row(
                 tr("Discord"),
-                tr("Ask for help, share what you made and hear about new builds first."),
+                tr("Help and news."),
                 div().child(link(
                     "settings-discord",
                     crate::i18n::tr_key("Open Discord"),
@@ -32,7 +32,7 @@ impl Launcher {
             ),
             row(
                 tr("Website"),
-                tr("News, guides and the Sunrise mods."),
+                "",
                 div().child(link(
                     "settings-website",
                     crate::i18n::tr_key("Open website"),

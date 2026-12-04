@@ -8,7 +8,6 @@ pub(in crate::mods) struct V2Card {
     pub(in crate::mods) name: String,
     pub(in crate::mods) authors: String,
     pub(in crate::mods) summary: String,
-    pub(in crate::mods) make: Make,
     pub(in crate::mods) categories: Vec<String>,
     /// Verified content-addressed relative path (`pages/<id>/<sha256>.<png|jpg>`), if valid.
     pub(in crate::mods) icon: Option<String>,
@@ -75,7 +74,7 @@ pub(in crate::mods) fn cards(
         .projects
         .iter()
         .filter_map(|p| {
-            let make = make_of(&p.kind)?;
+            make_of(&p.kind)?;
             let mut sorted: Vec<&Release> = p.releases.iter().collect();
             sorted.sort_by(|a, b| compare_releases_newest_first(a, b));
             let (fit, updated) = project_fit(index, p, &sorted, exact_build, build_label, local);
@@ -93,7 +92,6 @@ pub(in crate::mods) fn cards(
                 name: p.name.clone(),
                 authors,
                 summary: p.summary.clone(),
-                make,
                 categories: p.categories.clone(),
                 icon: content_addressed_path(&p.id, &p.icon),
                 updated,

@@ -321,7 +321,7 @@ impl Launcher {
         let control = self.card_control(n, &id, card_data.fit.fits(), working, cx);
 
         let foot = match (card_data.fit.fitting_version(), card_data.fit.reason()) {
-            (Some(version), _) => fit_foot(version, card_data.make.label(), card_data.downloads),
+            (Some(version), _) => fit_foot(version, card_data.downloads),
             (None, Some(reason)) => muted(reason).truncate(),
             (None, None) => div(),
         };
@@ -445,12 +445,12 @@ impl Launcher {
                 if !f.text.trim().is_empty() {
                     if hidden_other_builds == 1 {
                         trf(
-                            "1 mod matches \"{query}\" on other Sunrise builds. Turn on Show all to see which builds it fits.",
+                            "1 mod matches \"{query}\" on other builds. Turn on Show all.",
                             &[("query", f.text.trim())],
                         )
                     } else {
                         trf(
-                            "{count} mods match \"{query}\" on other Sunrise builds. Turn on Show all to see which builds they fit.",
+                            "{count} mods match \"{query}\" on other builds. Turn on Show all.",
                             &[
                                 ("count", &hidden_other_builds.to_string()),
                                 ("query", f.text.trim()),
@@ -458,17 +458,15 @@ impl Launcher {
                         )
                     }
                 } else if hidden_other_builds == 1 {
-                    tr("1 mod is available on other Sunrise builds. Turn on Show all to see which builds it fits.")
-                        .to_owned()
+                    tr("1 mod fits other builds. Turn on Show all.").to_owned()
                 } else {
                     trf(
-                        "{count} mods are available on other Sunrise builds. Turn on Show all to see which builds they fit.",
+                        "{count} mods fit other builds. Turn on Show all.",
                         &[("count", &hidden_other_builds.to_string())],
                     )
                 }
             } else {
-                tr("Try a different search, or turn on Show all to see mods for other Sunrise builds.")
-                    .to_owned()
+                tr("Try another search, or turn on Show all.").to_owned()
             };
             return empty_state_icon(
                 Some("search-01"),
@@ -481,18 +479,12 @@ impl Launcher {
         let has_filters = !f.text.trim().is_empty() || f.category.is_some();
         if !has_any_cards && !has_filters {
             // Show all lists every build, so an empty list there means an empty registry.
-            let (title, line) = if f.show_all {
-                (
-                    tr("The registry lists no mods yet").to_owned(),
-                    tr("Mods show up here once the registry lists their releases."),
-                )
+            let title = if f.show_all {
+                tr("The registry lists no mods yet").to_owned()
             } else {
-                (
-                    trf("No mods fit {target} yet", &[("target", profile_target)]),
-                    tr("Mods show up here once the registry lists releases for this build."),
-                )
+                trf("No mods fit {target} yet", &[("target", profile_target)])
             };
-            return empty_state_icon(Some("puzzle"), title, line, None).into_any_element();
+            return empty_state_icon(Some("puzzle"), title, "", None).into_any_element();
         }
         let action = has_filters.then(|| {
             secondary("alt-discover-clear", tr("Clear filters")).on_click(cx.listener(
@@ -508,7 +500,7 @@ impl Launcher {
         empty_state_icon(
             Some("search-01"),
             tr("No matching mods"),
-            tr("Try a different search or clear your category filter."),
+            tr("Clear filters."),
             action.map(|action| action.into_any_element()),
         )
         .into_any_element()

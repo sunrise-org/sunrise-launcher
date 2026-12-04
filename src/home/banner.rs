@@ -316,7 +316,7 @@ impl Launcher {
         );
         // Say why it isn't Stable, with the chooser's own words; the build's tag follows.
         let version = if waits_for_stable {
-            let hint = tr("No Stable build yet. Plays Nightly until there is one.");
+            let hint = tr("No Stable build yet. Playing Nightly.");
             Some(match version {
                 Some(tag) => format!("{hint}\n{tag}"),
                 None => hint.into(),

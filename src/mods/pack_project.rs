@@ -159,9 +159,6 @@ impl Launcher {
             tag(support.label(), chip::Kind::Neutral).into_any_element(),
         ];
         let mut facts = vec![model::downloads(p.downloads)];
-        if let Some(d) = details.filter(|d| !d.updated.is_empty()) {
-            facts.push(trf("Updated: {day}", &[("day", &day(&d.updated))]));
-        }
         if let Some(newest) = versions.first() {
             facts.push(trf("Version {number}", &[("number", &newest.number)]));
         }

@@ -79,7 +79,7 @@ impl Launcher {
             let add = self.add_world_button("home-worlds-empty-add", cx);
             empty(
                 tr("No worlds yet"),
-                tr("Start the game and choose Singleplayer to make one, or copy a world into its folder."),
+                tr("Make one in the game, or copy a world into its folder."),
                 Some(
                     div()
                         .id("home-worlds-empty-actions")

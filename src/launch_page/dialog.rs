@@ -22,19 +22,19 @@ const SWITCHES: [Switch; 3] = [
         0,
         "launch-gamemode",
         tr_key("GameMode"),
-        tr_key("Asks GameMode for a performance boost while the game runs."),
+        tr_key("Performance boost (GameMode)."),
     ),
     (
         1,
         "launch-mangohud",
         tr_key("MangoHud"),
-        tr_key("Shows the frame rate and other numbers over the game."),
+        tr_key("Frame-rate overlay."),
     ),
     (
         2,
         "launch-dedicated-gpu",
         tr_key("Dedicated graphics card"),
-        tr_key("Runs the game on the faster card of a computer that has two."),
+        tr_key("Use the faster graphics card."),
     ),
 ];
 
@@ -152,25 +152,25 @@ impl Launcher {
         let before = self.launch_part(
             Field::PreLaunch,
             tr_key("Before the game starts"),
-            tr_key("A shell command. The game starts only if it succeeds."),
+            tr_key("Runs first; the game starts only if it succeeds."),
             cx,
         );
         let wrapper = self.launch_part(
             Field::Wrapper,
             tr_key("Run the game through"),
-            tr_key("A program the game's command runs under, for example nice -n 5."),
+            tr_key("e.g. nice -n 5"),
             cx,
         );
         let env = self.launch_part(
             Field::LaunchEnv,
             tr_key("Environment variables"),
-            tr_key("NAME=value, separated by spaces. Put a value with spaces in quotes."),
+            tr_key("NAME=value NAME2=value"),
             cx,
         );
         let after = self.launch_part(
             Field::PostExit,
             tr_key("After the game exits"),
-            tr_key("A shell command that runs once the game has closed."),
+            tr_key("Runs after the game closes."),
             cx,
         );
         let body = div()

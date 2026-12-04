@@ -203,9 +203,7 @@ impl Launcher {
     pub(super) fn storage_build_imported(&mut self, result: Result<String, String>) {
         self.importing_build = false;
         self.refresh_installed();
-        self.storage_builds.import_notice = Some(
-            result.map(|_| tr("Build imported. To play it, choose it beside Play on Home.").into()),
-        );
+        self.storage_builds.import_notice = Some(result.map(|_| tr("Build imported.").into()));
     }
 
     pub(crate) fn record_nightly_receipt_outcome(
@@ -442,12 +440,10 @@ impl Launcher {
                 },
                 match bytes {
                     Some(bytes) => trf(
-                        "Frees up to {size}. Builds in use and your worlds and mods stay.",
+                        "Frees up to {size}. Worlds and mods stay.",
                         &[("size", &size(bytes))],
                     ),
-                    None => {
-                        tr("Frees space. Builds in use and your worlds and mods stay.").to_string()
-                    }
+                    None => tr("Frees space. Worlds and mods stay.").to_string(),
                 },
                 tr(if tags.len() == 1 {
                     "Remove old build"
@@ -519,10 +515,10 @@ impl Launcher {
                     trf("Remove {build}?", &[("build", &name)]),
                     match build.bytes {
                         Some(bytes) => trf(
-                            "Frees up to {size}. Your worlds and mods stay.",
+                            "Frees up to {size}. Worlds and mods stay.",
                             &[("size", &size(bytes))],
                         ),
-                        None => tr("Frees space. Your worlds and mods stay.").to_string(),
+                        None => tr("Frees space. Worlds and mods stay.").to_string(),
                     },
                     tr("Remove build"),
                     cx,
@@ -571,7 +567,7 @@ impl Launcher {
         }
         rows.push(row(
             tr("Remove old game builds automatically"),
-            tr("After a download, remove only old automatic downloads that are not in use."),
+            tr("Never removes builds in use."),
             div().child(
                 switch("alt-prune", self.settings.auto_prune()).on_click(cx.listener(
                     |this, _: &ClickEvent, _, cx| {
@@ -605,7 +601,7 @@ impl Launcher {
         };
         row(
             tr("Newest builds to keep"),
-            tr("The automatic clean-up never removes this many of the newest release builds."),
+            tr("Newest builds to always keep."),
             div()
                 .child(step("alt-keep-less", "−", (keep > 1).then(|| keep - 1)))
                 .child(

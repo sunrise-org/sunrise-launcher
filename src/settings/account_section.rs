@@ -51,8 +51,8 @@ impl Launcher {
             let said = match (progress, status) {
                 (Some(doing), _) => tr(doing).to_string(),
                 _ if needs_sign_in => tr("Signed out").to_string(),
-                _ if plays => tr("Plays when you press Play").to_string(),
-                _ => tr("Signed in").to_string(),
+                _ if plays => tr("Playing").to_string(),
+                _ => String::new(),
             };
             let mut actions = div();
             if needs_sign_in {
@@ -187,14 +187,16 @@ impl Launcher {
                 .child(crate::widgets::label::name_over(
                     a.name.clone(),
                     tokens::BODY,
-                    Some((
-                        SharedString::from(said),
-                        if needs_sign_in && progress.is_none() {
-                            palette().warning
-                        } else {
-                            palette().muted
-                        },
-                    )),
+                    (!said.is_empty()).then(|| {
+                        (
+                            SharedString::from(said),
+                            if needs_sign_in && progress.is_none() {
+                                palette().warning
+                            } else {
+                                palette().muted
+                            },
+                        )
+                    }),
                 ));
             rows.push(
                 div()
@@ -234,7 +236,7 @@ impl Launcher {
         } else {
             row(
                 title,
-                tr("Sign in with the Microsoft account that owns Minecraft: Java Edition."),
+                tr("Needs a Microsoft account that owns Minecraft: Java Edition."),
                 div().child(sign_in),
             )
         });

@@ -435,7 +435,7 @@ impl Launcher {
             .flex_col()
             .gap(px(8.))
             .child(crate::sheets::title(tr("Discard your changes?").into()))
-            .child(div().text_color(rgb(palette().muted)).child(message))
+            .children(message.map(|message| div().text_color(rgb(palette().muted)).child(message)))
             .child(
                 div()
                     .flex()
@@ -471,25 +471,24 @@ impl Launcher {
         )
     }
 
-    /// What the discard question says is lost: the profile that would not be made, or what of the
-    /// profile's settings was changed.
-    fn discard_message(&self) -> String {
+    /// What of an edited profile's settings the discard question says is lost.
+    fn discard_message(&self) -> Option<String> {
         let editing = self
             .instances
             .dialog
             .as_ref()
             .is_some_and(|d| d.editing.is_some());
         if !editing {
-            return tr("This profile won't be created.").to_owned();
+            return None;
         }
         let parts = self.sheet_change_parts();
         if parts.is_empty() {
-            return tr("Your changes won't be saved.").to_owned();
+            return None;
         }
-        trf(
+        Some(trf(
             "Your changes to the {parts} won't be saved.",
             &[("parts", &parts.join(", "))],
-        )
+        ))
     }
 
     /// A rule, then Back (to the first step), Cancel and Create (or Save).

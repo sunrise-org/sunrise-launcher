@@ -324,6 +324,7 @@ pub(crate) fn empty_state_icon(
     action: Option<AnyElement>,
 ) -> Div {
     let p = palette();
+    let body = body.into();
     div()
         .flex_1()
         .min_h(px(240.))
@@ -342,14 +343,14 @@ pub(crate) fn empty_state_icon(
                 .text_color(c(p.text))
                 .child(title.into()),
         )
-        .child(
+        .children((!body.is_empty()).then(|| {
             div()
                 .max_w(px(380.))
                 .text_center()
                 .text_size(px(BODY))
                 .text_color(c(p.muted))
-                .child(label_line(body.into())),
-        )
+                .child(label_line(body))
+        }))
         .children(action.map(|a| div().mt(px(4.)).child(a)))
 }
 

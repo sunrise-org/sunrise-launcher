@@ -482,7 +482,7 @@ fn step_name(step: InstallProgress) -> String {
         InstallProgress::Rust(_) => tr("Downloading build tools").into(),
         InstallProgress::Building(_) => tr("Building").into(),
         InstallProgress::Tools { done, total } if total > 0 => trf(
-            "Getting build tools · {done} of {total}",
+            "Build tools {done}/{total}",
             &[
                 ("done", &sunrise_launcher::storage::format_bytes(done)),
                 ("total", &sunrise_launcher::storage::format_bytes(total)),

@@ -467,7 +467,6 @@ impl Launcher {
         match msg {
             Msg::Updates(updates) => {
                 self.checking_updates = false;
-                self.launcher_checked_now = None;
                 let updates = *updates;
                 self.updates.sunrise = updates.sunrise;
                 self.updates.sunrise_error = updates.sunrise_error;
@@ -475,7 +474,6 @@ impl Launcher {
             }
             Msg::LauncherChecked(result) => {
                 self.checking_updates = false;
-                self.launcher_checked_now = result.is_ok().then(Instant::now);
                 self.note_launcher_check(*result);
             }
             Msg::LauncherProgress(p) => {

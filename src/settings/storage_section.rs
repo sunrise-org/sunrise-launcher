@@ -161,7 +161,7 @@ impl Launcher {
         let notes = [
             self.any_game()
                 .then(|| hint(tr("A game is running. Files it may use are kept."))),
-            busy.then(|| hint(tr("Counting, or clearing…"))),
+            busy.then(|| hint(tr("Counting…"))),
         ];
         let horizon_import = self.horizon_import_group(cx);
         div()
@@ -216,7 +216,7 @@ impl Launcher {
         let items = crate::sheets::horizon_import::preview_items(preview);
         let size = storage::format_bytes(preview.total_bytes);
         let detail = trf(
-            "Copy your {items} ({size}) from Horizon. Horizon's own files are never changed.",
+            "Copy your {items} ({size}). Horizon is not changed.",
             &[("items", &items), ("size", &size)],
         );
         Some(group(vec![row(

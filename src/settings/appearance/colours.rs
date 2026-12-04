@@ -53,11 +53,7 @@ impl Launcher {
                 }
             })
             .build();
-        row(
-            tr("Home header"),
-            tr("Where the profile's name and mark stand over the banner."),
-            dropdown,
-        )
+        row(tr("Home header"), "", dropdown)
     }
 
     /// What the current theme is called: a built-in's name or a saved theme's.

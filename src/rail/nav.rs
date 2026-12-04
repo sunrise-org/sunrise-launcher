@@ -1,6 +1,6 @@
 //! The sidebar's own rows: the account at the top, a slim Settings row and the search under it,
-//! and at the foot the two places that aren't a profile (Browse, Skins), each with a line saying
-//! what it holds, and the button that folds the sidebar. Help & community is a section of
+//! and at the foot the two places that aren't a profile (Browse, Skins) and the button that folds
+//! the sidebar. Help & community is a section of
 //! Settings. Each row keeps its icon in the folded sidebar's column and its height as the
 //! sidebar eases; only its words fade. Folded, the name is the tooltip.
 use super::*;
@@ -8,20 +8,18 @@ use crate::sheets::Sheet;
 use crate::widgets::focus::Reach;
 use gpui::FontWeight;
 
-/// The account row's height, a slim row's (Settings, the fold button), and a place's at the
-/// foot (its name over its line). Each is the same folded and open, so nothing moves.
+/// The account row's height and a slim row's (Settings, the places, the fold button). Each is the
+/// same folded and open, so nothing moves.
 const ACCOUNT: f32 = 36.;
 const SLIM: f32 = 32.;
-const PLACE: f32 = 56.;
 /// The face (or Microsoft's mark) in the account block.
 const FACE: f32 = 20.;
 
-/// One of the places at the foot: its icon, name, the line under it, and where it goes.
+/// One of the places at the foot: its icon, name, and where it goes.
 struct Place {
     id: &'static str,
     icon: &'static str,
     name: &'static str,
-    line: &'static str,
     page: Page,
 }
 
@@ -30,14 +28,12 @@ const PLACES: [Place; 2] = [
         id: "nav-discover",
         icon: "compass-01",
         name: crate::i18n::tr_key("Browse"),
-        line: crate::i18n::tr_key("Mods, packs and shaders"),
         page: Page::Discover,
     },
     Place {
         id: "nav-skins",
         icon: "t-shirt",
         name: crate::i18n::tr_key("Skins"),
-        line: crate::i18n::tr_key("Your look and cape"),
         page: Page::Skins,
     },
 ];
@@ -182,7 +178,7 @@ impl Launcher {
             }))
     }
 
-    /// The places at the foot: Browse and Skins, each its name over what it holds, then the
+    /// The places at the foot: Browse and Skins, then the
     /// button that folds or opens the sidebar (Ctrl+B does the same).
     pub(super) fn places(&mut self, open: f32, cx: &mut Context<Self>) -> Div {
         let active = self.ui.page.active_tab();
@@ -277,7 +273,7 @@ fn fold_row(
         )
 }
 
-/// A place's row: its icon in the accent's ink, its name over its line and an arrow, all but
+/// A place's row: its icon in the accent's ink, its name and an arrow, all but
 /// the icon fading as the sidebar folds; folded, the name is its tooltip.
 fn place_row(place: &Place, open: f32, selected: bool, rule: bool) -> Stateful<Div> {
     let p = palette();
@@ -291,30 +287,18 @@ fn place_row(place: &Place, open: f32, selected: bool, rule: bool) -> Stateful<D
             div()
                 .flex_1()
                 .min_w_0()
-                .flex()
-                .flex_col()
-                .child(
-                    div()
-                        .truncate()
-                        .text_size(px(tokens::BODY))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(p.chrome_text))
-                        .child(tr(place.name)),
-                )
-                .child(
-                    div()
-                        .truncate()
-                        .text_size(px(tokens::CAPTION))
-                        .text_color(rgb(p.chrome_muted))
-                        .child(tr(place.line)),
-                ),
+                .truncate()
+                .text_size(px(tokens::BODY))
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(p.chrome_text))
+                .child(tr(place.name)),
         )
         .child(crate::widgets::icons::line(
             "arrow-right-01",
             14.,
             crate::widgets::focus::c(p.chrome_muted),
         ));
-    fold_row(place.id, PLACE, open, icon, label)
+    fold_row(place.id, SLIM, open, icon, label)
         .reach()
         .when(rule, |d| d.border_t_1().border_color(rgb(p.divider)))
         .when(selected, |d| d.bg(rgb(p.selected)))

@@ -29,11 +29,10 @@ fn a_long_proxy_shows_whole_in_a_wide_window_and_the_settings_view_sizes_its_box
 
 #[test]
 fn the_launcher_row_says_what_its_check_found() {
-    let now = Some(Instant::now());
     // A failure is shown as one and is retryable (the row keeps its button); it is never
-    // passed off as up to date, even right after a check.
+    // passed off as up to date.
     let raw = "No connection: https://api.github.com/repos/sunrise-org/sunrise-launcher/releases?per_page=100 Dns Failed: resolve dns name 'api.github.com:443', and Sunrise's mirror of GitHub couldn't help either (http://127.0.0.1:40319/repos/x answered 500)";
-    let (line, bad) = launcher_check_line(Some(raw), now, true);
+    let (line, bad) = launcher_check_line(Some(raw), true);
     assert!(bad);
     for leaked in ["http", "127.0.0.1", "40319", "api.github.com", "500", "Dns"] {
         assert!(!line.contains(leaked), "{leaked} in {line}");
@@ -50,16 +49,8 @@ fn the_launcher_row_says_what_its_check_found() {
         "{logged}"
     );
     assert_eq!(
-        launcher_check_line(None, now, true),
-        ("Up to date · checked just now".into(), false)
-    );
-    let long_ago = Instant::now().checked_sub(Duration::from_secs(120));
-    assert_eq!(
-        launcher_check_line(None, long_ago, true),
+        launcher_check_line(None, true),
         ("Up to date".into(), false)
     );
-    assert_eq!(
-        launcher_check_line(None, None, false),
-        (String::new(), false)
-    );
+    assert_eq!(launcher_check_line(None, false), (String::new(), false));
 }

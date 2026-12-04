@@ -152,13 +152,6 @@ impl Launcher {
                     .when(follows_this, |d| d.bg(rgb(p.selected)))
                     .hover(move |d| d.bg(rgb(p.hover)))
                     .child(div().flex_1().min_w_0().truncate().child(tr("Newest")))
-                    .child(
-                        div()
-                            .flex_none()
-                            .text_size(px(tokens::SMALL))
-                            .text_color(rgb(p.muted))
-                            .child(tr("always")),
-                    )
                     .children(
                         follows_this.then(|| {
                             crate::widgets::icons::line("tick-02", 16., rgb(p.accent).into())

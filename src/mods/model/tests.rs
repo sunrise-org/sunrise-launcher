@@ -539,11 +539,10 @@ fn every_row_fills_the_same_columns_whatever_it_has_to_say() {
     );
     let row = |id: &str| r.iter().find(|r| r.id == id && r.local.is_some()).unwrap();
 
-    // Every row has a kind and a version for the same two columns.
+    // Every row has a version for its column.
     for row in &r {
         let cells = cells(row, None, None);
         assert_eq!(cells.version, row.version);
-        assert_eq!(cells.kind, row.make.map_or("", Make::label));
     }
     // A mod that needs an update keeps the switch's place, and its status opens the popover:
     // no file or type name in the label or the tooltip.

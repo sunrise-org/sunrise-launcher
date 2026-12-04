@@ -376,7 +376,7 @@ impl Launcher {
     }
 
     /// What a channel's row says after its name: the build it is pinned to (`pin`), else how old
-    /// the channel's build `tag` is, else that it has none yet.
+    /// the channel's build `tag` is, else nothing.
     fn row_age(&self, pin: Option<&String>, tag: Option<&String>) -> String {
         match (pin, tag) {
             (Some(pin), _) => self.version_label(pin),
@@ -384,7 +384,7 @@ impl Launcher {
                 .build_age(tag)
                 .or_else(|| channel_build(tag).map(|(_, version)| version))
                 .unwrap_or_default(),
-            (None, None) => tr("none yet").into(),
+            (None, None) => String::new(),
         }
     }
 

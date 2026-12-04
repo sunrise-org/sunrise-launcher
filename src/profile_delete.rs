@@ -260,18 +260,17 @@ impl Launcher {
                 .child(
                     div()
                         .text_color(rgb(palette().muted))
-                        .child(tr("This profile and its worlds and mods will move to the Trash. You can restore it from there.")),
+                        .child(tr("Moves to the Trash, where you can restore it.")),
                 )
-                .child(div().text_size(px(tokens::SMALL)).text_color(rgb(palette().muted)).child(crate::selectable::selectable(trf(
-                    "If you restore it from the Trash, move the restored folder back to {folder} in your game folder.",
-                    &[("folder", &target.work.strip_prefix(backend::game_home()).unwrap_or(&target.work).to_string_lossy())],
-                ))))
                 .child(
                     footer()
                         .child(close("profile-delete-cancel", tr("Cancel"), cx))
                         .child(
-                            crate::widgets::button::danger("profile-delete-confirm", tr("Delete profile"))
-                                .on_click(cx.listener(|this, _, _, cx| this.delete_profile(cx))),
+                            crate::widgets::button::danger(
+                                "profile-delete-confirm",
+                                tr("Delete profile"),
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| this.delete_profile(cx))),
                         ),
                 ),
             Action::Deleting(name) => {
@@ -292,26 +291,26 @@ impl Launcher {
                 error,
                 details,
                 ..
-            } => body
-                .child(title(heading.clone()))
-                .children(message.clone().map(crate::selectable::selectable))
-                .children(details.then(|| details_box("profile-delete-error", error.clone())))
-                .child(
-                    footer()
-                        .child(
-                            secondary("profile-delete-details", details_label(*details)).on_click(
-                                cx.listener(|this, _, _, cx| {
-                                    if let Some(Action::Problem { details, .. }) =
-                                        &mut this.ui.sheets.profile_action
-                                    {
-                                        *details = !*details;
-                                    }
-                                    cx.notify();
-                                }),
-                            ),
-                        )
-                        .child(close("profile-delete-close", tr("Close"), cx)),
-                ),
+            } => {
+                body.child(title(heading.clone()))
+                    .children(message.clone().map(crate::selectable::selectable))
+                    .children(details.then(|| details_box("profile-delete-error", error.clone())))
+                    .child(
+                        footer()
+                            .child(
+                                secondary("profile-delete-details", details_label(*details))
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        if let Some(Action::Problem { details, .. }) =
+                                            &mut this.ui.sheets.profile_action
+                                        {
+                                            *details = !*details;
+                                        }
+                                        cx.notify();
+                                    })),
+                            )
+                            .child(close("profile-delete-close", tr("Close"), cx)),
+                    )
+            }
         };
         Some(modal_frame(
             "profile-delete-sheet",

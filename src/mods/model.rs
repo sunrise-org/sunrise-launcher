@@ -263,8 +263,6 @@ pub(super) enum RowAction {
 /// nothing in a row moves with what another row says.
 #[derive(Clone, Debug, PartialEq)]
 pub(super) struct Cells {
-    /// "Native" or "Content"; empty when the registry doesn't say.
-    pub(super) kind: &'static str,
     pub(super) version: String,
     pub(super) status: Option<Status>,
     /// The status opens the "needs an update" popover.
@@ -419,7 +417,6 @@ pub(super) fn cells(row: &Row, error: Option<&str>, building: Option<&BuildState
         .collect::<Vec<_>>()
         .join("\n");
     Cells {
-        kind: row.make.map_or("", Make::label),
         version: row.version.clone(),
         status: said.into_iter().next().map(|first| Status { tip, ..first }),
         popover,

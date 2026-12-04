@@ -255,8 +255,7 @@ impl Launcher {
             .gap(px(2.))
             .child(caption(tr("Installing into")))
             .child(self.profile_picker_named(cx))
-            .child(caption(tr("Browse")).pt(px(14.)))
-            .child(kinds)
+            .child(kinds.mt(px(14.)))
             .child(self.installed_link(tab, cx))
             .into_any_element()
     }
@@ -404,7 +403,7 @@ impl Launcher {
 
     /// The profile Mods are added to, as a dropdown over the profiles.
     fn profile_picker(&self, cx: &mut Context<Self>) -> Div {
-        self.install_profile_menu(true, cx)
+        self.install_profile_menu(cx)
     }
 
     /// The profile picker as the filter column shows it, under "Installing into": the name alone.
@@ -419,30 +418,21 @@ impl Launcher {
             .selected_exact_build()
             .as_deref()
             .map(|b| crate::sheets::build_name(b).into());
-        let menu = self.install_profile_dropdown(false, cx).fill();
+        let menu = self.install_profile_dropdown(cx).fill();
         match mark {
             Some(mark) => menu.mark(mark, build).build(),
             None => menu.build(),
         }
     }
 
-    /// The menu of profiles to install into; `adding` says "Adding to …" on its face.
-    fn install_profile_menu(&self, adding: bool, cx: &mut Context<Self>) -> Div {
-        self.install_profile_dropdown(adding, cx)
-            .max_width(240.)
-            .build()
+    /// The menu of profiles to install into.
+    fn install_profile_menu(&self, cx: &mut Context<Self>) -> Div {
+        self.install_profile_dropdown(cx).max_width(240.).build()
     }
 
     /// The dropdown of profiles to install into, wired but not yet built.
-    fn install_profile_dropdown(&self, adding: bool, cx: &mut Context<Self>) -> Dropdown {
+    fn install_profile_dropdown(&self, cx: &mut Context<Self>) -> Dropdown {
         let selected = self.selected_instance().map(|i| i.id.clone());
-        let face = move |name: &str| {
-            if adding {
-                trf("Adding to {profile}", &[("profile", name)])
-            } else {
-                name.to_owned()
-            }
-        };
         let (items, picks): (Vec<Item>, Vec<Pick>) = self
             .instances
             .list
@@ -450,11 +440,11 @@ impl Launcher {
             .map(|instance| {
                 let picked = instance.clone();
                 let on = selected.as_deref() == Some(instance.id.as_str());
-                let shown = face(&if on {
+                let shown = if on {
                     self.adding_to_name()
                 } else {
                     instance.name.clone()
-                });
+                };
                 (
                     Item::new(instance.name.clone()).current(on).shown(shown),
                     Box::new(move |this: &mut Launcher| this.select_instance(&picked)) as Pick,

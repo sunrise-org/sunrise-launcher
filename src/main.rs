@@ -198,7 +198,6 @@ struct Launcher {
     updates: Updates,
     checked: Option<Instant>,
     checking_updates: bool,
-    launcher_checked_now: Option<Instant>,
     self_update: SelfUpdate,
     restart_for_launcher_update: bool,
     /// An explicit same-build repair must not select or prune a build.

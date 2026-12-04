@@ -72,7 +72,7 @@ impl Launcher {
         let world = rows(vec![
             row(
                 tr("Game mode"),
-                format!("{} {live}", tr("For players who join for the first time.")),
+                live,
                 self.host_choice("world.game_mode", &MODES, cx),
             ),
             row(
@@ -82,52 +82,36 @@ impl Launcher {
             ),
             row(
                 tr("Players can hurt each other (PvP)"),
-                tr(if running {
-                    "A rule of the world. Applies at once."
+                if running {
+                    ""
                 } else {
-                    "A rule of the world: start the server to change it."
-                }),
+                    tr("Start the server to change it.")
+                },
                 div().child(pvp),
             ),
         ]);
         let server = rows(vec![
-            row(
-                tr("Message in the server list"),
-                format!(
-                    "{} {later}",
-                    tr("What players see under the server's name (the MOTD).")
-                ),
-                motd,
-            ),
+            row(tr("Message in the server list"), later, motd),
             row(
                 tr("Most players at once"),
-                format!("{} {later}", tr("Operators can always join.")),
+                later,
                 self.host_stepper("server.max_players", 1..=100, cx),
             ),
             row(
                 tr("View distance"),
-                format!(
-                    "{} {later}",
-                    tr("How far players see, in chunks (2 to 32). Lower is lighter.")
-                ),
+                format!("{} {later}", tr("In chunks (2 to 32).")),
                 self.host_stepper("server.view_distance", 2..=32, cx),
             ),
             row(
                 tr("Simulation distance"),
-                format!(
-                    "{} {later}",
-                    tr("How far from players crops grow and mobs move, in chunks.")
-                ),
+                format!("{} {later}", tr("In chunks.")),
                 self.host_stepper("server.simulation_distance", 2..=32, cx),
             ),
             row(
                 tr("Port"),
                 match port_error {
                     Some(e) => tr(e).to_string(),
-                    None => format!(
-                        "{} {later}",
-                        tr("1024 to 65535. Friends type it after the address unless it's 25565.")
-                    ),
+                    None => format!("{} {later}", tr("1024 to 65535.")),
                 },
                 port,
             ),

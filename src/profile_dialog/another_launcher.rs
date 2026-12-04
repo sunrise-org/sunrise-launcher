@@ -328,7 +328,7 @@ impl Launcher {
             );
         let grid = self.import_grid(from, options, &shown, cx);
         let mods = match from.contents.mods {
-            0 => tr("Mods aren't imported: other launchers' mods don't run in Sunrise.").to_owned(),
+            0 => tr("Mods aren't imported.").to_owned(),
             n => trf(
                 "Mods aren't imported: other launchers' mods don't run in Sunrise ({count} left behind).",
                 &[("count", &n.to_string())],

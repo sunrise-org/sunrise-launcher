@@ -161,40 +161,27 @@ impl Launcher {
     ) -> Div {
         let p = palette();
         let card = self.action_card_for(vp, action, installed_id, controls, cx);
-        let mut facts = vec![Fact {
-            label: tr("In-game ID"),
-            value: div()
-                .font_family(crate::theme::MONO)
-                .child(crate::selectable::selectable(vp.mod_id.clone())),
-            full: None,
-        }];
+        let mut facts = Vec::new();
         if !vp.updated.is_empty() {
             facts.push(Fact::text(tr("Updated"), updated_ago(&vp.updated)));
         }
         if !vp.license.is_empty() {
             facts.push(Fact::text(tr("Licence"), vp.license.clone()));
         }
-        let mut kind = vp.make.label().to_owned();
         if let Some(category) = vp.categories.first() {
-            kind = format!(
-                "{kind} · {}",
-                sunrise_launcher::browser::details::category_label(category)
-            );
+            facts.push(Fact::text(
+                tr("Category"),
+                sunrise_launcher::browser::details::category_label(category),
+            ));
         }
-        facts.push(Fact::text(tr("Kind"), kind));
         // Who reviewed it, and where its code lives, as facts like the rest.
         facts.push(Fact {
             label: tr("Reviewed"),
-            value: div()
-                .flex()
-                .items_center()
-                .gap(px(6.))
-                .child(crate::widgets::icons::line(
-                    "shield-check",
-                    15.,
-                    c(p.success),
-                ))
-                .child(crate::selectable::selectable(tr("By Sunrise"))),
+            value: div().child(crate::widgets::icons::line(
+                "shield-check",
+                15.,
+                c(p.success),
+            )),
             full: None,
         });
         let repository = link_url(&vp.repository_url).or_else(|| link_url(&vp.source));

@@ -201,14 +201,8 @@ impl Launcher {
         let editable = self.can_edit_packs(&home, kind);
         let query = self.mods_state.have.text().trim().to_lowercase();
         let (detail, empty) = match kind {
-            Kind::Resource => (
-                tr("Higher packs take priority. A pack you turn on goes to the top."),
-                tr("Or drop a .zip on this page."),
-            ),
-            Kind::Shader => (
-                tr("Choose one shader pack at a time, or leave them all off."),
-                tr("Or drop a .zip or .sshader on this page."),
-            ),
+            Kind::Resource => (Some(tr("Higher packs win.")), tr("Or drop a .zip here.")),
+            Kind::Shader => (None, tr("Or drop a .zip here.")),
         };
         let add = secondary("alt-pack-import", tr("Import from file…"));
         let add = if editable {
@@ -236,7 +230,7 @@ impl Launcher {
             .flex()
             .items_center()
             .gap(px(14.))
-            .child(div().flex_1().min_w_0().child(muted(detail)))
+            .child(div().flex_1().min_w_0().children(detail.map(muted)))
             .child(open.flex_none())
             .child(add.flex_none());
         let items: Vec<_> = match kind {

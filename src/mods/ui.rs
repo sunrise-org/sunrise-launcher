@@ -168,11 +168,9 @@ fn downloads_mark(n: u64) -> Div {
         .child(super::model::count_short(n))
 }
 
-/// A tile's foot for a mod that fits: a green dot and the version, then what kind of mod it is
-/// and, when the registry counts them, its downloads. The words truncate when crowded; the
-/// count stays whole.
-pub(super) fn fit_foot(version: &str, kind: &str, downloads: Option<u64>) -> Div {
-    let text = format!("{version} · {kind}");
+/// A tile's foot for a mod that fits: a green dot and the version then, when the registry counts
+/// them, its downloads. The version truncates when crowded; the count stays whole.
+pub(super) fn fit_foot(version: &str, downloads: Option<u64>) -> Div {
     div()
         .flex()
         .items_center()
@@ -186,7 +184,7 @@ pub(super) fn fit_foot(version: &str, kind: &str, downloads: Option<u64>) -> Div
                 .rounded_full()
                 .bg(c(palette().success)),
         )
-        .child(div().min_w_0().truncate().child(text))
+        .child(div().min_w_0().truncate().child(version.to_owned()))
         .children(downloads.map(downloads_mark))
 }
 

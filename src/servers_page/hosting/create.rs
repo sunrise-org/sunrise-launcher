@@ -241,8 +241,7 @@ impl Launcher {
                 items.push(last.rule_after());
             }
         }
-        let mut import =
-            Item::new(tr("Import a world file…")).sub(tr("A .zip of a world, or a world folder"));
+        let mut import = Item::new(tr("Import a world file…"));
         if let WorldChoice::Import(path) = &world {
             let name = path.file_name().map_or_else(
                 || path.display().to_string(),
@@ -272,13 +271,8 @@ impl Launcher {
         );
         let under = match world {
             WorldChoice::New => Some(
-                self.create_field(
-                    Field::Seed,
-                    tr("Seed (optional: leave empty for a random world)"),
-                    FIELD_WIDTH,
-                    cx,
-                )
-                .into_any_element(),
+                self.create_field(Field::Seed, tr("Seed (optional)"), FIELD_WIDTH, cx)
+                    .into_any_element(),
             ),
             WorldChoice::Copy(_) => Some(
                 hint(tr(
@@ -346,7 +340,8 @@ impl Launcher {
 
     /// What the dialog says (the job's last line, a problem, the EULA reminder), then the foot:
     /// the existing-folder link, and Cancel and Create. Create is dimmed, with the reason as its
-    /// tooltip, while the EULA is unticked or there is no build to make the server with.
+    /// tooltip, while there is no build to make the server with, and dimmed while the EULA is
+    /// unticked.
     fn create_footer(&mut self, eula: bool, eula_missing: bool, cx: &mut Context<Self>) -> Div {
         let creating = self.servers.creating;
         // Only without a selected build can there be nothing to make a server with.
@@ -418,12 +413,8 @@ impl Launcher {
         );
         let why_not: Option<String> = if creating {
             None
-        } else if let Some(p) = &blocked {
-            Some(p.message.to_string())
-        } else if !eula {
-            Some(tr("Tick the EULA box to create the server.").to_string())
         } else {
-            None
+            blocked.as_ref().map(|p| p.message.to_string())
         };
         let go = self.host_primary(
             "host-create-go",

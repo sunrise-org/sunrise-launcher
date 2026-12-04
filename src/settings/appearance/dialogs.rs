@@ -120,10 +120,7 @@ impl Launcher {
         let (found, count) = match &decoded {
             Some(Ok(themes)) => (Some(theme_list("alt-import", themes)), themes.len()),
             Some(Err(why)) => (Some(self.dialog_problem(why.text())), 0),
-            None => (
-                Some(hint(tr("Paste a theme code to see the themes in it."))),
-                0,
-            ),
+            None => (None, 0),
         };
         let label = if count > 0 {
             trf("Import {count}", &[("count", &count.to_string())])

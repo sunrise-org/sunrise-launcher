@@ -92,11 +92,6 @@ impl Launcher {
             if !found.is_empty() {
                 let cards = self.saved_server_list(listed, &query, &order, cx);
                 items = items.child(section(tr("Your servers"), cards));
-            } else if none_saved && query.is_empty() {
-                items = items.child(section(
-                    tr("Your servers"),
-                    crate::home::muted(tr("Servers you join or add show up here.")),
-                ));
             }
             items.children(hosted)
         };

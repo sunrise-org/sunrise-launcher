@@ -98,7 +98,7 @@ impl Launcher {
         let reduced = self.settings.reduced_graphics();
         row(
             tr("Reduced graphics"),
-            tr("Keeps the Home banner's scene and the cat still. Also reduces motion in the launcher."),
+            tr("Stills the Home scene and cat, and reduces motion."),
             div().child(
                 switch("alt-reduced-graphics", reduced)
                     .seen()
@@ -175,49 +175,52 @@ impl Launcher {
     /// The themes folder: opening it, and reading it again.
     fn folder_row(&mut self, cx: &mut Context<Self>) -> Div {
         self.wide_row(
-                tr("Themes folder"),
-                tr("A theme is a folder with a theme.toml: up to nine colours and one picture. Reload reads the folder again."),
-                div()
-                    .child(
-                        secondary("alt-themes-folder", tr("Open themes folder")).on_click(
-                            cx.listener(|this, _: &ClickEvent, _, cx| {
-                                let dir = theme_files::dir();
-                                // A link there is not the launcher's folder: never opened
-                                // or made through.
-                                if theme_files::root_linked(&dir) {
-                                    this.ui.settings.appearance.error = Some(format!(
-                                        "{}: {}",
-                                        dir.display(),
-                                        theme_files::Reason::Linked(crate::i18n::tr_key("folder")).text()
-                                    ));
-                                    cx.notify();
-                                    return;
-                                }
-                                match std::fs::create_dir_all(&dir) {
-                                    Ok(()) => crate::toast::open(cx, &dir),
-                                    Err(e) => {
-                                        this.ui.settings.appearance.error =
-                                            Some(format!("{}: {e}", dir.display()))
-                                    }
-                                }
+            tr("Themes folder"),
+            tr("Drop theme folders here, then Reload."),
+            div()
+                .child(
+                    secondary("alt-themes-folder", tr("Open themes folder")).on_click(cx.listener(
+                        |this, _: &ClickEvent, _, cx| {
+                            let dir = theme_files::dir();
+                            // A link there is not the launcher's folder: never opened
+                            // or made through.
+                            if theme_files::root_linked(&dir) {
+                                this.ui.settings.appearance.error = Some(format!(
+                                    "{}: {}",
+                                    dir.display(),
+                                    theme_files::Reason::Linked(crate::i18n::tr_key("folder"))
+                                        .text()
+                                ));
                                 cx.notify();
-                            }),
-                        ),
-                    )
-                    .child(secondary("alt-themes-reload", tr("Reload")).on_click(cx.listener(
+                                return;
+                            }
+                            match std::fs::create_dir_all(&dir) {
+                                Ok(()) => crate::toast::open(cx, &dir),
+                                Err(e) => {
+                                    this.ui.settings.appearance.error =
+                                        Some(format!("{}: {e}", dir.display()))
+                                }
+                            }
+                            cx.notify();
+                        },
+                    )),
+                )
+                .child(
+                    secondary("alt-themes-reload", tr("Reload")).on_click(cx.listener(
                         |this, _: &ClickEvent, window, cx| {
                             this.appearance_reload(window);
                             cx.notify();
                         },
-                    ))),
-            )
+                    )),
+                ),
+        )
     }
 
     fn cat_row(&mut self, cx: &mut Context<Self>) -> Div {
         let cat = self.settings.show_cat();
         row(
             tr("Show the cat"),
-            tr("It visits Home now and then. It stays away while motion is reduced."),
+            "",
             // On, the switch runs from the pointer (a keyboard still turns it off).
             crate::widgets::shy_switch::wrap(
                 "alt-cat-toggle",
@@ -250,32 +253,13 @@ impl Launcher {
             .is_some_and(|path| {
                 appearance::behind_home(&self.settings, &data) == Behind::Personal(path.clone())
             });
-        let behind = if unshown {
-            appearance::behind_without_own(&self.settings)
-        } else {
-            appearance::behind_home(&self.settings, &data)
-        };
         let lost = appearance::background_lost(&self.settings, &data);
-        let source = match &behind {
-            Behind::Plain => tr("Off: the Home banner is plain."),
-            Behind::Personal(_) => tr("Your picture, in the Home banner."),
-            Behind::Theme(_) => tr("The theme's picture, in the Home banner."),
-            Behind::Scene => tr("The theme's scene."),
-        };
         let about = if unshown {
-            format!(
-                "{} {}",
-                source,
-                tr("The picture you chose can't be shown; choose it again or use the theme's.")
-            )
+            tr("The picture you chose can't be shown; choose it again or use the theme's.")
         } else if lost {
-            format!(
-                "{} {}",
-                source,
-                tr("The picture you chose is no longer there; choose it again or use the theme's.")
-            )
+            tr("The picture you chose is no longer there; choose it again or use the theme's.")
         } else {
-            source.to_string()
+            ""
         };
         let choose = secondary("alt-background-choose", tr("Choose picture…")).on_click(
             cx.listener(|_, _: &ClickEvent, window, cx| {

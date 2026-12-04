@@ -282,10 +282,10 @@ impl Setup {
         match &self.stage {
             Stage::Welcome if self.mode == Mode::Install => {
                 body = body
-                    .child(text(night::UI, c(n.ink_soft)).child(
-                        tr("Installs Sunrise Launcher for this account. No administrator needed.")
-                        .to_string(),
-                    ))
+                    .child(
+                        text(night::UI, c(n.ink_soft))
+                            .child(tr("Installs for this account.").to_string()),
+                    )
                     .child(self.folder_row())
                     .child(self.toggle(
                         "desktop",
@@ -306,9 +306,11 @@ impl Setup {
                                     tr("Change…"),
                                     Look::new(Style::Ghost, Size::Medium),
                                 )
-                                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                    this.choose_folder(cx)
-                                })),
+                                .on_click(
+                                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                                        this.choose_folder(cx)
+                                    }),
+                                ),
                             )
                             .child(
                                 button(
@@ -320,26 +322,23 @@ impl Setup {
                                     },
                                     Look::new(Style::Primary, Size::Medium).icon("download-04"),
                                 )
-                                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                    this.start(cx)
-                                })),
+                                .on_click(
+                                    cx.listener(|this, _: &ClickEvent, _, cx| this.start(cx)),
+                                ),
                             ),
                     );
             }
             Stage::Welcome => {
                 body = body
-                    .child(text(night::UI, c(n.ink_soft)).child(
-                        tr("Removes Sunrise Launcher from this computer. Your worlds and the game's folder stay.")
-                        .to_string(),
-                    ))
+                    .child(
+                        text(night::UI, c(n.ink_soft))
+                            .child(tr("Removes the launcher. Your worlds stay.").to_string()),
+                    )
                     .child(self.toggle(
                         "data",
                         self.options.remove_data,
                         tr("Also delete the launcher's data").to_string(),
-                        Some(
-                            tr("Game builds, servers made in the launcher, settings, skins.")
-                                .to_string(),
-                        ),
+                        None,
                         |o| o.remove_data = !o.remove_data,
                         cx,
                     ))
@@ -350,17 +349,12 @@ impl Setup {
                             .justify_end()
                             .gap(px(12.))
                             .child(
-                                secondary("cancel",
-                                    tr("Cancel"))
+                                secondary("cancel", tr("Cancel"))
                                     .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.quit())),
                             )
-                            .child(
-                                primary("go",
-                                    tr("Uninstall"))
-                                    .on_click(
-                                        cx.listener(|this, _: &ClickEvent, _, cx| this.start(cx)),
-                                    ),
-                            ),
+                            .child(primary("go", tr("Uninstall")).on_click(
+                                cx.listener(|this, _: &ClickEvent, _, cx| this.start(cx)),
+                            )),
                     );
             }
             Stage::Working { step, fraction } => {

@@ -481,38 +481,36 @@ impl Launcher {
     }
 
     /// Where the scope's packs come from, and under it the note every pack found shares.
-    fn pack_from(&self, scope: Scope, shared: Option<&str>, cx: &mut Context<Self>) -> AnyElement {
-        let from: AnyElement = match scope {
-            Scope::Data => self.data_pack_line(cx),
-            Scope::Shader => muted(tr(
-                "From Sunrise's registry and Modrinth, into this profile's shader packs.",
-            ))
-            .into_any_element(),
-            Scope::Resource => {
-                muted(tr("From Modrinth, into this profile's resource packs.")).into_any_element()
-            }
-        };
+    fn pack_from(
+        &self,
+        scope: Scope,
+        shared: Option<&str>,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let from = (scope == Scope::Data).then(|| self.data_pack_line(cx));
         let Some(note) = shared else {
             return from;
         };
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(4.))
-            .child(from)
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .gap(px(6.))
-                    .child(crate::widgets::icons::line(
-                        "information-circle",
-                        14.,
-                        c(palette().muted),
-                    ))
-                    .child(muted(note.to_owned())),
-            )
-            .into_any_element()
+        Some(
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(4.))
+                .children(from)
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(crate::widgets::icons::line(
+                            "information-circle",
+                            14.,
+                            c(palette().muted),
+                        ))
+                        .child(muted(note.to_owned())),
+                )
+                .into_any_element(),
+        )
     }
 
     /// Packs › Discover: the header Mods has, the three kinds, where they come from, then the
@@ -541,8 +539,8 @@ impl Launcher {
         // Wide, the search stands in the page's band and the sort at the head of the results;
         // narrow, both are in the filter row.
         let (band, filter_row, from) = if wide {
-            let head = results_head(Some(from), self.pack_sort_menu(cx)).into_any_element();
-            (Some(band_search(search)), None, head)
+            let head = results_head(from, self.pack_sort_menu(cx)).into_any_element();
+            (Some(band_search(search)), None, Some(head))
         } else {
             (
                 Some(band_search(search)),
@@ -574,7 +572,7 @@ impl Launcher {
             .children(filter_row)
             // Where the packs come from heads the results, as the count line does on Mods, so
             // the filter column stands at the same height on every kind.
-            .child(from)
+            .children(from)
             .child(list);
         if !wide {
             return page.child(results).into_any_element();
@@ -608,7 +606,7 @@ impl Launcher {
         };
         if self.mods_state.packs.results.is_empty() {
             return match failure {
-                Some(error) => self.pack_failure(&error, false, cx).into_any_element(),
+                Some(error) => self.pack_failure(&error, cx).into_any_element(),
                 None => muted(tr("Nothing found. Try another search.")).into_any_element(),
             };
         }
@@ -618,16 +616,15 @@ impl Launcher {
                 .flex()
                 .flex_col()
                 .gap(px(14.))
-                .child(self.pack_failure(&error, true, cx))
+                .child(self.pack_failure(&error, cx))
                 .child(grid)
                 .into_any_element(),
             None => grid,
         }
     }
 
-    /// Why a pack search failed, with Try again. `kept` says the list under it still shows the
-    /// last packs it found.
-    fn pack_failure(&self, error: &str, kept: bool, cx: &mut Context<Self>) -> Div {
+    /// Why a pack search failed, with Try again.
+    fn pack_failure(&self, error: &str, cx: &mut Context<Self>) -> Div {
         card()
             .p(px(20.))
             .flex()
@@ -640,9 +637,6 @@ impl Launcher {
                     .child(tr("Modrinth can't be reached")),
             )
             .child(muted(error.to_owned()))
-            .when(kept, |card| {
-                card.child(muted(tr("Showing the last results.")))
-            })
             .child(
                 secondary("alt-pack-retry", tr("Try again")).on_click(cx.listener(
                     |this, _: &ClickEvent, _, cx| {

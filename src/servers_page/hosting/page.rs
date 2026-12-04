@@ -327,7 +327,7 @@ impl Launcher {
                     &[("every", &every), ("keep", &keep)],
                 )
             } else {
-                tr("Off: only the backups you make.").to_string()
+                String::new()
             },
             div().child(switch("host-auto-backup", auto).on_click(cx.listener(
                 move |this, _: &ClickEvent, _, cx| {
@@ -501,7 +501,7 @@ impl Launcher {
         if self.servers.setting("updates", "keep").is_some() {
             list.push(row(
                 tr("Older versions kept"),
-                tr("Downloaded versions kept besides the one in use and the one an update can go back to."),
+                tr("Extra versions to keep"),
                 self.host_stepper("updates.keep", 0..=5, cx),
             ));
         }

@@ -46,13 +46,13 @@ impl Launcher {
             Step::Choose => (
                 "choose".into(),
                 tr("New profile").into(),
-                tr("How do you want to start?").into(),
+                String::new(),
                 self.start_cards(cx).into_any_element(),
             ),
             Step::Launcher => (
                 "launcher".into(),
                 tr("Import from another launcher").into(),
-                tr("Choose the launcher your profile is in.").into(),
+                String::new(),
                 self.import_launchers(cx),
             ),
             Step::Profiles(n) => self.profiles_part(n, cx),
@@ -71,12 +71,12 @@ impl Launcher {
                     .font_weight(FontWeight::SEMIBOLD)
                     .child(title),
             )
-            .child(
+            .children((!line.is_empty()).then(|| {
                 div()
                     .text_size(px(tokens::LABEL))
                     .text_color(rgb(p.muted))
-                    .child(line),
-            );
+                    .child(line)
+            }));
         // A new step fades in where the last one was.
         let part = div().px(px(24.)).child(body).with_animation(
             ElementId::Name(format!("new-step-{key}").into()),
@@ -128,7 +128,7 @@ impl Launcher {
             "new-start-fresh",
             "plus-sign",
             tr("Start fresh"),
-            tr("Empty, or a copy of a profile you have"),
+            tr("Empty or a copy"),
         )
         .on_click(cx.listener(|this, _, _, cx| {
             if let Some(d) = this.instances.dialog.as_mut() {
@@ -142,7 +142,7 @@ impl Launcher {
             "new-start-import",
             "download-04",
             tr("Import from another launcher"),
-            tr("Worlds, options and packs"),
+            "",
         )
         .on_click(cx.listener(|this, _, _, cx| {
             if let Some(d) = this.instances.dialog.as_mut() {
@@ -216,7 +216,7 @@ impl Launcher {
         let line = match &found {
             None => tr("Looking for profiles…").to_owned(),
             Some(all) if all.is_empty() => tr("Nothing to import here.").to_owned(),
-            Some(_) => tr("Choose a profile to import.").to_owned(),
+            Some(_) => tr("Pick a profile").to_owned(),
         };
         let body = match found {
             None => div()
@@ -528,12 +528,12 @@ fn start_card(id: &'static str, icon: &'static str, title: &str, line: &str) -> 
                         .font_weight(FontWeight::SEMIBOLD)
                         .child(title.to_owned()),
                 )
-                .child(
+                .children((!line.is_empty()).then(|| {
                     div()
                         .text_size(px(tokens::SMALL))
                         .text_color(rgb(p.muted))
-                        .child(line.to_owned()),
-                ),
+                        .child(line.to_owned())
+                })),
         )
 }
 

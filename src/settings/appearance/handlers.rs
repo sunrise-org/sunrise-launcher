@@ -43,17 +43,14 @@ impl Launcher {
             .filter(|e| matches!(e, Entry::Bad { .. }))
             .count();
         state.error = None;
-        state.note = Some(match (entries.len() - bad, bad) {
-            (0, 0) => tr("No themes in the folder yet.").to_string(),
-            (good, 0) => trf(
-                "Read {count} of your themes.",
-                &[("count", &good.to_string())],
-            ),
-            (good, bad) => trf(
+        state.note = match (entries.len() - bad, bad) {
+            (0, 0) => Some(tr("No themes in the folder yet.").to_string()),
+            (_, 0) => None,
+            (good, bad) => Some(trf(
                 "Read {count} of your themes; {bad} can't be used.",
                 &[("count", &good.to_string()), ("bad", &bad.to_string())],
-            ),
-        });
+            )),
+        };
         self.appearance_changed(window);
     }
 }

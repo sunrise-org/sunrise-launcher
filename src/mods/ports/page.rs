@@ -128,11 +128,11 @@ impl Launcher {
                 let fit_badge = port.latest_version.as_ref().map(|ver| {
                     let (label, color) = match port.fit {
                         FitVerdict::Fits => (
-                            trf("{version} · Fits build", &[("version", ver)]),
+                            trf("{version} · Fits", &[("version", ver)]),
                             palette().success,
                         ),
                         FitVerdict::DoesNotFit => (
-                            trf("{version} · Doesn't fit build", &[("version", ver)]),
+                            trf("{version} · Doesn't fit", &[("version", ver)]),
                             palette().muted,
                         ),
                         FitVerdict::Unknown => (
@@ -399,19 +399,7 @@ impl Launcher {
             } else {
                 dim(btn)
             };
-            let fit_note = match alt.fit {
-                FitVerdict::Fits => None,
-                FitVerdict::DoesNotFit => Some(note(tr("Doesn't fit this build"))),
-                FitVerdict::Unknown => Some(note(tr("Not checked for this build yet"))),
-            };
-            box_el = box_el.child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap(px(4.))
-                    .child(control)
-                    .children(fit_note),
-            );
+            box_el = box_el.child(control);
         }
         Some(box_el)
     }

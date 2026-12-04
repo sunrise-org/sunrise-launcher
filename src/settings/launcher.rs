@@ -77,7 +77,7 @@ impl Launcher {
         );
         let proxy = self.wide_row(
             tr("Proxy"),
-            tr("Downloads, sign-ins and updates go through it. Empty means none; HTTPS_PROXY then applies if the launcher was started with one."),
+            tr("Leave empty for none."),
             // Out to the row's right edge, in line with the buttons on the other rows.
             field.w(px(360.)).max_w_full(),
         );
@@ -195,7 +195,6 @@ impl Launcher {
                         .launcher_error
                         .as_ref()
                         .map(backend::LauncherCheckError::message),
-                    self.launcher_checked_now,
                     self.checked.is_some(),
                 )
             };
@@ -244,18 +243,16 @@ impl Launcher {
         let on = self.settings.auto_updates_launcher();
         row(
             tr("Install updates automatically"),
-            tr("A new version downloads in the background and goes in when you close the launcher. The next start runs it."),
-            div().child(
-                switch("alt-auto-update", on).on_click(cx.listener(
-                    move |this, _: &ClickEvent, _, cx| {
-                        this.settings.auto_update_launcher = Some(!on);
-                        this.save_settings();
-                        // A release found before the switch was on has no download yet.
-                        this.start_auto_update();
-                        cx.notify();
-                    },
-                )),
-            ),
+            tr("Installs when you close the launcher."),
+            div().child(switch("alt-auto-update", on).on_click(cx.listener(
+                move |this, _: &ClickEvent, _, cx| {
+                    this.settings.auto_update_launcher = Some(!on);
+                    this.save_settings();
+                    // A release found before the switch was on has no download yet.
+                    this.start_auto_update();
+                    cx.notify();
+                },
+            ))),
         )
     }
 }

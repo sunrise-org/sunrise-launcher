@@ -5,12 +5,10 @@ use super::*;
 #[derive(Clone, Debug, PartialEq)]
 pub(in crate::mods) struct V2Page {
     pub(in crate::mods) id: String,
-    pub(in crate::mods) mod_id: String,
     pub(in crate::mods) name: String,
     pub(in crate::mods) authors: String,
     pub(in crate::mods) summary: String,
     pub(in crate::mods) description: String,
-    pub(in crate::mods) make: Make,
     pub(in crate::mods) categories: Vec<String>,
     /// Verified content-addressed icon path, if valid.
     pub(in crate::mods) icon: Option<String>,
@@ -97,7 +95,7 @@ pub(in crate::mods) fn page(
     local: &LocalFits,
 ) -> Option<V2Page> {
     let p = index.project(id)?;
-    let make = make_of(&p.kind)?;
+    make_of(&p.kind)?;
     let mut sorted: Vec<&Release> = p.releases.iter().collect();
     sorted.sort_by(|a, b| compare_releases_newest_first(a, b));
 
@@ -155,12 +153,10 @@ pub(in crate::mods) fn page(
 
     Some(V2Page {
         id: p.id.clone(),
-        mod_id: p.mod_id.clone(),
         name: p.name.clone(),
         authors: join_authors(p),
         summary: p.summary.clone(),
         description: p.description.clone(),
-        make,
         categories: p.categories.clone(),
         icon: content_addressed_path(&p.id, &p.icon),
         screenshots,
