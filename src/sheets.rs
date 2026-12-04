@@ -128,6 +128,9 @@ pub(crate) struct SheetsState {
     details: bool,
     /// The profile menu's Sunrise Extras flyout is open.
     pub(super) extras_open: bool,
+    /// Counts the pointer's leaves of that row and flyout, so a close timer knows whether the
+    /// pointer came back.
+    pub(super) extras_leaves: u64,
     /// What the Notice sheet says, and the way out it offers.
     notice: String,
     /// The notice's own title when it isn't a problem (`open_info`).

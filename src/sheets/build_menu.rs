@@ -400,8 +400,35 @@ impl Launcher {
         let open = self.ui.sheets.extras_open;
         let on = resolved.extras.iter().filter(|row| row.enabled).count();
         let row = extras_row(on, resolved.extras.len(), open, cx);
-        let flyout = open.then(|| extras_list(resolved.extras, home, cx));
+        let flyout = open.then(|| {
+            extras_list(resolved.extras, home, cx).on_hover(
+                cx.listener(|this, hovered: &bool, _, cx| this.extras_hover(*hovered, cx)),
+            )
+        });
         (row.into_any_element(), flyout)
+    }
+
+    /// The pointer entered or left the Sunrise Extras row or its flyout. The flyout opens at
+    /// once and closes after a short while, unless the pointer is back on either by then, so it
+    /// can cross the gap between them.
+    fn extras_hover(&mut self, hovered: bool, cx: &mut Context<Self>) {
+        self.ui.sheets.extras_leaves += 1;
+        if hovered {
+            self.ui.sheets.extras_open = true;
+            cx.notify();
+            return;
+        }
+        let leaves = self.ui.sheets.extras_leaves;
+        cx.spawn(async move |this, cx| {
+            cx.background_executor().timer(LEAVE_DELAY).await;
+            let _ = this.update(cx, |this, cx| {
+                if this.ui.sheets.extras_leaves == leaves {
+                    this.ui.sheets.extras_open = false;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
     }
 
     /// What a channel's row says after its name: the build it is pinned to (`pin`), else how old
@@ -793,10 +820,7 @@ fn extras_row(on: usize, total: usize, open: bool, cx: &mut Context<Launcher>) -
             14.,
             rgb(if open { p.text } else { p.muted }).into(),
         ))
-        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-            this.ui.sheets.extras_open = !this.ui.sheets.extras_open;
-            cx.notify();
-        }))
+        .on_hover(cx.listener(|this, hovered: &bool, _, cx| this.extras_hover(*hovered, cx)))
 }
 
 fn extras_list(
