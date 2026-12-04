@@ -3219,7 +3219,6 @@
   "REQUIRED LIBRARIES": "REQUIRED LIBRARIES",
   "Required by {mods}": "Required by {mods}",
   "A verified native package file couldn't be copied. The build wasn't installed.": "A verified native package file couldn't be copied. The build wasn't installed.",
-  "SUNRISE EXTRAS": "SUNRISE EXTRAS",
   "Import cancelled.": "Import cancelled.",
   "No Horizon data found to import.": "No Horizon data found to import.",
   "Copy your {items} ({size}) from Horizon. Horizon's own files are never changed.": "Copy your {items} ({size}) from Horizon. Horizon's own files are never changed.",
