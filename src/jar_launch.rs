@@ -66,7 +66,7 @@ pub fn consent(
         &[("count", &jars.len().to_string())],
     );
     let mut detail = tr("Only assets and data are used; Java code is never run. Each file is checked against the manifest's SHA-512.").to_owned();
-    for jar in jars {
+    for jar in &jars {
         detail.push_str("\n\n");
         detail.push_str(&trf(
             "{id} {version}\nSHA-512: {hash}",
@@ -87,8 +87,21 @@ pub fn consent(
         )
     }) {
         Ok(answer) => cx
-            .spawn(async move |_, _| {
-                let _ = reply.send(matches!(answer.await, Ok(1)));
+            .spawn(async move |this, cx| match answer.await {
+                Ok(button) => {
+                    let _ = reply.send(button == 1);
+                }
+                // The window closed before the player answered. A launcher that stays without
+                // it keeps the question and comes back to ask it; Play waits meanwhile.
+                Err(_) => {
+                    let _ = this.update(cx, |launcher, cx| {
+                        if launcher.windowless(cx) {
+                            launcher.hold_prompt(Msg::JarConsent { jars, reply });
+                        } else {
+                            let _ = reply.send(false);
+                        }
+                    });
+                }
             })
             .detach(),
         Err(_) => {
