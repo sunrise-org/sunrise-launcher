@@ -49,6 +49,15 @@ impl Launcher {
         self.build_sub_wait_to_close(cx);
     }
 
+    /// The pointer is on another row of the menu: the extras submenu goes at once.
+    fn extras_close_now(&mut self, cx: &mut Context<Self>) {
+        let sub = &mut self.ui.sheets.build_sub;
+        sub.extras_row = false;
+        if std::mem::take(&mut sub.extras) {
+            cx.notify();
+        }
+    }
+
     /// The keyboard asked for the extras: they open and the first one takes the focus.
     fn extras_open_by_key(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.extras_row_enter(cx);
@@ -335,4 +344,16 @@ fn extras_item(
             }
             cx.notify();
         }))
+}
+
+/// Another row of the profile menu under the pointer closes the extras at once.
+pub(super) fn extras_away(
+    cx: &mut Context<Launcher>,
+) -> impl Fn(&bool, &mut Window, &mut App) + 'static {
+    let view = cx.weak_entity();
+    move |hovered: &bool, _: &mut Window, cx: &mut App| {
+        if *hovered {
+            let _ = view.update(cx, |this, cx| this.extras_close_now(cx));
+        }
+    }
 }

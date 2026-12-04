@@ -508,6 +508,7 @@ impl Launcher {
             glyph("folder-01"),
             tr("Open profile folder").into(),
         )
+        .on_hover(extras::extras_away(cx))
         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
             this.close_sheet();
             crate::toast::open(cx, &home);
@@ -519,6 +520,7 @@ impl Launcher {
             glyph("computer-terminal-01"),
             tr("Launch options…").into(),
         )
+        .on_hover(extras::extras_away(cx))
         .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
             this.open_launch_options(&launch_instance, window, cx);
             cx.notify();
@@ -528,6 +530,7 @@ impl Launcher {
             glyph("pencil-edit-02"),
             tr("Edit profile…").into(),
         )
+        .on_hover(extras::extras_away(cx))
         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
             this.close_sheet();
             this.edit_profile(&instance, cx);
