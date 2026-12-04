@@ -362,16 +362,20 @@ fn an_imported_game_folder_is_arranged_like_the_one_it_joins() {
     put(&staged.join("instances/other/options.txt"), "fov:70\n");
     let launcher = temp.path().join("launcher");
     let joined = temp.path().join("joined");
-    let saved = |folder: &str| serde_json::json!({ "background": joined.join(folder).join("a.png"), "language": "fr" });
+    let saved =
+        |folder: &Path| serde_json::json!({ "background": folder.join("a.png"), "language": "fr" });
     put(&staged.join("screenshots/a.png"), "picture");
     put(
         &launcher.join("settings.json"),
-        &saved("screenshots").to_string(),
+        &saved(&joined.join("screenshots")).to_string(),
     );
     arrange_default_home(&staged, &launcher, &joined).unwrap();
     assert_eq!(
         fs::read_to_string(launcher.join("settings.json")).unwrap(),
-        serde_json::to_string_pretty(&saved("instances/sunrise/screenshots")).unwrap()
+        serde_json::to_string_pretty(&saved(
+            &joined.join("instances").join("sunrise").join("screenshots")
+        ))
+        .unwrap()
     );
     assert_eq!(
         names(&staged),
