@@ -225,23 +225,44 @@ impl Launcher {
             .px(px(6.))
             .cursor_pointer()
             .text_size(px(tokens::LABEL))
-            // As the build menu's rows: the face where its radio is, the name, a quiet detail
-            // on the right, the tick on whoever plays.
-            .child(self.face(&row.uuid, FACE))
-            .child(div().flex_none().max_w(px(140.)).truncate().child(row.name))
+            // The face carries the tick of whoever plays, and a dot at the right edge says
+            // "signed out", so every row ends at the same place and only the name gives way.
             .child(
                 div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_size(px(tokens::SMALL))
-                    .text_color(rgb(p.warning))
-                    .when(row.signed_out, |d| d.child(tr("Signed out"))),
+                    .relative()
+                    .flex_none()
+                    .child(self.face(&row.uuid, FACE))
+                    .children(row.plays.then(|| {
+                        div()
+                            .absolute()
+                            .right(px(-4.))
+                            .bottom(px(-4.))
+                            .size(px(14.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded_full()
+                            .border_2()
+                            .border_color(rgb(p.raised))
+                            .bg(rgb(p.accent))
+                            .child(crate::widgets::icons::line(
+                                "tick-02",
+                                9.,
+                                rgb(p.accent_on).into(),
+                            ))
+                    })),
             )
-            .children(
-                row.plays
-                    .then(|| crate::widgets::icons::line("tick-02", 16., rgb(p.accent_ink).into())),
-            )
+            .child(div().flex_1().min_w_0().truncate().child(row.name))
+            .children(row.signed_out.then(|| {
+                div()
+                    .id(ElementId::named_usize("account-menu-signed-out", n))
+                    .flex_none()
+                    .size(px(8.))
+                    .mr(px(6.))
+                    .rounded_full()
+                    .bg(rgb(p.warning))
+                    .tooltip(crate::widgets::tooltip::tip(tr("Signed out")))
+            }))
             .on_click(cx.listener(move |this, _, _, cx| {
                 this.account_action(Action::PlayAs(play.clone()));
                 cx.notify();
