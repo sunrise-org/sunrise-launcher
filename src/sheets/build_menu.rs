@@ -42,11 +42,17 @@ impl Launcher {
         } else {
             None
         };
-        // While the game runs the chooser only shows the builds: nothing here can switch the
-        // one in use, and the Versions sheet it opens disables its own actions.
+        // While the game runs the chooser only shows builds; Versions disables its own actions.
         let running = self.client.is_some();
-        // Play offers this as Update game, but not while the game runs: the row says it then.
+        // Play's Update game, which a running game hides: the row in use says it instead.
         let update_out = self.game_update().is_some();
+        let with_update = |text: String| {
+            if update_out {
+                trf("{version} · Update available", &[("version", &text)])
+            } else {
+                text
+            }
+        };
         let playing_target = self.profile_target(instance);
         let active_channel = playing_target
             .as_deref()
@@ -133,8 +139,8 @@ impl Launcher {
                 })
             });
             let version = version.map(|version| {
-                if current && update_out {
-                    trf("{version} · Update available", &[("version", &version)])
+                if current {
+                    with_update(version)
                 } else {
                     version
                 }
@@ -173,7 +179,7 @@ impl Launcher {
                 pinned.is_some(),
                 tr("A specific version…").into(),
                 match &pinned {
-                    Some(tag) => build_name(tag),
+                    Some(tag) => with_update(build_name(tag)),
                     None => tr("Pick one build and keep it until you change this.").into(),
                 },
             )
