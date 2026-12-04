@@ -195,7 +195,11 @@ impl Launcher {
             .flex()
             .flex_col()
             .child(title(heading))
-            .child(div().text_size(px(tokens::BODY)).child(lead))
+            .child(
+                div()
+                    .text_size(px(tokens::BODY))
+                    .child(crate::selectable::selectable(lead)),
+            )
             .children((!mods.is_empty()).then_some(list))
             .children(wait_line)
             .children(without.map(muted))

@@ -173,7 +173,7 @@ pub(crate) fn page_head(title: impl Into<SharedString>, actions: Option<AnyEleme
                 .text_size(px(tokens::TITLE))
                 .font_weight(FontWeight::BOLD)
                 .text_color(c(palette().text))
-                .child(title.into()),
+                .child(crate::selectable::selectable(title.into())),
         )
         .children(actions.map(|a| div().flex_none().child(a)))
 }

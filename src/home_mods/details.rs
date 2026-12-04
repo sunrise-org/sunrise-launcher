@@ -209,9 +209,9 @@ impl Launcher {
             .child(
                 div()
                     .text_color(gpui::rgb(crate::paint::palette().muted))
-                    .child(tr(
+                    .child(crate::selectable::selectable(tr(
                         "This pack will move to the Trash. You can restore it from there.",
-                    )),
+                    ))),
             )
             .child(
                 div()

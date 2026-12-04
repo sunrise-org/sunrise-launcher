@@ -341,9 +341,13 @@ impl Launcher {
                 .flex()
                 .flex_col()
                 .child(title(trf("Delete {name}?", &[("name", &world.name)])))
-                .child(div().text_color(rgb(palette().muted)).child(tr(
-                    "This world will move to the Trash. You can restore it from there.",
-                )))
+                .child(
+                    div()
+                        .text_color(rgb(palette().muted))
+                        .child(crate::selectable::selectable(tr(
+                            "This world will move to the Trash. You can restore it from there.",
+                        ))),
+                )
                 .child(
                     div()
                         .flex()
@@ -381,9 +385,13 @@ impl Launcher {
                 .flex()
                 .flex_col()
                 .child(title(trf("Delete {count} worlds?", &[("count", &count)])))
-                .child(div().text_color(rgb(palette().muted)).child(tr(
-                    "These worlds will move to the Trash. You can restore them from there.",
-                )))
+                .child(
+                    div()
+                        .text_color(rgb(palette().muted))
+                        .child(crate::selectable::selectable(tr(
+                            "These worlds will move to the Trash. You can restore them from there.",
+                        ))),
+                )
                 .child(
                     div()
                         .flex()

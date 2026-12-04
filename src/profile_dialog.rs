@@ -386,7 +386,7 @@ impl Launcher {
                 div()
                     .text_size(px(tokens::HEADING))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(tr("New group")),
+                    .child(crate::selectable::selectable(tr("New group"))),
             )
             .child(field.w_full())
             .child(
@@ -435,7 +435,11 @@ impl Launcher {
             .flex_col()
             .gap(px(8.))
             .child(crate::sheets::title(tr("Discard your changes?").into()))
-            .children(message.map(|message| div().text_color(rgb(palette().muted)).child(message)))
+            .children(message.map(|message| {
+                div()
+                    .text_color(rgb(palette().muted))
+                    .child(crate::selectable::selectable(message))
+            }))
             .child(
                 div()
                     .flex()

@@ -323,7 +323,7 @@ impl Launcher {
                 div()
                     .text_size(px(tokens::CAPTION))
                     .text_color(rgb(palette().muted))
-                    .child(tr("Drag to turn")),
+                    .child(crate::selectable::selectable(tr("Drag to turn"))),
             )
     }
 

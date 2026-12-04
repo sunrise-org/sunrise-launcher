@@ -241,7 +241,7 @@ impl Launcher {
                     .text_size(px(tokens::CAPTION))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(palette().muted))
-                    .child(copy.remembered_heading),
+                    .child(crate::selectable::selectable(copy.remembered_heading)),
             )
             .child(
                 div()
@@ -272,7 +272,7 @@ impl Launcher {
                     .text_size(px(tokens::CAPTION))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(warn)
-                    .child(copy.incoming_heading),
+                    .child(crate::selectable::selectable(copy.incoming_heading)),
             )
             .child(
                 div()

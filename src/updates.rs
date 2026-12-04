@@ -627,7 +627,7 @@ impl Launcher {
                         div()
                             .text_size(px(tokens::LABEL))
                             .text_color(rgb(p.muted))
-                            .child(current),
+                            .child(crate::selectable::selectable(current)),
                     ),
             )
             .child(
@@ -639,7 +639,7 @@ impl Launcher {
                     .child(
                         div()
                             .font_weight(FontWeight::SEMIBOLD)
-                            .child(tr("What's new")),
+                            .child(crate::selectable::selectable(tr("What's new"))),
                     )
                     .children(notes.map(crate::selectable::selectable))
                     .child(

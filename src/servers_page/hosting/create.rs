@@ -27,7 +27,7 @@ fn part(label: &'static str, control: impl IntoElement) -> Div {
             div()
                 .text_size(px(tokens::SMALL))
                 .text_color(rgb(palette().muted))
-                .child(tr(label)),
+                .child(crate::selectable::selectable(tr(label))),
         )
         .child(control)
 }
@@ -176,7 +176,9 @@ fn create_eula_line(eula: bool, eula_missing: bool, cx: &mut Context<Launcher>) 
         .child(
             div()
                 .when(eula_missing, |d| d.text_color(rgb(palette().danger)))
-                .child(tr("I agree to the Minecraft EULA")),
+                .child(crate::selectable::selectable(tr(
+                    "I agree to the Minecraft EULA",
+                ))),
         )
         .child(
             div()

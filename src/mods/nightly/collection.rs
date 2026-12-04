@@ -1,5 +1,5 @@
 //! A source collection's page: pick mods to add, with one native consent for the selection.
-use super::super::project::look::{action_column, card, head, muted, section};
+use super::super::project::look::{action_column, card, head, note, section};
 use super::super::project::project_frame;
 use super::*;
 use crate::mods_page::install::{stage_label, SourcePicks};
@@ -100,7 +100,7 @@ impl Launcher {
         let Some((collection, members, ticked, allow_fetch)) = found else {
             return project_frame()
                 .child(header)
-                .child(muted(tr("This collection can't be shown.")))
+                .child(note(tr("This collection can't be shown.")))
                 .into_any_element();
         };
         let icon = sources::SourceIcon::pages(&collection.icon, allow_fetch);
@@ -297,10 +297,10 @@ impl Launcher {
         };
         let action_col = action_column()
             .child(action)
-            .child(muted(tr(
+            .child(note(tr(
                 "Each mod builds from its own repository on this computer. You're asked once, for all of them.",
             )))
-            .child(muted(tr(
+            .child(note(tr(
                 "Adds source code from GitHub. Native mods build when you play.",
             )));
         let mut body: Vec<AnyElement> = Vec::new();

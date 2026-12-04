@@ -216,7 +216,11 @@ impl Launcher {
         };
         body.gap(px(8.))
             .child(title(trf("Delete the group {name}?", &[("name", group)])))
-            .child(div().text_color(rgb(p.muted)).child(what))
+            .child(
+                div()
+                    .text_color(rgb(p.muted))
+                    .child(crate::selectable::selectable(what)),
+            )
             .children(can_trash.then(|| {
                 div()
                     .text_size(px(tokens::SMALL))
@@ -227,9 +231,9 @@ impl Launcher {
                 div()
                     .text_size(px(tokens::SMALL))
                     .text_color(rgb(p.muted))
-                    .child(tr(
+                    .child(crate::selectable::selectable(tr(
                         "The group's other profiles can't be deleted: they stay, with no group.",
-                    ))
+                    )))
             }))
             .child(
                 div()

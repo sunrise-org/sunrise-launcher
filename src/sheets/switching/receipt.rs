@@ -150,13 +150,17 @@ impl Launcher {
             .flex()
             .flex_col()
             .gap(px(5.))
-            .children(changes.held_lines().map(|line| div().child(line)))
+            .children(
+                changes
+                    .held_lines()
+                    .map(|line| div().child(crate::selectable::selectable(line))),
+            )
             .children(removed.iter().map(|row| {
-                div().child(if show {
+                div().child(crate::selectable::selectable(if show {
                     removed_line(row)
                 } else {
                     trf("{mod} was removed.", &[("mod", &row.0)])
-                })
+                }))
             }));
         let body = div()
             .flex()

@@ -15,7 +15,11 @@ fn lead_and_detail(text: &str) -> (Vec<Div>, Option<Div>) {
     };
     let lead: Vec<Div> = paragraphs[..split]
         .iter()
-        .map(|p| div().text_size(px(tokens::LABEL)).child(p.to_string()))
+        .map(|p| {
+            div()
+                .text_size(px(tokens::LABEL))
+                .child(crate::selectable::selectable(p.to_string()))
+        })
         .collect();
     let detail = (split < paragraphs.len()).then(|| {
         let blocks = paragraphs[split..]

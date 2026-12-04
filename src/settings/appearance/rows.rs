@@ -80,10 +80,10 @@ impl Launcher {
                                     div()
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_size(px(tokens::LABEL))
-                                        .child(trf(
+                                        .child(crate::selectable::selectable(trf(
                                             "{folder} can't be used",
                                             &[("folder", folder)],
-                                        )),
+                                        ))),
                                 )
                                 .child(hint(reason.text())),
                         ),
@@ -102,7 +102,6 @@ impl Launcher {
             div().child(
                 switch("alt-reduced-graphics", reduced)
                     .seen()
-                    .tooltip(crate::widgets::tooltip::tip(tr("Reduced graphics")))
                     .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                         this.appearance_change(
                             |s| {

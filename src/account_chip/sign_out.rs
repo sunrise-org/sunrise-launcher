@@ -46,10 +46,14 @@ impl Launcher {
                 "Sign out {name}?",
                 &[("name", &name)],
             )))
-            .child(div().text_color(rgb(palette().muted)).child(trf(
-                "You'll need to sign in again to play as {name}.",
-                &[("name", &name)],
-            )))
+            .child(
+                div()
+                    .text_color(rgb(palette().muted))
+                    .child(crate::selectable::selectable(trf(
+                        "You'll need to sign in again to play as {name}.",
+                        &[("name", &name)],
+                    ))),
+            )
             .child(
                 div()
                     .flex()

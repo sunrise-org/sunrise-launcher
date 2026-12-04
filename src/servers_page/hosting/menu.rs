@@ -312,9 +312,9 @@ impl Launcher {
             .flex()
             .flex_col()
             .child(title(trf("Move {name} to the Trash?", &[("name", name)])))
-            .child(div().text_color(rgb(palette().muted)).child(tr(
+            .child(div().text_color(rgb(palette().muted)).child(crate::selectable::selectable(tr(
                 "Remove this server from Sunrise and move its worlds, settings and backups to the trash.",
-            )))
+            ))))
             .child(
                 div()
                     .flex()

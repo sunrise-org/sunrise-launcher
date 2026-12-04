@@ -50,7 +50,11 @@ fn switch_row((i, id, label, about): Switch, on: bool, cx: &mut Context<Launcher
                 .flex()
                 .flex_col()
                 .gap(px(2.))
-                .child(div().text_size(px(tokens::LABEL)).child(tr(label)))
+                .child(
+                    div()
+                        .text_size(px(tokens::LABEL))
+                        .child(crate::selectable::selectable(tr(label))),
+                )
                 .child(hint(tr(about))),
         )
         .child(
@@ -81,7 +85,7 @@ impl Launcher {
                 div()
                     .text_size(px(tokens::SMALL))
                     .text_color(rgb(palette().muted))
-                    .child(tr(label)),
+                    .child(crate::selectable::selectable(tr(label))),
             )
             .child(field)
             .child(hint(tr(about)))

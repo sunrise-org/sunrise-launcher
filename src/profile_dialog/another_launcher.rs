@@ -290,7 +290,7 @@ impl Launcher {
                 div()
                     .text_size(px(tokens::SMALL))
                     .text_color(rgb(p.muted))
-                    .child(tr("What to import")),
+                    .child(crate::selectable::selectable(tr("What to import"))),
             )
             .child(
                 link(
@@ -373,7 +373,10 @@ impl Launcher {
                     .flex_1()
                     .min_w_0()
                     .truncate()
-                    .child(trf("Importing {name}", &[("name", &job.name)])),
+                    .child(crate::selectable::selectable(trf(
+                        "Importing {name}",
+                        &[("name", &job.name)],
+                    ))),
             )
             .child(
                 secondary(

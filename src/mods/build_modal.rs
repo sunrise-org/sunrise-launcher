@@ -63,7 +63,7 @@ impl Launcher {
                     .flex_col()
                     .gap(px(4.))
                     .child(crate::sheets::title(run.headline()))
-                    .child(muted(trf(
+                    .child(note(trf(
                         "{profile} · Sunrise {build}",
                         &[("profile", &run.profile), ("build", &run.on)],
                     ))),
@@ -112,7 +112,7 @@ impl Launcher {
                 )
                 .children(
                     (run.for_play && !run.stop_requested)
-                        .then(|| muted(tr("The game starts by itself when this is done."))),
+                        .then(|| note(tr("The game starts by itself when this is done."))),
                 )
                 .children(run.first_build.map(|bytes| {
                     note(trf(
@@ -172,14 +172,14 @@ impl Launcher {
                         )),
                 )
                 .children(match &run.end {
-                    Some(End::Stopped(stop)) => Some(muted(stop.summary.clone())),
+                    Some(End::Stopped(stop)) => Some(note(stop.summary.clone())),
                     Some(End::Cancelled) => Some(
-                        div().text_size(px(tokens::LABEL)).child(tr("The game does not start. Build again when you are ready.")),
+                        div().text_size(px(tokens::LABEL)).child(crate::selectable::selectable(tr("The game does not start. Build again when you are ready."))),
                     ),
                     Some(End::Done) if counts.needs_update + counts.failed > 0 => Some(
                         div()
                             .text_size(px(tokens::LABEL))
-                            .child(tr("You can play now. The rest stay installed and come back once they are updated.")),
+                            .child(crate::selectable::selectable(tr("You can play now. The rest stay installed and come back once they are updated."))),
                     ),
                     _ => None,
                 })

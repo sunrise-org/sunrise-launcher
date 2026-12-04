@@ -51,8 +51,6 @@ impl Launcher {
         let count = urls.len().min(PREVIEWS);
         let columns = if self.window_width < 950. { 3 } else { 4 };
         let height = if count == 1 { 220. } else { 104. };
-        // A tile's tooltip would float over its own picture once that is open.
-        let viewing = self.mods_state.viewer.is_some();
         let mut tiles = urls.iter().take(PREVIEWS).enumerate().map(|(i, url)| {
             let photo = self.picture(url, images::GALLERY);
             // No wider than the picture's own shape at the row's height: a wide window would
@@ -62,13 +60,6 @@ impl Launcher {
                 .and_then(super::viewer::picture_size)
                 .map_or(16. / 9., |(w, h)| w.max(1) as f32 / h.max(1) as f32);
             let all = urls.clone();
-            let label = trf(
-                "Picture {number} of {total}",
-                &[
-                    ("number", &(i + 1).to_string()),
-                    ("total", &urls.len().to_string()),
-                ],
-            );
             div()
                 .id(ElementId::named_usize("gallery-picture", i))
                 .reach_edge()
@@ -83,7 +74,6 @@ impl Launcher {
                 .border_color(palette().rule())
                 .bg(palette().card())
                 .overflow_hidden()
-                .when(!viewing, |d| d.tooltip(crate::widgets::tooltip::tip(label)))
                 .children(photo.map(|path| {
                     gpui::img(path)
                         .size_full()

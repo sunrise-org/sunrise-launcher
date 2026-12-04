@@ -33,7 +33,7 @@ impl Launcher {
                     .child(
                         div()
                             .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .child(change.title.clone()),
+                            .child(crate::selectable::selectable(change.title.clone())),
                     )
                     .child(muted(trf(
                         "{disposition} · {reason}",

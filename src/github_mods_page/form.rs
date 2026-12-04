@@ -9,7 +9,7 @@ fn muted(text: &str) -> Div {
     div()
         .text_size(px(tokens::LABEL))
         .text_color(c(palette().muted))
-        .child(text.to_owned())
+        .child(crate::selectable::selectable(text.to_owned()))
 }
 
 /// One way to add a source: a card with its icon, a radio at its top end, and a line of what it
@@ -142,7 +142,13 @@ fn pick_list(pick: &Pick, cx: &mut Context<Launcher>) -> Stateful<Div> {
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .child(name.to_owned()),
                         )
-                        .child(muted(version).flex_none())
+                        .child(
+                            div()
+                                .flex_none()
+                                .text_size(px(tokens::LABEL))
+                                .text_color(c(palette().muted))
+                                .child(version.to_owned()),
+                        )
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                             if let Stage::Pick(pick) = &mut this.github.stage {
                                 pick.toggle(&id);

@@ -225,7 +225,7 @@ fn unreviewed_warning(
             div()
                 .text_size(px(tokens::LABEL))
                 .text_color(c(palette().muted))
-                .child(trust_line),
+                .child(crate::selectable::selectable(trust_line)),
         )
         .child(warning_actions(
             confirm_id,
@@ -292,7 +292,7 @@ fn warning_heading(warn: Hsla, heading: &'static str) -> Div {
                 .text_size(px(tokens::CAPTION))
                 .font_weight(FontWeight::BOLD)
                 .text_color(warn)
-                .child(tr("UNREVIEWED CODE WARNING")),
+                .child(crate::selectable::selectable(tr("UNREVIEWED CODE WARNING"))),
         )
         .child(
             div()

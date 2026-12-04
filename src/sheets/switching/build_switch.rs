@@ -751,15 +751,19 @@ impl Launcher {
                                     .map(String::as_str)
                                     .collect();
                                 names.sort_unstable();
-                                div().child(names.join(", "))
+                                div().child(crate::selectable::selectable(names.join(", ")))
                             }))
                             .children(
-                                show.then(|| question.hold_lines().map(|line| div().child(line)))
-                                    .into_iter()
-                                    .flatten(),
+                                show.then(|| {
+                                    question.hold_lines().map(|line| {
+                                        div().child(crate::selectable::selectable(line))
+                                    })
+                                })
+                                .into_iter()
+                                .flatten(),
                             )
                             .children(question.removed.iter().map(|(name, reason)| {
-                                div().child(if show {
+                                div().child(crate::selectable::selectable(if show {
                                     trf(
                                         "{mod} was taken down: {reason}",
                                         &[("mod", name), ("reason", reason)],
@@ -769,7 +773,7 @@ impl Launcher {
                                         "{mod} was taken down and will be removed.",
                                         &[("mod", name)],
                                     )
-                                })
+                                }))
                             })),
                     )
             });
@@ -797,7 +801,7 @@ impl Launcher {
                                 question
                                     .world_lines()
                                     .into_iter()
-                                    .map(|line| div().child(line)),
+                                    .map(|line| div().child(crate::selectable::selectable(line))),
                             ),
                     )
             });

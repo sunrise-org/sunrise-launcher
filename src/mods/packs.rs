@@ -1,7 +1,7 @@
 //! The selected setup’s local collections. Reading a list never creates its folder. Choosing a
 //! file targets the collection that opened the dialog, even if another setup exists.
 use super::selection::{bar, Gesture, PackOp};
-use super::ui::{c, card, dim, muted};
+use super::ui::{c, card, dim, muted, note};
 use super::*;
 use crate::paint::palette;
 use crate::widgets::button::{primary, secondary};
@@ -456,7 +456,7 @@ impl Launcher {
             )
         });
         if none.is_none() && shown == 0 {
-            list = list.child(muted(tr("No packs match your search.")).p(px(20.)));
+            list = list.child(note(tr("No packs match your search.")).p(px(20.)));
         }
         let count = |on: bool| {
             items

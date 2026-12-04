@@ -430,7 +430,7 @@ impl Launcher {
                     .pb(px(2.))
                     .text_size(px(tokens::SMALL))
                     .text_color(rgb(palette().muted))
-                    .child(tr("Play as")),
+                    .child(crate::selectable::selectable(tr("Play as"))),
             )
             .child(list)
             .child(dropdown::rule())

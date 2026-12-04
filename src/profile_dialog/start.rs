@@ -69,13 +69,13 @@ impl Launcher {
                 div()
                     .text_size(px(tokens::HEADING))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(title),
+                    .child(crate::selectable::selectable(title)),
             )
             .children((!line.is_empty()).then(|| {
                 div()
                     .text_size(px(tokens::LABEL))
                     .text_color(rgb(p.muted))
-                    .child(line)
+                    .child(crate::selectable::selectable(line))
             }));
         // A new step fades in where the last one was.
         let part = div().px(px(24.)).child(body).with_animation(
@@ -703,7 +703,7 @@ fn note(text: impl Into<SharedString>) -> Div {
         .px(px(8.))
         .text_size(px(tokens::LABEL))
         .text_color(rgb(palette().muted))
-        .child(text.into())
+        .child(crate::selectable::selectable(text))
 }
 
 /// Back: one step back.

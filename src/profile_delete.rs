@@ -235,64 +235,65 @@ impl Launcher {
                 cx.notify();
             }))
         };
-        let body = match action {
-            Action::Menu {
-                target,
-                top,
-                button,
-                groups,
-                group,
-                ..
-            } => {
-                return Some(match group {
-                    Some(group) => self.group_actions_menu(group, *top, *button, cx),
-                    None => self.profile_actions_menu(target, *groups, *top, *button, cx),
-                })
-            }
-            Action::GroupName { .. } => return None,
-            Action::ConfirmGroup {
-                group,
-                doomed,
-                kept,
-            } => self.group_delete_body(body, group, doomed, *kept, cx),
-            Action::Confirm(target) => body
-                .child(title(trf("Delete {name}?", &[("name", &target.name)])))
-                .child(
-                    div()
-                        .text_color(rgb(palette().muted))
-                        .child(tr("Moves to the Trash, where you can restore it.")),
-                )
-                .child(
-                    footer()
-                        .child(close("profile-delete-cancel", tr("Cancel"), cx))
-                        .child(
-                            crate::widgets::button::danger(
-                                "profile-delete-confirm",
-                                tr("Delete profile"),
-                            )
-                            .on_click(cx.listener(|this, _, _, cx| this.delete_profile(cx))),
-                        ),
-                ),
-            Action::Deleting(name) => {
-                body.child(title(trf("Moving {name} to the Trash…", &[("name", name)])))
-            }
-            Action::Interrupted(notices) => body
-                .child(title(tr("Profile deletion was interrupted").into()))
-                .children(notices.iter().map(|notice| {
-                    crate::selectable::selectable(trf(
-                        "The profile was kept in {folder}",
-                        &[("folder", &notice.folder().to_string_lossy())],
+        let body =
+            match action {
+                Action::Menu {
+                    target,
+                    top,
+                    button,
+                    groups,
+                    group,
+                    ..
+                } => {
+                    return Some(match group {
+                        Some(group) => self.group_actions_menu(group, *top, *button, cx),
+                        None => self.profile_actions_menu(target, *groups, *top, *button, cx),
+                    })
+                }
+                Action::GroupName { .. } => return None,
+                Action::ConfirmGroup {
+                    group,
+                    doomed,
+                    kept,
+                } => self.group_delete_body(body, group, doomed, *kept, cx),
+                Action::Confirm(target) => body
+                    .child(title(trf("Delete {name}?", &[("name", &target.name)])))
+                    .child(div().text_color(rgb(palette().muted)).child(
+                        crate::selectable::selectable(tr(
+                            "Moves to the Trash, where you can restore it.",
+                        )),
                     ))
-                }))
-                .child(footer().child(close("profile-recovery-close", tr("Close"), cx))),
-            Action::Problem {
-                heading,
-                message,
-                error,
-                details,
-                ..
-            } => {
-                body.child(title(heading.clone()))
+                    .child(
+                        footer()
+                            .child(close("profile-delete-cancel", tr("Cancel"), cx))
+                            .child(
+                                crate::widgets::button::danger(
+                                    "profile-delete-confirm",
+                                    tr("Delete profile"),
+                                )
+                                .on_click(cx.listener(|this, _, _, cx| this.delete_profile(cx))),
+                            ),
+                    ),
+                Action::Deleting(name) => {
+                    body.child(title(trf("Moving {name} to the Trash…", &[("name", name)])))
+                }
+                Action::Interrupted(notices) => body
+                    .child(title(tr("Profile deletion was interrupted").into()))
+                    .children(notices.iter().map(|notice| {
+                        crate::selectable::selectable(trf(
+                            "The profile was kept in {folder}",
+                            &[("folder", &notice.folder().to_string_lossy())],
+                        ))
+                    }))
+                    .child(footer().child(close("profile-recovery-close", tr("Close"), cx))),
+                Action::Problem {
+                    heading,
+                    message,
+                    error,
+                    details,
+                    ..
+                } => body
+                    .child(title(heading.clone()))
                     .children(message.clone().map(crate::selectable::selectable))
                     .children(details.then(|| details_box("profile-delete-error", error.clone())))
                     .child(
@@ -309,9 +310,8 @@ impl Launcher {
                                     })),
                             )
                             .child(close("profile-delete-close", tr("Close"), cx)),
-                    )
-            }
-        };
+                    ),
+            };
         Some(modal_frame(
             "profile-delete-sheet",
             450.,

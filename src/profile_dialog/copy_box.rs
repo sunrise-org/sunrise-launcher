@@ -53,7 +53,7 @@ impl Launcher {
                 div()
                     .text_size(px(tokens::SMALL))
                     .text_color(rgb(p.muted))
-                    .child(tr("What to copy")),
+                    .child(crate::selectable::selectable(tr("What to copy"))),
             )
             .child(
                 link(

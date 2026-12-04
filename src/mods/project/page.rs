@@ -505,7 +505,6 @@ impl Launcher {
         };
         let tile_w = (avail - 10. * (columns - 1) as f32) / columns as f32;
         let max_h = if count == 1 { 320. } else { 240. };
-        let viewing = self.mods_state.viewer.is_some();
 
         let mut items = screenshots.iter().enumerate().map(|(i, shot)| {
             let photo = self.v2_mod_image(project_id, &shot.path, images::GALLERY);
@@ -518,20 +517,9 @@ impl Launcher {
             let height = (tile_w / ratio).clamp(80., max_h).round();
             let width = (height * ratio).min(tile_w).round();
             let all = pictures.clone();
-            let tip_text = if shot.caption.is_empty() {
-                trf(
-                    "Picture {number} of {total}",
-                    &[
-                        ("number", &(i + 1).to_string()),
-                        ("total", &count.to_string()),
-                    ],
-                )
-            } else {
-                shot.caption.clone()
-            };
             div()
                 .flex_none()
-                .w(px(tile_w))
+                .w(px(width.max(tile_w.min(160.))))
                 .flex()
                 .flex_col()
                 .gap(px(6.))
@@ -547,9 +535,6 @@ impl Launcher {
                         .border_color(p.rule())
                         .bg(p.card())
                         .overflow_hidden()
-                        .when(!viewing, |d| {
-                            d.tooltip(crate::widgets::tooltip::tip(tip_text))
-                        })
                         .children(photo.map(|path| {
                             gpui::img(path)
                                 .size_full()
@@ -568,7 +553,7 @@ impl Launcher {
                             .text_color(c(p.muted))
                             .line_clamp(2)
                             .text_ellipsis()
-                            .child(shot.caption.clone()),
+                            .child(crate::selectable::selectable(shot.caption.clone())),
                     )
                 })
         });

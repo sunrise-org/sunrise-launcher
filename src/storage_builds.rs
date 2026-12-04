@@ -299,7 +299,9 @@ impl Launcher {
                         .min_w_0()
                         .text_color(gpui::rgb(crate::paint::palette().danger))
                         .text_size(px(tokens::SMALL))
-                        .child(notice.warning.message()),
+                        .child(crate::selectable::selectable(
+                            notice.warning.message().to_owned(),
+                        )),
                 )
                 .child(retry),
         )
@@ -634,7 +636,7 @@ fn builds_heading(on_disk: String, cleanup: Option<gpui::Stateful<Div>>) -> Div 
                 .child(
                     div()
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(tr("Installed game builds")),
+                        .child(crate::selectable::selectable(tr("Installed game builds"))),
                 )
                 .child(hint(on_disk)),
         )

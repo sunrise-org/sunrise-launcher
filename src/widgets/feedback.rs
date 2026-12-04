@@ -170,13 +170,13 @@ impl Banner {
                     .text_size(px(BODY))
                     .font_weight(FontWeight::MEDIUM)
                     .text_color(c(p.text))
-                    .child(tilde_in(&self.title)),
+                    .child(crate::selectable::selectable(tilde_in(&self.title))),
             );
         if let Some(detail) = self.detail {
             let line = div()
                 .text_size(px(LABEL))
                 .text_color(c(p.muted))
-                .child(tilde_in(&detail));
+                .child(crate::selectable::selectable(tilde_in(&detail)));
             text = text.child(if self.wrap_detail {
                 line
             } else {
@@ -299,7 +299,12 @@ pub(crate) fn progress(
                 .justify_between()
                 .gap(px(8.))
                 .text_size(px(LABEL))
-                .child(div().min_w_0().text_color(c(p.text)).child(label.into()))
+                .child(
+                    div()
+                        .min_w_0()
+                        .text_color(c(p.text))
+                        .child(crate::selectable::selectable(label.into())),
+                )
                 .children(value.map(|v| div().flex_none().text_color(c(p.muted)).child(v))),
         )
         .child(progress_bar(fraction))
@@ -341,7 +346,7 @@ pub(crate) fn empty_state_icon(
                 .text_size(px(HEADING))
                 .font_weight(FontWeight::MEDIUM)
                 .text_color(c(p.text))
-                .child(title.into()),
+                .child(crate::selectable::selectable(title.into())),
         )
         .children((!body.is_empty()).then(|| {
             div()
@@ -349,7 +354,7 @@ pub(crate) fn empty_state_icon(
                 .text_center()
                 .text_size(px(BODY))
                 .text_color(c(p.muted))
-                .child(label_line(body))
+                .child(crate::selectable::selectable(label_line(body)))
         }))
         .children(action.map(|a| div().mt(px(4.)).child(a)))
 }

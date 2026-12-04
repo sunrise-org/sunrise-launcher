@@ -17,7 +17,7 @@ use super::discover::{
     MenuOption, Pick,
 };
 use super::state::Menu;
-use super::ui::{added_mark, browse_tile, c, card, dim, muted, pack_foot, tile_columns, TileText};
+use super::ui::{added_mark, browse_tile, c, card, dim, note, pack_foot, tile_columns, TileText};
 use super::*;
 use crate::paint::palette;
 use crate::widgets::button::secondary;
@@ -465,7 +465,7 @@ impl Launcher {
                     .bg(c(palette().raised))
                     .shadow_lg()
                     .occlude()
-                    .child(muted(browser::datapack_support())),
+                    .child(note(browser::datapack_support())),
             )
             .with_priority(10)
         });
@@ -473,7 +473,7 @@ impl Launcher {
             .flex()
             .items_center()
             .gap(px(8.))
-            .child(muted(tr(
+            .child(note(tr(
                 "From Modrinth, into the worlds you choose. Sunrise runs most of what a data pack does.",
             )))
             .child(div().relative().flex_none().child(help).children(said))
@@ -488,7 +488,7 @@ impl Launcher {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let from = (scope == Scope::Data).then(|| self.data_pack_line(cx));
-        let Some(note) = shared else {
+        let Some(line) = shared else {
             return from;
         };
         Some(
@@ -507,7 +507,7 @@ impl Launcher {
                             14.,
                             c(palette().muted),
                         ))
-                        .child(muted(note.to_owned())),
+                        .child(note(line.to_owned())),
                 )
                 .into_any_element(),
         )
@@ -607,7 +607,7 @@ impl Launcher {
         if self.mods_state.packs.results.is_empty() {
             return match failure {
                 Some(error) => self.pack_failure(&error, cx).into_any_element(),
-                None => muted(tr("Nothing found. Try another search.")).into_any_element(),
+                None => note(tr("Nothing found. Try another search.")).into_any_element(),
             };
         }
         let grid = self.pack_grid(cols, shared, cx);
@@ -634,9 +634,11 @@ impl Launcher {
             .child(
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(tr("Modrinth can't be reached")),
+                    .child(crate::selectable::selectable(tr(
+                        "Modrinth can't be reached",
+                    ))),
             )
-            .child(muted(error.to_owned()))
+            .child(note(error.to_owned()))
             .child(
                 secondary("alt-pack-retry", tr("Try again")).on_click(cx.listener(
                     |this, _: &ClickEvent, _, cx| {

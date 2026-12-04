@@ -107,15 +107,15 @@ impl Launcher {
                         .text_size(px(tokens::BODY))
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(c(palette().text))
-                        .child(trf(
+                        .child(crate::selectable::selectable(trf(
                             "{count} ports of {name}",
                             &[
                                 ("count", &group.ports.len().to_string()),
                                 ("name", &group.display_name),
                             ],
-                        )),
+                        ))),
                 )
-                .child(muted(trf(
+                .child(note(trf(
                     "Same in-game ID ({id}) · Pick one provider per profile",
                     &[("id", &group.mod_id)],
                 )));
@@ -386,7 +386,7 @@ impl Launcher {
                     .text_color(c(palette().muted))
                     .child(heading),
             )
-            .child(muted(description));
+            .child(note(description));
 
         for (i, alt) in other.alternatives.iter().enumerate() {
             let label = trf("Switch to {repo}", &[("repo", &alt.publisher_repo)]);

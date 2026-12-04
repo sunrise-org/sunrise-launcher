@@ -11,7 +11,7 @@
 //! `datapack-browser.json` beside `mod-browser.json` ([`Origin`]). It is only read for a file
 //! that is still in the world, and is how a world is known to have a project already.
 use super::pack_discover::check_world;
-use super::ui::{added_mark, c, card, dim, muted, tile};
+use super::ui::{added_mark, c, card, dim, muted, note, tile};
 use super::*;
 use crate::paint::palette;
 use crate::widgets::button::{primary, secondary};
@@ -530,7 +530,7 @@ impl Launcher {
                 None,
             ));
         } else if shown == 0 {
-            groups = groups.child(muted(tr("No packs match your search.")));
+            groups = groups.child(note(tr("No packs match your search.")));
         }
         div()
             .flex_1()
@@ -538,7 +538,7 @@ impl Launcher {
             .flex()
             .flex_col()
             .gap(px(14.))
-            .child(muted(tr(
+            .child(note(tr(
                 "The game turns a world's data packs on when the world opens, or on /reload.",
             )))
             .children(self.mods_locked().map(muted))

@@ -133,7 +133,7 @@ impl Launcher {
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_size(px(tokens::HEADING))
-                    .child(title),
+                    .child(crate::selectable::selectable(title)),
             )
             .child(actions.flex().items_center().gap(px(6.)))
     }

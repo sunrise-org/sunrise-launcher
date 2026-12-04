@@ -219,7 +219,7 @@ impl Launcher {
             if !build_listed {
                 if let Some(build) = build_label.as_deref() {
                     out.push(
-                        muted(trf(
+                        note(trf(
                             "{build} isn't in the Sunrise registry yet: mods are checked on this computer.",
                             &[("build", build)],
                         ))
@@ -528,7 +528,7 @@ fn count_line(count: CountLine<'_>) -> Div {
         count.profile,
         count.build,
     );
-    div().flex().flex_none().child(muted(line))
+    div().flex().flex_none().child(note(line))
 }
 
 /// A card-shaped notice above the list: its text in the warning colour, and one action.

@@ -71,7 +71,7 @@ impl Launcher {
                     .truncate()
                     .text_size(px(17.))
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(shown_name),
+                    .child(crate::selectable::selectable(shown_name)),
             )
             .child(side_lines(channel_line, editing, copying.as_deref()))
             .child(div().w_full().h(px(1.)).bg(rgb(p.divider)))
@@ -293,7 +293,7 @@ fn side_lines(build: String, editing: bool, copying: Option<&str>) -> Div {
             .text_size(px(tokens::SMALL))
             .text_color(rgb(palette().muted))
             .text_center()
-            .child(text)
+            .child(crate::selectable::selectable(text))
     };
     let start = (!editing).then(|| {
         muted(match copying {

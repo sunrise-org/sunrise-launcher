@@ -87,7 +87,7 @@ impl Launcher {
                         div()
                             .text_size(px(tokens::CAPTION))
                             .text_color(c(palette().muted))
-                            .child(tr("REQUIRED LIBRARIES")),
+                            .child(crate::selectable::selectable(tr("REQUIRED LIBRARIES"))),
                     ),
             );
         if let Some(error) = error {

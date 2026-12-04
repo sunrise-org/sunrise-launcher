@@ -13,16 +13,17 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use sunrise_launcher::browser::images;
 
-/// How long growing and shrinking take, and on what curve. Not [`MOVE`]'s: its long-tailed
-/// ease-out spends a quarter of a tile-to-window trip in the first frame and looks done by the
-/// sixth, so the picture jumped ~150 px a frame and read as a low frame rate. Easing in and out
-/// spreads the trip over every frame (at most ~85 px a frame at 60 Hz).
+/// How long growing and shrinking take, and on what curve: fast at the start and slow at the
+/// end. Not [`MOVE`]'s: its long-tailed ease-out spends a quarter of a tile-to-window trip in the
+/// first frame and looks done by the sixth, so the picture jumped ~150 px a frame and read as a
+/// low frame rate. This one starts at about three and a half times the average speed (~90 px
+/// in the first frame at 60 Hz) and settles over the rest.
 ///
 /// [`MOVE`]: sunrise_launcher_theme::MOVE
 const GROW: sunrise_launcher_theme::Motion = sunrise_launcher_theme::Motion {
     name: "grow",
-    ms: 320,
-    curve: sunrise_launcher_theme::QUICK.curve,
+    ms: 340,
+    curve: [0.2, 0.7, 0.3, 1.],
 };
 /// How far a click on the enlarged picture zooms in, and how long that takes.
 const ZOOM: f32 = 2.5;

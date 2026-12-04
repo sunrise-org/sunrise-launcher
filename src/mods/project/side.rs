@@ -14,7 +14,7 @@ fn rule() -> Div {
 }
 
 /// One fact of a page's Details: its label, its value, and the value in full when it may be
-/// cut short (a long licence), shown as the row's tooltip.
+/// cut short (a long licence; a short one has nothing to add), shown as the row's tooltip.
 pub(in crate::mods) struct Fact {
     pub label: &'static str,
     pub value: Div,
@@ -27,7 +27,7 @@ impl Fact {
         Fact {
             label,
             value: div().child(crate::selectable::selectable(value.clone())),
-            full: Some(value),
+            full: (value.chars().count() > 24).then_some(value),
         }
     }
 }

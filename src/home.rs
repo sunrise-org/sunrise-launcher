@@ -257,7 +257,7 @@ impl Launcher {
             return div()
                 .p(px(32.))
                 .text_color(rgb(palette().muted))
-                .child(tr("Getting ready…"))
+                .child(crate::selectable::selectable(tr("Getting ready…")))
                 .into_any_element();
         };
         self.ui

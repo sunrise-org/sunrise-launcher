@@ -279,11 +279,11 @@ impl Launcher {
             .line_height(px(18.))
             .text_color(rgb(palette().muted))
             .when(lines.is_empty(), |d| {
-                d.child(tr(if running {
+                d.child(crate::selectable::selectable(tr(if running {
                     "Waiting for the server's log…"
                 } else {
                     "The server's log shows here while it runs."
-                }))
+                })))
             })
             .children(lines);
         let input = if running {
@@ -309,7 +309,9 @@ impl Launcher {
                 .items_center()
                 .text_size(px(tokens::SMALL))
                 .text_color(rgb(palette().muted))
-                .child(tr("Start the server to type commands"))
+                .child(crate::selectable::selectable(tr(
+                    "Start the server to type commands",
+                )))
                 .into_any_element()
         };
         let well = div()

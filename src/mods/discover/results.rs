@@ -125,7 +125,7 @@ impl Launcher {
                     .text_size(px(tokens::BODY))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(c(palette().text))
-                    .child(tr("Collections")),
+                    .child(crate::selectable::selectable(tr("Collections"))),
             )
             .child(grid)
             .child(results)

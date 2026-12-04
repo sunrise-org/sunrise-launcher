@@ -142,7 +142,7 @@ impl Launcher {
 
     fn versions_content(&mut self, cx: &mut Context<Self>) -> Div {
         let Some(instance) = self.selected_instance() else {
-            return div().child(tr("No profile selected."));
+            return div().child(crate::selectable::selectable(tr("No profile selected.")));
         };
         let plays = self.profile_target(instance);
         let is_pack = instance.kind == instances::Kind::Pack;

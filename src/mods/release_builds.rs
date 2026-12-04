@@ -44,9 +44,9 @@ impl Launcher {
                         )
                         .children(
                             (profile_build.as_deref() == Some(build.as_str()))
-                                .then(|| muted(tr("This profile's build"))),
+                                .then(|| note(tr("This profile's build"))),
                         )
-                        .children(here.then(|| muted(tr("Checked on this computer"))))
+                        .children(here.then(|| note(tr("Checked on this computer"))))
                 })
                 .collect();
             (!rows.is_empty()).then(|| {
@@ -72,7 +72,7 @@ impl Launcher {
                 "{mod} {version}",
                 &[("mod", &shown.name), ("version", &shown.version)],
             )))
-            .child(muted(trf(
+            .child(note(trf(
                 "Made for {build}",
                 &[("build", &build_name_with_commit(&shown.made_for))],
             )))

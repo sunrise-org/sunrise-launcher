@@ -112,7 +112,11 @@ impl Launcher {
                                 .flex()
                                 .items_center()
                                 .gap(px(8.))
-                                .child(div().font_weight(FontWeight::SEMIBOLD).child(tr(name)))
+                                .child(
+                                    div()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .child(crate::selectable::selectable(tr(name))),
+                                )
                                 .child(help)
                                 .children(said),
                         )
@@ -249,7 +253,7 @@ impl Launcher {
             div()
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_size(px(tokens::HEADING))
-                .child(tr(text))
+                .child(crate::selectable::selectable(tr(text)))
         };
         div()
             .flex()

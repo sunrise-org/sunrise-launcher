@@ -138,7 +138,7 @@ impl Launcher {
                     .text_size(px(17.))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(palette().text))
-                    .child(tr(name)),
+                    .child(crate::selectable::selectable(tr(name))),
             )
             .children(actions)
     }

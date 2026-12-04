@@ -121,7 +121,7 @@ impl Launcher {
         let Some(open) = &self.mods_state.packs.open else {
             return project_frame()
                 .child(header)
-                .child(muted(tr("No pack is open.")))
+                .child(note(tr("No pack is open.")))
                 .into_any_element();
         };
         let p = open.project.clone();
@@ -297,7 +297,7 @@ impl Launcher {
             .unwrap_or_default();
         let mut body: Vec<AnyElement> = Vec::new();
         match &loaded {
-            None => body.push(muted(tr("Loading…")).into_any_element()),
+            None => body.push(note(tr("Loading…")).into_any_element()),
             Some(Err(why)) => body.push(
                 div()
                     .flex()
@@ -364,7 +364,7 @@ impl Launcher {
             );
             if more > 0 {
                 body.push(
-                    muted(trf(
+                    note(trf(
                         "And {count} older versions, on its page.",
                         &[("count", &more.to_string())],
                     ))

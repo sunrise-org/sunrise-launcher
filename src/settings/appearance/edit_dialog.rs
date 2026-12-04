@@ -279,5 +279,5 @@ fn small_heading(text: impl Into<SharedString>) -> Div {
         .text_size(px(tokens::SMALL))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(rgb(palette().muted))
-        .child(text.into())
+        .child(crate::selectable::selectable(text))
 }

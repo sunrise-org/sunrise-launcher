@@ -93,7 +93,7 @@ impl Launcher {
         div()
             .text_size(px(tokens::SMALL))
             .text_color(rgb(palette().danger))
-            .child(text.into())
+            .child(crate::selectable::selectable(text))
     }
 
     /// A pasted code, and a look at the themes it holds, in their colours, before they are

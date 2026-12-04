@@ -15,7 +15,7 @@ pub(super) fn sub_head(text: &str) -> Div {
         .text_size(px(17.))
         .font_weight(FontWeight::SEMIBOLD)
         .text_color(rgb(palette().text))
-        .child(text.to_string())
+        .child(crate::selectable::selectable(text.to_string()))
 }
 
 /// Rows one under another, each with a hairline over it: the page is flat, so a list of rows
@@ -60,7 +60,7 @@ pub(super) fn fact(name: impl Into<SharedString>, value: impl IntoElement, name_
                 .flex_none()
                 .w(px(name_width))
                 .text_color(rgb(p.muted))
-                .child(name.into()),
+                .child(crate::selectable::selectable(name.into())),
         )
         .child(
             div()
@@ -297,7 +297,11 @@ impl Launcher {
                     .flex()
                     .flex_col()
                     .gap(px(2.))
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child(name))
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(crate::selectable::selectable(name)),
+                    )
                     .children(about.map(hint)),
             )
             .child(actions.flex_none().flex().items_center().gap(px(6.)))

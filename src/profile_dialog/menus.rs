@@ -10,7 +10,7 @@ pub(super) fn small_label(text: SharedString) -> Div {
     div()
         .text_size(px(tokens::SMALL))
         .text_color(rgb(palette().muted))
-        .child(text)
+        .child(crate::selectable::selectable(text))
 }
 
 /// A field that opens a menu: an optional icon, its text, a muted aside, and a chevron.
@@ -142,10 +142,10 @@ impl Launcher {
                 div()
                     .text_size(px(tokens::SMALL))
                     .text_color(rgb(p.muted))
-                    .child(trf(
+                    .child(crate::selectable::selectable(trf(
                         "This copy keeps {build} from the selected profile.",
                         &[("build", build)],
-                    )),
+                    ))),
             );
         }
         let field = with_menu_keys(field, DialogMenu::Build, open, cx);
@@ -176,7 +176,7 @@ impl Launcher {
                 div()
                     .text_size(px(tokens::SMALL))
                     .text_color(rgb(p.muted))
-                    .child(tr("No Stable build yet.")),
+                    .child(crate::selectable::selectable(tr("No Stable build yet."))),
             );
         }
         row

@@ -3,7 +3,7 @@
 //! installs through the ordinary registry install and is its own afterwards; the collection owns
 //! nothing.
 use super::model::discover_v2::{V2Card, V2Collection};
-use super::project::look::{action_card, card, head, muted, section};
+use super::project::look::{action_card, card, head, muted, note, section};
 use super::project::prose;
 use super::ui::*;
 use super::*;
@@ -90,7 +90,7 @@ impl Launcher {
         let Some((cards, collection, picked)) = self.v2_collection_view(&id) else {
             return page
                 .child(header)
-                .child(muted(tr("This collection can't be shown.")))
+                .child(note(tr("This collection can't be shown.")))
                 .into_any_element();
         };
         let icon = collection
@@ -156,7 +156,7 @@ impl Launcher {
         let side = action_card()
             .child(action)
             .child(
-                muted(trf(
+                note(trf(
                     "{picked} of {all} selected",
                     &[
                         ("picked", &picked_count.to_string()),
@@ -167,7 +167,7 @@ impl Launcher {
             )
             .children(self.pick_all_button(&cards, &collection, &picked, cx))
             .children(self.registry_card_outcome(&id, cx))
-            .child(muted(tr(
+            .child(note(tr(
                 "The picked mods and what they need install together. Each one then updates and is removed on its own, from Installed.",
             )));
 

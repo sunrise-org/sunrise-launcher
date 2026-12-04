@@ -238,7 +238,7 @@ impl Launcher {
             div()
                 .text_size(px(crate::tokens::LABEL))
                 .text_color(gpui::rgb(p.muted))
-                .child(text)
+                .child(crate::selectable::selectable(text))
         };
         let heading = match items.len() {
             0 => tr("No new updates").to_owned(),

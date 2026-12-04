@@ -75,7 +75,10 @@ pub(crate) fn bar(count: usize, toggle: Stateful<Div>, actions: Vec<AnyElement>)
                         .flex_none()
                         .text_size(px(tokens::LABEL))
                         .font_weight(FontWeight::SEMIBOLD)
-                        .child(trf("{count} selected", &[("count", &count.to_string())])),
+                        .child(crate::selectable::selectable(trf(
+                            "{count} selected",
+                            &[("count", &count.to_string())],
+                        ))),
                 )
                 .child(toggle)
                 .child(div().flex_1())
