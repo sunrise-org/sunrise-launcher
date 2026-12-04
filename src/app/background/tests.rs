@@ -213,21 +213,26 @@ fn a_window_closed_while_a_game_needs_the_launcher_keeps_it_until_the_game_is_re
     // Closed again, a jar prompt arrives: it waits for the window, which comes back to ask it.
     close(&mut app);
     assert!(app.update(|cx| is_windowless(cx)));
+    // As the pump reads it: straight from its receiver (a worker's message reaches that through a
+    // thread of its own, which a test's clock doesn't wait for).
     let (reply, _answer) = std::sync::mpsc::channel();
-    launcher.update(&mut app, |l, _| {
-        l.tx.send(Msg::JarConsent {
-            jars: Vec::new(),
-            reply,
-        })
-        .unwrap()
+    let held = launcher.update(&mut app, |l, cx| {
+        l.hold_for_window(
+            Msg::JarConsent {
+                jars: Vec::new(),
+                reply,
+            },
+            cx,
+        )
     });
+    assert!(held.is_none(), "the prompt waits for the window");
     tick(&mut app);
     assert!(!app.update(|cx| is_windowless(cx)), "back for the question");
     assert_eq!(app.windows().len(), 1);
-    assert!(launcher.read_with(&app, |l, _| l.background.prompts.is_empty()));
-    // The prompt, sent again once the window is up, is asked in it before the window closes.
-    tick(&mut app);
-    assert!(launcher.read_with(&app, |l, _| !l.background.ask_player));
+    assert!(
+        launcher.read_with(&app, |l, _| l.background.prompts.is_empty()
+            && !l.background.ask_player)
+    );
 
     // Closed again; the game ends but its play is still being recorded: still kept.
     close(&mut app);

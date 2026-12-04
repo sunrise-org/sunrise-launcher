@@ -195,9 +195,11 @@ fn reopen(launcher: Entity<Launcher>, request: Option<String>, cx: &mut App) {
         let _ = std::fs::write(backend::data_dir().join(SHOWN), token);
     }
     cx.activate(true);
-    launcher.update(cx, |launcher, _| {
-        for prompt in launcher.background.prompts.drain(..) {
-            let _ = launcher.tx.send(prompt);
+    // Asked here, in the window just opened: sent back through the pump's channel, a prompt could
+    // arrive after the window closed again and be held once more.
+    launcher.update(cx, |launcher, cx| {
+        for prompt in std::mem::take(&mut launcher.background.prompts) {
+            launcher.on_session_message(prompt, launcher.window, cx);
         }
     });
 }
