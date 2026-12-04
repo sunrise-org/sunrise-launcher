@@ -1,11 +1,16 @@
 //! Instances: separate game folders, each with its own worlds, options and packs.
 //!
-//! Nothing that exists moves. The game's home (`backend::game_home`) stays the default instance,
-//! "Sunrise", with its saves and options where they are. Imported modpacks (`ports/<pack>/home/`)
-//! and registry modpacks (`sunrise-packs/<id>/home/`) are instances too, played from their own
-//! folders as before. New instances get `instances/<slug>/` in the game's home. What the player
-//! chooses about an instance (its name, icon, group) is kept in `instances.json` in the
-//! launcher's data folder, so renaming one never moves a folder.
+//! The default instance, "Sunrise", and the ones the player makes each get `instances/<slug>/` in
+//! the game's home (`backend::game_home`); the default one's is `instances/sunrise`
+//! ([`default_home`], which also moves there what an earlier launcher kept in the game's home
+//! itself). Imported modpacks (`ports/<pack>/home/`) and registry modpacks
+//! (`sunrise-packs/<id>/home/`) are instances too, played from their own folders as before. What
+//! the player chooses about an instance (its name, icon, group) is kept in `instances.json` in
+//! the launcher's data folder, so renaming one never moves a folder.
+//!
+//! The default instance is where the player's answers that hold everywhere are kept (data
+//! collection, No AI) and where a new instance's options and offline name come from
+//! ([`apply`]).
 use crate::backend;
 use crate::browser::sunrise::pack as registry_pack;
 use crate::launch::Launch;
@@ -17,6 +22,7 @@ use std::process::Command;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 mod create;
+mod default_home;
 mod delete;
 mod deletion_recovery;
 mod edit;
@@ -26,6 +32,10 @@ mod play;
 use crate::managed_play::{Profile as ManagedProfile, ReferencePublication};
 use crate::profile_txn::{durable, Identity, NameGate};
 pub use create::*;
+pub(crate) use default_home::arrange_default_home;
+pub use default_home::{default_home, default_home_in, default_home_refusal, migrate_default_home};
+#[cfg(test)]
+use default_home::{migrate_default_home_in, MoveRefused};
 pub use delete::*;
 pub use deletion_recovery::{interrupted_deletions, InterruptedDeletion};
 pub use edit::*;
@@ -35,7 +45,7 @@ use list::list_snapshot_until;
 pub use list::*;
 pub use play::*;
 
-/// The default instance's id: the game's home itself.
+/// The default instance's id, and its folder's name beside the other instances'.
 pub const DEFAULT: &str = "sunrise";
 const FILE: &str = "instances.json";
 /// Where new instances live, in the game's home.
@@ -343,7 +353,7 @@ pub(crate) fn initialize_default_in(game_home: &Path, data: &Path) -> Result<(),
     if ![FILE, crate::paths::SETTINGS, "accounts.json"]
         .iter()
         .all(|f| missing(&data.join(f)))
-        || !empty(game_home)
+        || !default_home::untouched(game_home)
         || !empty(&data.join("versions"))
     {
         return Ok(());
@@ -383,7 +393,7 @@ pub struct Instance {
     pub id: String,
     pub name: String,
     pub kind: Kind,
-    /// The folder the pack's tools work in: the game's home for Default and Own instances.
+    /// The folder the pack's tools work in: the same as `home` for Default and Own instances.
     pub work: PathBuf,
     /// The game folder it plays in: saves, options.txt, packs.
     pub home: PathBuf,

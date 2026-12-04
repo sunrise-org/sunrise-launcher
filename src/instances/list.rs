@@ -140,12 +140,13 @@ pub(super) fn list_snapshot_until(
     if cancelled() {
         return None;
     }
+    let default = default_home_in(game_home);
     let mut found = vec![(
         DEFAULT.to_string(),
         "Sunrise".to_string(),
         Kind::Default,
-        game_home.to_path_buf(),
-        game_home.to_path_buf(),
+        default.clone(),
+        default,
     )];
     let mut own = Vec::new();
     if let Ok(entries) = fs::read_dir(game_home.join(OWN)) {
@@ -157,8 +158,9 @@ pub(super) fn list_snapshot_until(
                 continue;
             };
             if entry.path().is_dir() {
-                if let Ok(name) = entry.file_name().into_string() {
-                    own.push(name);
+                // The default instance's folder is listed above, never as one the player made.
+                if let Some(name) = entry.file_name().to_str().filter(|name| *name != DEFAULT) {
+                    own.push(name.to_owned());
                 }
             }
         }

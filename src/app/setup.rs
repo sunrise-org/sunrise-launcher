@@ -249,6 +249,9 @@ impl Launcher {
             }
         }
         this.reload_instances();
+        if let Some(refusal) = instances::default_home_refusal() {
+            this.client_error = Some(refusal);
+        }
         if this.bench.is_some() {
             this.perf.keep_local_log(false);
         }

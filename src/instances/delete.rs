@@ -2,8 +2,8 @@
 use super::*;
 
 /// Moves an instance's folder to the Trash (where the player can get it back, worlds and all)
-/// and forgets it: its choices, and the selection when Play started it. Sunrise's own instance,
-/// the game's home, stays.
+/// and forgets it: its choices, and the selection when Play started it. Sunrise's own instance
+/// stays.
 pub fn delete(query: &str) -> Result<Instance, String> {
     let (gone, saved) = delete_with_selection(query)?;
     saved?;

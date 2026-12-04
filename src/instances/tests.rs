@@ -1,6 +1,8 @@
 use super::*;
 use std::collections::BTreeMap;
 
+mod default_home;
+
 fn scratch(name: &str) -> PathBuf {
     let root = std::env::temp_dir().join(format!(
         "sunrise-launcher-instances-{name}-{}",

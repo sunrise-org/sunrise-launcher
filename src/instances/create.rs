@@ -229,8 +229,9 @@ pub(super) fn create_with_publish(
             .transpose()?
     } else {
         fs::create_dir(&contents).map_err(create_error)?;
+        let default = default_home_in(game_home);
         for f in PLAYER_FILES {
-            let source = game_home.join(f);
+            let source = default.join(f);
             if source.is_file() {
                 fs::copy(source, contents.join(f)).map_err(create_error)?;
             }

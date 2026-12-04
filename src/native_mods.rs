@@ -2001,7 +2001,7 @@ fn build_stages(
         )
         .map_err(|error| crate::jars::LaunchError::Conflict(error).to_string())?;
         crate::jars::prepare(
-            &backend::game_home(),
+            &crate::instances::default_home(),
             &jars,
             &crate::jars::registry_mods(folder),
             crate::jars::Permission::headless(options.allow_jar_downloads),
@@ -3019,7 +3019,7 @@ pub fn build_server(
             )
             .map_err(|error| crate::jars::LaunchError::Conflict(error).to_string())?;
             crate::jars::export(
-                &backend::game_home(),
+                &crate::instances::default_home(),
                 &output,
                 &jars,
                 &crate::jars::registry_mods(folder),

@@ -344,7 +344,7 @@ impl Launcher {
     pub(crate) fn mods_home(&self) -> PathBuf {
         self.selected_instance()
             .map(|i| i.home.clone())
-            .unwrap_or_else(backend::game_home)
+            .unwrap_or_else(sunrise_launcher::instances::default_home)
     }
 
     /// Whether another install or update holds the folder right now.

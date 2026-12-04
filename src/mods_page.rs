@@ -50,7 +50,9 @@ impl ModsHome {
     }
 
     fn current(&self) -> PathBuf {
-        self.0.clone().unwrap_or_else(backend::game_home)
+        self.0
+            .clone()
+            .unwrap_or_else(sunrise_launcher::instances::default_home)
     }
 }
 

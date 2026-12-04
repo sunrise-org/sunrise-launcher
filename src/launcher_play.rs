@@ -135,8 +135,8 @@ impl Launcher {
         if !backend::vulkan_start_crashed(&self.prepare_log) {
             return None;
         }
-        // The GPU is the same for every profile: the game home's setting and the crashed run's.
-        let home = backend::game_home();
+        // The GPU is the same for every profile: the default profile's setting and the crashed run's.
+        let home = sunrise_launcher::instances::default_home();
         let mut homes = vec![home.clone()];
         homes.extend(self.client_home.clone().filter(|h| *h != home));
         let mut switched = false;

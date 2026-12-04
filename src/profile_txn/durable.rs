@@ -472,6 +472,16 @@ pub(super) fn move_new_directory_at(
     Ok(())
 }
 
+/// Rename any entry (a file, a folder, or a link itself, never what it points to) to an absent
+/// name on the same volume. Nothing at `to` is ever replaced.
+pub(crate) fn move_new_entry(from: &Path, to: &Path) -> io::Result<()> {
+    #[cfg(not(windows))]
+    crate::instances::publish_new_folder(from, to)?;
+    #[cfg(windows)]
+    move_through(from, to, false)?;
+    Ok(())
+}
+
 /// Unlike the record file, an APFS directory only needs its metadata fsynced. The device
 /// barrier runs immediately afterwards on the (regular) record file.
 #[cfg(not(windows))]

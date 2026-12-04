@@ -120,7 +120,7 @@ pub fn server_status(
 }
 
 pub fn home() -> PathBuf {
-    backend::game_home()
+    crate::instances::default_home()
 }
 
 pub fn consent() -> Consent {

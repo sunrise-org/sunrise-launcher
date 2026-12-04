@@ -2768,5 +2768,9 @@
   "Horizon import failed: {error}": "Horizon import failed: {error}",
   "{a} and {b}": "{a} and {b}",
   "{a}, {b}, and {c}": "{a}, {b}, and {c}",
-  "{a}, {b}, {c}, and {d}": "{a}, {b}, {c}, and {d}"
+  "{a}, {b}, {c}, and {d}": "{a}, {b}, {c}, and {d}",
+  "The Sunrise profile is still preparing its first game. Its files move to their own folder once that has finished.": "The Sunrise profile is still preparing its first game. Its files move to their own folder once that has finished.",
+  "{path} already exists, so the Sunrise profile's files were not moved into it. Move one of the two away and start the launcher again.": "{path} already exists, so the Sunrise profile's files were not moved into it. Move one of the two away and start the launcher again.",
+  "{path} is a link, so the Sunrise profile's files were not moved. Replace the link with the folder it points to and start the launcher again.": "{path} is a link, so the Sunrise profile's files were not moved. Replace the link with the folder it points to and start the launcher again.",
+  "The Sunrise profile's files are still in the game folder: {error}": "The Sunrise profile's files are still in the game folder: {error}"
 }

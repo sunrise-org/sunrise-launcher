@@ -23,6 +23,7 @@ const BUILD: &str = "developer-local";
 struct Fixture {
     _temp: tempfile::TempDir,
     root: PathBuf,
+    /// The default profile's folder in the game folder (`root/game`), where its game plays.
     home: PathBuf,
     data: PathBuf,
 }
@@ -31,12 +32,12 @@ impl Fixture {
     fn new() -> Self {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().canonicalize().unwrap();
-        let home = root.join("game");
+        let home = root.join("game/instances/sunrise");
         let data = root.join("launcher");
         let build = data.join("versions").join(BUILD);
         let resources = build.join(".local/sunrise-client/26.3");
         fs::create_dir_all(&resources).unwrap();
-        fs::create_dir(&home).unwrap();
+        fs::create_dir_all(&home).unwrap();
         fs::write(build.join(".installed"), []).unwrap();
         fs::write(
             build.join("developer.json"),
@@ -93,7 +94,7 @@ exit 7
     fn launcher(&self, args: &[&str]) -> Command {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_sunrise-launcher"));
         cmd.args(args)
-            .env("SUNRISE_HOME", &self.home)
+            .env("SUNRISE_HOME", self.root.join("game"))
             .env("SUNRISE_LAUNCHER_HOME", &self.data)
             .env("XDG_CONFIG_HOME", self.root.join("config"))
             .env("XDG_DATA_HOME", self.root.join("xdg"))
@@ -750,7 +751,7 @@ fn cli_does_not_spawn_after_jar_refusal_or_when_prelaunch_changes_the_committed_
     let error = String::from_utf8_lossy(&refused.stderr);
     assert!(error.contains("Jar downloads were not allowed"), "{error}");
     assert!(!fixture.home.join("args").exists());
-    assert!(!fixture.home.join("sessions").exists());
+    assert!(!fixture.root.join("game/sessions").exists());
 
     fs::remove_file(package).unwrap();
     fixture.configure(json!({"pre_launch":"printf 'mod.lantern:false\\n' > sunrise-mods.txt"}));

@@ -97,6 +97,8 @@ fn run_launcher() {
     }
     if setup_window.is_none() {
         if location_error.is_none() {
+            // Before anything reads the default profile: its folder is decided here.
+            sunrise_launcher::instances::migrate_default_home();
             backend::recover_game_installations();
             if let Err(error) = sunrise_launcher::instances::initialize_default() {
                 sunrise_launcher::elog!("{error}");

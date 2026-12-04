@@ -250,7 +250,7 @@ impl Scope {
             },
         };
         let home = match &action {
-            ModsCmd::Search { .. } => backend::game_home(),
+            ModsCmd::Search { .. } => instances::default_home(),
             _ => instance.home.clone(),
         };
         // The Minecraft version the instance's own build plays (its pinned build), else the launcher's.
