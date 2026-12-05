@@ -23,6 +23,15 @@ pub(crate) struct Held {
     ask_player: bool,
     /// The window didn't open: when to try again.
     retry_at: Option<Instant>,
+    /// The window came back only for the player to let in the update their close was to install: how that close installs it.
+    close_to_finish: Option<CloseToFinish>,
+}
+
+/// A close the player made, waiting for its update: the tick's `allowed`, and its installer.
+#[derive(Clone, Copy)]
+struct CloseToFinish {
+    allowed: bool,
+    install: Installer,
 }
 
 /// Starts the installer for a staged update, with a restart or not: [`install_on_quit`], or a test's stand-in.
@@ -146,9 +155,12 @@ impl Launcher {
         if ask || hand_over::has_pending(&data, own_id()) {
             cx.defer(move |cx| reopen(launcher, !ask, cx));
         } else if !self.keeps_running() {
-            if self.update_waits_on_player() && self.update_armed() && may_retry {
-                // The player's answer lets the update in: the window comes back to ask, and closing it then quits.
-                cx.defer(move |cx| reopen(launcher, false, cx));
+            if self.update_waits_on_player() && self.update_armed() {
+                // The player's answer lets the update in: the window comes back to ask (after a failed open, once the retry delay ends), still finishing this close.
+                self.background.close_to_finish = Some(CloseToFinish { allowed, install });
+                if may_retry {
+                    cx.defer(move |cx| reopen(launcher, false, cx));
+                }
             } else if hand_over::retire(&data, own_id()) {
                 cx.defer(move |cx| {
                     launcher.update(cx, |l, cx| l.quit_windowless(allowed, install, cx))
@@ -167,6 +179,24 @@ impl Launcher {
             Ok(())
         });
         crate::shut_down(cx);
+    }
+
+    /// Whether the window is back only to finish the player's close: once its update can go in, it installs without a restart and the launcher quits.
+    pub(crate) fn finishes_close(&mut self, cx: &mut Context<Self>) -> bool {
+        let Some(close) = self.background.close_to_finish else {
+            return false;
+        };
+        if !self.update_armed() {
+            // The player withdrew the update, or it failed: the window is theirs again.
+            self.background.close_to_finish = None;
+            return false;
+        }
+        self.try_restart_launcher(close.allowed, cx, |cx| {
+            (close.install)(false);
+            crate::shut_down(cx);
+            Ok(())
+        });
+        true
     }
 }
 
@@ -191,8 +221,16 @@ pub(crate) fn closed(cx: &mut App) {
         return;
     }
     let launcher = main.launcher.clone();
-    if !launcher.read(cx).keeps_running() {
-        return crate::shut_down(cx);
+    let (keeps_running, close) =
+        launcher.read_with(cx, |l, _| (l.keeps_running(), l.background.close_to_finish));
+    if !keeps_running {
+        // Closed again before its update went in: that update goes in now if it can, as the first close would have.
+        return match close {
+            Some(close) => launcher.update(cx, |l, cx| {
+                l.quit_windowless(close.allowed, close.install, cx)
+            }),
+            None => crate::shut_down(cx),
+        };
     }
     cx.global_mut::<Main>().windowless = true;
     mark();

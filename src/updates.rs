@@ -410,9 +410,9 @@ impl Launcher {
         }
     }
 
-    /// Only the player's update action arms a restart, once nothing it would interrupt runs. Without a window it goes in as the launcher quits (`app::background`).
+    /// Only the player's update action arms a restart, once nothing it would interrupt runs. Without a window, or with one back only to finish the player's close, it goes in as the launcher quits (`app::background`).
     pub(super) fn restart_launcher_if_ready(&mut self, cx: &mut Context<Self>) {
-        if self.windowless(cx) {
+        if self.windowless(cx) || self.finishes_close(cx) {
             return;
         }
         self.try_restart_launcher(backend::self_update_allowed(), cx, |cx| {

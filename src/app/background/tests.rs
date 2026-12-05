@@ -448,8 +448,10 @@ fn an_asked_for_update_waits_for_the_game_record_and_each_write_then_installs_wi
     );
 }
 
-/// The game recorded and an asked-for update there: `block` holds it back until the player acts, so the window comes back to let them.
-fn an_update_waiting_on_the_player_brings_the_window_back(block: impl FnOnce(&mut Launcher)) {
+/// The game recorded and an asked-for update there, which `block` holds back until the player acts.
+fn update_waiting_on_the_player(
+    block: impl FnOnce(&mut Launcher),
+) -> (gpui::TestAppContext, Entity<Launcher>) {
     let (mut app, launcher) = windowless_app();
     launcher.update(&mut app, |l, _| {
         l.starting_client = None;
@@ -457,12 +459,40 @@ fn an_update_waiting_on_the_player_brings_the_window_back(block: impl FnOnce(&mu
         l.self_update = SelfUpdate::Ready(downloading());
         block(l);
     });
-    tick_installing(&mut app, &launcher);
+    (app, launcher)
+}
+
+/// The window is back for the player to act, nothing installed yet.
+fn back_for_the_player(app: &mut gpui::TestAppContext) {
     assert_eq!(app.windows().len(), 1, "the window is back to ask");
-    assert!(!windowless(&mut app));
-    assert!(!quitting(&mut app));
+    assert!(!windowless(app));
+    assert!(!quitting(app));
     assert!(INSTALLS.lock().unwrap().is_empty());
     assert!(!marked(), "with its window up it takes no requests");
+}
+
+fn an_update_waiting_on_the_player_brings_the_window_back(
+    block: impl FnOnce(&mut Launcher),
+) -> (gpui::TestAppContext, Entity<Launcher>) {
+    let (mut app, launcher) = update_waiting_on_the_player(block);
+    tick_installing(&mut app, &launcher);
+    back_for_the_player(&mut app);
+    (app, launcher)
+}
+
+fn stopped_deletion() -> Option<profile_delete::Action> {
+    Some(profile_delete::Action::Problem {
+        heading: "Couldn't delete".into(),
+        message: None,
+        error: "busy".into(),
+        details: false,
+        recovery: None,
+    })
+}
+
+/// The installs so far: one, without a new launcher, as the close the player made.
+fn installed_as_the_close() -> bool {
+    *INSTALLS.lock().unwrap() == [false]
 }
 
 #[test]
@@ -483,11 +513,7 @@ fn a_stopped_profile_deletion_brings_the_window_back_for_an_asked_for_update_and
     if scratch_child("a_stopped_profile_deletion_brings_the_window_back_for_an_asked_for_update_and_a_running_one_doesnt").is_none() {
         return;
     }
-    let (mut app, launcher) = windowless_app();
-    launcher.update(&mut app, |l, _| {
-        l.starting_client = None;
-        l.restart_for_launcher_update = true;
-        l.self_update = SelfUpdate::Ready(downloading());
+    let (mut app, launcher) = update_waiting_on_the_player(|l| {
         l.ui.sheets.profile_action = Some(profile_delete::Action::Deleting("fixture".into()));
     });
     tick_installing(&mut app, &launcher);
@@ -498,14 +524,56 @@ fn a_stopped_profile_deletion_brings_the_window_back_for_an_asked_for_update_and
     assert!(INSTALLS.lock().unwrap().is_empty());
     drop(app);
     an_update_waiting_on_the_player_brings_the_window_back(|l| {
-        l.ui.sheets.profile_action = Some(profile_delete::Action::Problem {
-            heading: "Couldn't delete".into(),
-            message: None,
-            error: "busy".into(),
-            details: false,
-            recovery: None,
-        });
+        l.ui.sheets.profile_action = stopped_deletion();
     });
+}
+
+#[test]
+fn a_window_back_for_an_update_that_first_fails_to_open_keeps_the_update_and_the_pump_installs_it_as_the_close(
+) {
+    if scratch_child("a_window_back_for_an_update_that_first_fails_to_open_keeps_the_update_and_the_pump_installs_it_as_the_close").is_none() {
+        return;
+    }
+    let (mut app, launcher) =
+        update_waiting_on_the_player(|l| l.ui.sheets.profile_action = stopped_deletion());
+    // The tick's first try at the window fails.
+    app.update(|cx| {
+        reopen_with(
+            launcher.clone(),
+            false,
+            |_, _| Err(std::io::Error::other("no display").into()),
+            cx,
+        )
+    });
+    app.run_until_parked();
+    tick_installing(&mut app, &launcher);
+    assert!(windowless(&mut app), "waits out the retry delay");
+    assert!(!quitting(&mut app), "its staged update isn't dropped");
+    assert!(INSTALLS.lock().unwrap().is_empty());
+    launcher.update(&mut app, |l, _| {
+        l.background.retry_at = Some(Instant::now())
+    });
+    tick_installing(&mut app, &launcher);
+    back_for_the_player(&mut app);
+    launcher.update(&mut app, |l, _| l.ui.sheets.profile_action = None);
+    tick(&mut app);
+    assert!(installed_as_the_close(), "{:?}", INSTALLS.lock().unwrap());
+    assert!(quitting(&mut app));
+}
+
+#[test]
+fn a_window_back_for_an_update_closed_once_the_player_cleared_its_blocker_installs_it_as_the_close()
+{
+    if scratch_child("a_window_back_for_an_update_closed_once_the_player_cleared_its_blocker_installs_it_as_the_close").is_none() {
+        return;
+    }
+    let (mut app, launcher) = an_update_waiting_on_the_player_brings_the_window_back(|l| {
+        l.ui.sheets.profile_action = Some(profile_delete::Action::Interrupted(Vec::new()));
+    });
+    launcher.update(&mut app, |l, _| l.ui.sheets.profile_action = None);
+    close(&mut app);
+    assert!(installed_as_the_close(), "{:?}", INSTALLS.lock().unwrap());
+    assert!(quitting(&mut app));
 }
 
 #[test]
