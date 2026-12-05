@@ -226,7 +226,7 @@ pub(crate) fn reopen_kept(cx: &mut App) {
     reopen(launcher, false, cx);
 }
 
-/// Opens a window for `launcher`, committed first to the pending requests, answered once it's up; if only they asked (`requests_only`) and all were revoked, it closes again.
+/// Opens a window for `launcher`, staying reachable meanwhile: committed to the pending requests and those arriving, answered once it's up; if only they asked (`requests_only`) and all were revoked, it closes again.
 fn reopen(launcher: Entity<Launcher>, requests_only: bool, cx: &mut App) {
     reopen_with(launcher, requests_only, super::window::open, cx);
 }
@@ -242,20 +242,18 @@ fn reopen_with(
     let committed = hand_over::commit(&data, own_id());
     if let Err(error) = open(cx, Some(launcher.clone())) {
         sunrise_launcher::elog!("Could not open the launcher's window again: {error}");
-        // Still windowless: those starts open their own launchers, and a question is asked at the next try.
-        hand_over::decline(&data, &committed);
-        mark();
+        // Still windowless and marked: those starts open their own launchers, and a question is asked at the next try.
+        hand_over::decline(&data, own_id(), &committed);
         launcher.update(cx, |launcher, _| {
             launcher.background.retry_at = Some(Instant::now() + RETRY_WAIT);
         });
         return;
     }
-    if hand_over::answer(&data, &committed) == 0 && requests_only {
-        // Each start opened its own launcher: back to running without a window (so the close doesn't quit), and its tick decides whether to quit, installing an asked-for update.
+    if hand_over::settle(&data, own_id(), committed, requests_only) == 0 && requests_only {
+        // Each start opened its own launcher: back to running without a window, still marked (so the close doesn't quit), and its tick decides whether to quit, installing an asked-for update.
         if cx.has_global::<Main>() {
             cx.global_mut::<Main>().windowless = true;
         }
-        mark();
         return close_windows(cx);
     }
     cx.activate(true);

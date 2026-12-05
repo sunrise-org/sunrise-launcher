@@ -1,4 +1,4 @@
-//! A second start asking a windowless launcher (the owner) for its window: each step on either side, publish, withdraw, commit, answer, revoke or retire, is taken under one lock file.
+//! A second start asking a windowless launcher (the owner) for its window: each step on either side, publish, withdraw, commit, settle, decline, revoke or retire, is taken under one lock file.
 use std::fs::{self, File, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -9,6 +9,8 @@ const LOCK: &str = "launcher-hand-over.lock";
 const MARKER: &str = "launcher-windowless-";
 /// Followed by an owner's ID: locked by that owner as long as its process runs, whatever its process ID becomes later.
 const ALIVE: &str = "launcher-alive-";
+/// Followed by an owner's ID: it is opening its window, and answers requests that arrive meanwhile once it's up.
+const OPENING: &str = "launcher-opening-";
 /// Followed by the owner's ID, `-` and a start's token: that start's pending request.
 const SHOW: &str = "launcher-show-window-";
 /// After a request's name: the owner committed to opening its window for it.
@@ -36,6 +38,10 @@ fn lock(data: &Path) -> io::Result<File> {
 
 fn marker(data: &Path, owner: &str) -> PathBuf {
     data.join(format!("{MARKER}{owner}"))
+}
+
+fn opening(data: &Path, owner: &str) -> PathBuf {
+    data.join(format!("{OPENING}{owner}"))
 }
 
 fn alive_file(data: &Path, owner: &str) -> PathBuf {
@@ -94,43 +100,52 @@ pub(super) fn has_pending(data: &Path, owner: &str) -> bool {
     !requests_in(data, owner, "").is_empty()
 }
 
-/// The owner is about to open its window: it stops taking requests and commits to those pending, which it answers with [`answer`] or gives back with [`decline`].
-pub(super) fn commit(data: &Path, owner: &str) -> Vec<String> {
-    let Ok(_lock) = lock(data) else {
-        return Vec::new();
-    };
-    let _ = fs::remove_file(marker(data, owner));
-    requests_in(data, owner, "")
+/// Renames each of `requests` from `from` to `to` (a state's suffix), and says which went.
+fn move_requests(data: &Path, requests: Vec<String>, from: &str, to: &str) -> Vec<String> {
+    requests
         .into_iter()
         .filter(|request| {
-            fs::rename(
-                data.join(request),
-                data.join(format!("{request}{COMMITTED}")),
-            )
-            .is_ok()
+            let path = |state: &str| data.join(format!("{request}{state}"));
+            fs::rename(path(from), path(to)).is_ok()
         })
         .collect()
 }
 
-/// The owner's window is up: answers the `committed` requests their starts haven't revoked, and says how many.
-pub(super) fn answer(data: &Path, committed: &[String]) -> usize {
+/// The owner is about to open its window: it commits to the pending requests and stays marked, so a start meanwhile joins in ([`settle`] or [`decline`] ends it).
+pub(super) fn commit(data: &Path, owner: &str) -> Vec<String> {
+    let Ok(_lock) = lock(data) else {
+        return Vec::new();
+    };
+    let _ = File::create(opening(data, owner));
+    move_requests(data, requests_in(data, owner, ""), "", COMMITTED)
+}
+
+/// The owner's window is up: answers the `committed` requests their starts haven't revoked and those that came meanwhile, then stops taking requests, and says how many it answered.
+/// With none answered and only requests having asked for the window (`requests_only`), it keeps taking them: it goes back to running without the window.
+pub(super) fn settle(
+    data: &Path,
+    owner: &str,
+    committed: Vec<String>,
+    requests_only: bool,
+) -> usize {
     let Ok(_lock) = lock(data) else {
         return 0;
     };
-    committed
-        .iter()
-        .filter(|request| {
-            let from = data.join(format!("{request}{COMMITTED}"));
-            fs::rename(from, data.join(format!("{request}{SHOWN}"))).is_ok()
-        })
-        .count()
+    let _ = fs::remove_file(opening(data, owner));
+    let answered = move_requests(data, committed, COMMITTED, SHOWN).len()
+        + move_requests(data, requests_in(data, owner, ""), "", SHOWN).len();
+    if answered > 0 || !requests_only {
+        let _ = fs::remove_file(marker(data, owner));
+    }
+    answered
 }
 
-/// The owner's window didn't open: the `committed` requests are declined, and their starts open their own launchers.
-pub(super) fn decline(data: &Path, committed: &[String]) {
+/// The owner's window didn't open: the `committed` requests are declined (their starts open their own launchers); it stays marked, still reachable.
+pub(super) fn decline(data: &Path, owner: &str, committed: &[String]) {
     let Ok(_lock) = lock(data) else {
         return;
     };
+    let _ = fs::remove_file(opening(data, owner));
     for request in committed {
         let _ = fs::remove_file(data.join(format!("{request}{COMMITTED}")));
     }
@@ -161,6 +176,7 @@ pub(super) fn leave(data: &Path, owner: &str) {
     {
         let _ = fs::remove_file(data.join(request));
     }
+    let _ = fs::remove_file(opening(data, owner));
     let _ = fs::remove_file(alive_file(data, owner));
 }
 
@@ -205,6 +221,7 @@ pub(super) fn ask(data: &Path, token: &str, skip: &[String]) -> Option<Request> 
         }
         if !owner_alive(data, &owner) {
             let _ = fs::remove_file(marker(data, &owner));
+            let _ = fs::remove_file(opening(data, &owner));
             let _ = fs::remove_file(alive_file(data, &owner));
             continue;
         }
@@ -257,7 +274,9 @@ pub(super) fn wait(
         if !pending.exists() {
             return Outcome::Declined;
         }
-        if alive && poll < waits.take {
+        // An owner opening its window answers this too once it's up: waited for as for a committed request.
+        let joined = opening(data, &request.owner).exists();
+        if alive && (poll < waits.take || joined && poll < waits.take + waits.show) {
             continue;
         }
         let _ = fs::remove_file(pending);

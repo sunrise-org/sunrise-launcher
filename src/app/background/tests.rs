@@ -294,6 +294,77 @@ fn a_window_that_doesnt_open_declines_its_requests_and_tries_again_later() {
 }
 
 #[test]
+fn a_start_arriving_while_the_window_opens_is_answered_by_it() {
+    if scratch_child("a_start_arriving_while_the_window_opens_is_answered_by_it").is_none() {
+        return;
+    }
+    let (mut app, launcher) = windowless_app();
+    let first = ask_for_window("first").unwrap();
+    let mut during = None;
+    app.update(|cx| {
+        reopen_with(
+            launcher.clone(),
+            true,
+            |cx, launcher| {
+                during = ask_for_window("during");
+                crate::app::window::open(cx, launcher)
+            },
+            cx,
+        )
+    });
+    app.run_until_parked();
+    let during = during.expect("still reachable while its window opens");
+    let data = backend::data_dir();
+    assert!(first.answered(&data));
+    assert!(
+        during.answered(&data),
+        "joined the window being opened, not a launcher of its own"
+    );
+    assert_eq!(app.windows().len(), 1);
+    assert!(!windowless(&mut app));
+    assert!(!marked(), "with its window up it takes no new requests");
+}
+
+#[test]
+fn a_start_arriving_while_the_window_fails_to_open_is_answered_at_the_next_try() {
+    if scratch_child("a_start_arriving_while_the_window_fails_to_open_is_answered_at_the_next_try")
+        .is_none()
+    {
+        return;
+    }
+    let (mut app, launcher) = windowless_app();
+    let first = ask_for_window("first").unwrap();
+    let mut during = None;
+    app.update(|cx| {
+        reopen_with(
+            launcher.clone(),
+            true,
+            |_, _| {
+                during = ask_for_window("during");
+                Err(std::io::Error::other("no display").into())
+            },
+            cx,
+        )
+    });
+    app.run_until_parked();
+    let during = during.expect("still reachable while its window opens");
+    let data = backend::data_dir();
+    assert!(
+        !first.left(&data),
+        "declined: its start opens its own launcher"
+    );
+    assert!(
+        during.left(&data) && !during.answered(&data),
+        "still waiting"
+    );
+    assert!(windowless(&mut app));
+    assert!(marked(), "still reachable");
+    tick(&mut app);
+    assert!(during.answered(&data));
+    assert!(!windowless(&mut app));
+}
+
+#[test]
 fn jar_questions_bring_the_window_back_one_at_a_time() {
     if scratch_child("jar_questions_bring_the_window_back_one_at_a_time").is_none() {
         return;

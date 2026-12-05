@@ -41,7 +41,7 @@ fn stepped(mut step: impl FnMut(u32)) -> impl FnMut() {
 
 /// The owner opening its window for its requests at once.
 fn show_window(data: &Path, owner: &str) -> usize {
-    answer(data, &commit(data, owner))
+    settle(data, owner, commit(data, owner), false)
 }
 
 #[test]
@@ -129,9 +129,10 @@ fn a_committed_request_whose_window_is_slow_is_revoked_and_the_owner_learns_it()
     assert!(!hand_over_in(data.path(), "t", waits, &mut owner));
     drop(owner);
     assert_eq!(committed.len(), 1);
-    // Its window comes up late: nothing to answer, so it closes it again; one window either way.
-    assert_eq!(answer(data.path(), &committed), 0);
+    // Its window comes up late: nothing to answer, so it closes it again and stays reachable; one window either way.
+    assert_eq!(settle(data.path(), OWNER, committed, true), 0);
     assert!(requests_left(data.path()).is_empty());
+    assert!(is_marked(data.path(), OWNER));
 }
 
 #[test]
@@ -143,7 +144,7 @@ fn a_declined_or_left_request_opens_the_starts_own_launcher_at_once() {
             polls = poll;
             match (poll, leaves) {
                 // Its window didn't open.
-                (0, false) => decline(data.path(), &commit(data.path(), OWNER)),
+                (0, false) => decline(data.path(), OWNER, &commit(data.path(), OWNER)),
                 // It quits.
                 (0, true) => leave(data.path(), OWNER),
                 _ => {}
@@ -277,4 +278,44 @@ fn an_owner_whose_alive_file_cant_be_read_keeps_its_marker() {
     assert!(ask(data.path(), "t", &[]).is_some());
     assert!(is_marked(data.path(), OWNER));
     assert!(alive_file(data.path(), OWNER).exists());
+}
+
+#[test]
+fn a_start_arriving_while_the_owner_opens_its_window_is_answered_by_that_window() {
+    let (data, _alive) = with_owner(OWNER);
+    let committed = commit(data.path(), OWNER);
+    // The window takes longer to open than a start waits for a commit: it still waits, and joins in.
+    let waits = Waits {
+        take: 2,
+        show: 1_000,
+    };
+    let mut owner = stepped(|poll| {
+        if poll == 5 {
+            assert_eq!(settle(data.path(), OWNER, committed.clone(), true), 1);
+        }
+    });
+    assert!(hand_over_in(data.path(), "t", waits, &mut owner));
+    assert!(requests_left(data.path()).is_empty());
+    assert!(
+        !is_marked(data.path(), OWNER),
+        "with its window up it takes no new requests"
+    );
+}
+
+#[test]
+fn a_start_arriving_while_the_window_fails_to_open_stays_with_a_still_reachable_owner() {
+    let (data, _alive) = with_owner(OWNER);
+    let committed = commit(data.path(), OWNER);
+    let request = ask(data.path(), "t", &[]).expect("still marked while it opens");
+    decline(data.path(), OWNER, &committed);
+    assert!(
+        is_marked(data.path(), OWNER),
+        "still windowless, still reachable"
+    );
+    // Its next try opens the window and answers it.
+    assert_eq!(
+        settle(data.path(), OWNER, commit(data.path(), OWNER), true),
+        1
+    );
+    assert!(request.answered(data.path()));
 }
