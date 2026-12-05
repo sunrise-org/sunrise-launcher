@@ -2,7 +2,7 @@
 //! before playing: the version to run, the EULA, what must be prepared, and joining a friend.
 use super::{
     check_build_preparation, client_as, complete_reports, data_dir, dedicated,
-    default_minecraft_dir, game_architecture_launch_error, game_home, game_version, installed,
+    default_minecraft_dir, game_architecture_launch_error, game_version, installed,
     prepare_command, prepare_lock, resources, server_root, version_dir, versions_dir, RuntimeGuard,
     Settings, CLIENT, COMPLETE,
 };
@@ -101,7 +101,7 @@ pub fn client_command(tag: &str) -> Command {
 }
 
 pub(crate) fn client_with_resources(tag: &str, resources: &Path) -> Command {
-    let home = game_home();
+    let home = crate::instances::default_home();
     let _ = fs::create_dir_all(&home);
     let mut cmd = Command::new(client_program(tag));
     if crate::developer_install::uses_developer(tag) {

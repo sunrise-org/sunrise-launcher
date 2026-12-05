@@ -276,6 +276,14 @@ pub fn import_into(
         bytes_done: bytes_copied,
         bytes_total: preview.total_bytes,
     });
+    // Horizon kept its default profile in the game folder itself: put the copy in the layout
+    // the target has, so its worlds join the default profile there.
+    let home = crate::instances::writable_default_home_in(&target.game)
+        .map_err(|refused| ImportError::Failed(refused.to_string()))?;
+    if home != target.game && is_real_dir(&staged.game) {
+        crate::instances::arrange_default_home(&staged.game, &staged.launcher, &target.game)
+            .map_err(|refused| ImportError::Failed(refused.to_string()))?;
+    }
     merge_tree(&staged.game, &target.game)?;
     merge_launcher_state(&staged.launcher, &target.launcher)?;
     Ok(Outcome {
@@ -378,14 +386,11 @@ fn merge_tree(staged: &Path, target: &Path) -> Result<(), ImportError> {
         let entry = entry.map_err(|e| ImportError::Failed(format!("{}: {e}", staged.display())))?;
         let from = entry.path();
         let to = target.join(entry.file_name());
-        if from.is_dir() {
-            if !to.exists() {
-                move_entry(&from, &to)?;
-            } else if to.is_dir() {
-                merge_tree(&from, &to)?;
-            }
-        } else if !to.exists() {
-            move_entry(&from, &to)?;
+        // A link already in the target is kept as it is, never followed.
+        match fs::symlink_metadata(&to) {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => move_entry(&from, &to)?,
+            Ok(_) if from.is_dir() && is_real_dir(&to) => merge_tree(&from, &to)?,
+            _ => (),
         }
     }
     Ok(())

@@ -216,6 +216,7 @@ impl Launcher {
             return div().id("alt-profile-menu");
         };
         let home = instance.home.clone();
+        let default = instance.kind == instances::Kind::Default;
         let resolved = self
             .version_of(instance)
             .map(|tag| backend::builtins::resolve(&backend::version_dir(tag), &home))
@@ -262,7 +263,12 @@ impl Launcher {
             )
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 this.close_sheet();
-                crate::toast::open(cx, &home);
+                // A new game folder has no profile folder yet until something uses it.
+                match default.then(instances::default_folder_to_open) {
+                    Some(Err(error)) => crate::toast::say(error),
+                    Some(Ok(folder)) => crate::toast::open(cx, &folder),
+                    None => crate::toast::open(cx, &home),
+                }
                 cx.notify();
             }));
         let body = body

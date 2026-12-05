@@ -190,7 +190,7 @@ impl Launcher {
     pub(super) fn open_create(&mut self, cx: &mut Context<Self>) {
         self.focus_handle(Field::Name, cx);
         self.servers.focus_soon = Some(Field::Name);
-        let worlds = servers::player_worlds(&backend::game_home());
+        let worlds = servers::player_worlds(&sunrise_launcher::instances::default_home());
         let name = if self.servers.list.is_empty() {
             "My server".to_string()
         } else {

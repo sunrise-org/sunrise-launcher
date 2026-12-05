@@ -194,7 +194,7 @@ pub(super) fn create_with_publish(
         return Err(name_taken(name));
     }
     let base = slug(name);
-    let taken = |s: &str| s == DEFAULT || own.join(s).symlink_metadata().is_ok();
+    let taken = |s: &str| is_default_name(s.as_ref()) || own.join(s).symlink_metadata().is_ok();
     let slug = (1..)
         .map(|n| {
             if n == 1 {
@@ -229,8 +229,9 @@ pub(super) fn create_with_publish(
             .transpose()?
     } else {
         fs::create_dir(&contents).map_err(create_error)?;
+        let default = default_home_in(game_home);
         for f in PLAYER_FILES {
-            let source = game_home.join(f);
+            let source = default.join(f);
             if source.is_file() {
                 fs::copy(source, contents.join(f)).map_err(create_error)?;
             }

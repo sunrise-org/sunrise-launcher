@@ -2768,5 +2768,15 @@
   "Horizon import failed: {error}": "Horizon import failed: {error}",
   "{a} and {b}": "{a} and {b}",
   "{a}, {b}, and {c}": "{a}, {b}, and {c}",
-  "{a}, {b}, {c}, and {d}": "{a}, {b}, {c}, and {d}"
+  "{a}, {b}, {c}, and {d}": "{a}, {b}, {c}, and {d}",
+  "The Sunrise profile is still preparing its first game. Its files move to their own folder once that has finished.": "The Sunrise profile is still preparing its first game. Its files move to their own folder once that has finished.",
+  "{path} already exists, so the Sunrise profile's files were not moved into it. Move one of the two away and start the launcher again.": "{path} already exists, so the Sunrise profile's files were not moved into it. Move one of the two away and start the launcher again.",
+  "{path} is a link, so the Sunrise profile's files were not moved. Replace the link with the folder it points to and start the launcher again.": "{path} is a link, so the Sunrise profile's files were not moved. Replace the link with the folder it points to and start the launcher again.",
+  "The Sunrise profile's files are still in the game folder: {error}": "The Sunrise profile's files are still in the game folder: {error}",
+  "The Sunrise profile's files are still moving to their own folder, so nothing in it can change yet. Start the launcher again to finish the move.": "The Sunrise profile's files are still moving to their own folder, so nothing in it can change yet. Start the launcher again to finish the move.",
+  "The world {path} is open in a game. Close the game and start the launcher again.": "The world {path} is open in a game. Close the game and start the launcher again.",
+  "{path} is a file where the Sunrise profile needs a folder. Move it away and start the launcher again.": "{path} is a file where the Sunrise profile needs a folder. Move it away and start the launcher again.",
+  "{path} was replaced while the Sunrise profile's files were moving into it. Put the folder back and start the launcher again.": "{path} was replaced while the Sunrise profile's files were moving into it. Put the folder back and start the launcher again.",
+  "{error}. These could not be moved back and stay in the Sunrise profile's folder: {entries}. Start the launcher again to finish the move.": "{error}. These could not be moved back and stay in the Sunrise profile's folder: {entries}. Start the launcher again to finish the move.",
+  "{path} doesn't exist": "{path} doesn't exist"
 }

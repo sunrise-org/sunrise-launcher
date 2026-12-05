@@ -86,7 +86,10 @@ impl Launcher {
                             });
                         }
                         // The run's own game folder: an instance's or a pack's keeps its reports.
-                        let home = self.client_home.clone().unwrap_or_else(backend::game_home);
+                        let home = self
+                            .client_home
+                            .clone()
+                            .unwrap_or_else(sunrise_launcher::instances::default_home);
                         let report = self
                             .client_started
                             .take()

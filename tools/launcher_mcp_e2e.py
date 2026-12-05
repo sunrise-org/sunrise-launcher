@@ -226,7 +226,8 @@ def main():
     try:
         summary = window_game_scenario(m, bins / ('sunrise-client' + suffix), resources, work)
         summary.update(scenario(m, out))
-        summary.update(no_ai_scenario(Path(args.launcher).resolve(), env, work / 'home'))
+        # No AI is kept in the default profile's folder.
+        summary.update(no_ai_scenario(Path(args.launcher).resolve(), env, work / 'home' / 'instances' / 'sunrise'))
         print(f'[launcher-mcp] PASS: {summary}')
         ok = True
     except (Failed, AssertionError, KeyError, json.JSONDecodeError) as e:

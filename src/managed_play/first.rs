@@ -172,6 +172,7 @@ impl Profile {
             &backend::data_dir(),
             home,
             external_owner,
+            false,
             |actual| check_identity(actual, expected),
         )
         .map_err(Into::into)
@@ -199,6 +200,7 @@ impl Profile {
             &backend::data_dir(),
             home,
             external_owner,
+            false,
             |actual| {
                 if actual == expected {
                     Ok(())
@@ -211,7 +213,7 @@ impl Profile {
 
     pub(crate) fn open_at(game: &Path, cache: &Path, home: &Path) -> Result<Self, String> {
         let expected = profile_txn::Identity::of(home)?;
-        Self::open_using(game, cache, home, None, |actual| {
+        Self::open_using(game, cache, home, None, false, |actual| {
             check_identity(actual, expected)
         })
         .map_err(Into::into)
@@ -236,8 +238,20 @@ impl Profile {
             }
             None => return Err(changed().into()),
         };
-        Self::open_using(game, cache, &instance.home, None, |actual| {
+        Self::open_using(game, cache, &instance.home, None, false, |actual| {
             expected.check(instance, actual)
+        })
+    }
+
+    /// The game folder as the default profile, to move its files out: unlike every other
+    /// admission, allowed while that move is unfinished.
+    pub(crate) fn open_for_move(
+        root: &Path,
+        cache: &Path,
+    ) -> Result<Self, super::client::StartError> {
+        let expected = profile_txn::Identity::of(root)?;
+        Self::open_using(root, cache, root, None, true, |actual| {
+            check_identity(actual, expected)
         })
     }
 
@@ -246,11 +260,15 @@ impl Profile {
         cache: &Path,
         home: &Path,
         external_owner: Option<&Path>,
+        moving_default: bool,
         selected: impl FnOnce(profile_txn::Identity) -> Result<(), String>,
     ) -> Result<Self, super::client::StartError> {
         let owner = crate::instances::lifecycle::owner_file(game, home)?;
         let profile =
             Admission::open_fenced(home, owner.as_deref().or(external_owner), |actual| {
+                if !moving_default {
+                    crate::instances::admits(game, home)?;
+                }
                 selected(actual)?;
                 let manifest = game_lock(home)?;
                 let references = ReferencePublication::begin_at(cache, game, home)?;

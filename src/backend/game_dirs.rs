@@ -3,9 +3,11 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// Where the game keeps saves and options.txt: `SUNRISE_HOME`, else `sunrise` in the platform's
-/// data folder (~/.local/share/sunrise on Linux, as the release folders' sunrise.sh uses). It is
-/// never inside a version folder, so installing, updating or removing a version keeps the saves.
+/// The game folder: `SUNRISE_HOME`, else `sunrise` in the platform's data folder
+/// (~/.local/share/sunrise on Linux, as the release folders' sunrise.sh uses). The profiles live
+/// in it, each with its saves and options.txt (`instances::default_home` for the default one),
+/// beside what they share. It is never inside a version folder, so installing, updating or
+/// removing a version keeps the saves.
 pub fn game_home() -> PathBuf {
     if let Some(home) = std::env::var_os("SUNRISE_HOME").filter(|h| !h.is_empty()) {
         return super::location::resolved_root(PathBuf::from(home));
@@ -23,15 +25,17 @@ pub fn game_home() -> PathBuf {
     ))
 }
 
-/// Whether No AI is on: every AI feature hidden and off (`no_ai`, kept in the
-/// game's `sunrise-extras.txt` so the game reads the same switch).
+/// Whether No AI is on: every AI feature hidden and off (`no_ai`, kept in the default
+/// profile's `sunrise-extras.txt` so the game reads the same switch).
 pub fn no_ai() -> bool {
-    crate::no_ai::is_on(&game_home())
+    let homes = crate::instances::default_homes_in(&game_home());
+    homes.iter().any(|home| crate::no_ai::is_on(home))
 }
 
 /// Turns No AI on or off for the launcher and the game.
 pub fn set_no_ai(on: bool) -> Result<(), String> {
-    crate::no_ai::set(&game_home(), on).map_err(|e| {
+    let home = crate::instances::claim_default_home()?;
+    crate::no_ai::set(&home, on).map_err(|e| {
         crate::i18n::trf(
             "Could not save No AI: {error}",
             &[("error", &e.to_string())],
@@ -41,14 +45,15 @@ pub fn set_no_ai(on: bool) -> Result<(), String> {
 
 // ----- Logs and crash reports ---------------------------------------------------------------------
 
-/// The game's logs (`latest.log` and the day archives), as it writes them in its home.
+/// The game's logs (`latest.log` and the day archives), as it writes them in the default
+/// profile's folder.
 pub fn logs_dir() -> PathBuf {
-    game_home().join("logs")
+    crate::instances::default_home().join("logs")
 }
 
 /// Where the game writes `crash-<date>_<time>-client.txt` when it crashes.
 pub fn crash_reports_dir() -> PathBuf {
-    game_home().join("crash-reports")
+    crate::instances::default_home().join("crash-reports")
 }
 
 /// The crash reports in `dir`, oldest first (their names sort by time).

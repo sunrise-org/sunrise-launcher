@@ -21,6 +21,13 @@ struct LockState {
 struct Registry {
     locks: Mutex<HashMap<PathBuf, LockState>>,
     condvar: Condvar,
+    /// Homes no mutation may start in while their refusal holds, and why.
+    refused: Mutex<HashMap<PathBuf, Refusal>>,
+}
+
+struct Refusal {
+    reason: String,
+    holds: Box<dyn Fn() -> bool + Send>,
 }
 
 static REGISTRY: OnceLock<Registry> = OnceLock::new();
@@ -71,10 +78,36 @@ impl Drop for HomeLockGuard {
     }
 }
 
+/// Refuses every later mutation in `home` in this process, with `reason` as the error, for as
+/// long as `holds` says so: another process may settle what the refusal waits for.
+pub fn refuse_home(
+    home: &Path,
+    reason: String,
+    holds: impl Fn() -> bool + Send + 'static,
+) -> io::Result<()> {
+    let path = normalize_home(home)?;
+    let reg = registry();
+    let holds = Box::new(holds);
+    reg.refused
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(path, Refusal { reason, holds });
+    Ok(())
+}
+
 fn acquire(home: &Path, blocking: bool) -> io::Result<Option<HomeLockGuard>> {
     let path = normalize_home(home)?;
     let current_tid = std::thread::current().id();
     let reg = registry();
+    {
+        let mut refused = reg.refused.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(refusal) = refused.get(&path) {
+            if (refusal.holds)() {
+                return Err(io::Error::other(refusal.reason.clone()));
+            }
+            refused.remove(&path);
+        }
+    }
     let mut locks = reg.locks.lock().unwrap_or_else(|e| e.into_inner());
     loop {
         match locks.get_mut(&path) {

@@ -472,6 +472,73 @@ pub(super) fn move_new_directory_at(
     Ok(())
 }
 
+/// Renames `name` (a file, folder or link) between two open folders, never replacing anything.
+pub(crate) fn move_new_entry_at(
+    from: (&cap_std::fs::Dir, &Path),
+    to: (&cap_std::fs::Dir, &Path),
+    name: &std::ffi::OsStr,
+) -> io::Result<()> {
+    #[cfg(not(windows))]
+    {
+        use std::os::fd::AsRawFd;
+        use std::os::unix::ffi::OsStrExt;
+        let name = std::ffi::CString::new(name.as_bytes())?;
+        let (from, to) = (from.0.as_raw_fd(), to.0.as_raw_fd());
+        // SAFETY: both descriptors are borrowed open folders and `name` is NUL-terminated.
+        #[cfg(target_os = "linux")]
+        let result = unsafe {
+            libc::renameat2(
+                from,
+                name.as_ptr(),
+                to,
+                name.as_ptr(),
+                libc::RENAME_NOREPLACE,
+            )
+        };
+        // SAFETY: as above.
+        #[cfg(target_os = "macos")]
+        let result = unsafe {
+            libc::renameatx_np(from, name.as_ptr(), to, name.as_ptr(), libc::RENAME_EXCL)
+        };
+        #[cfg(not(any(target_os = "linux", target_os = "macos")))]
+        let result: i32 = {
+            let _ = (from, to);
+            return Err(io::ErrorKind::Unsupported.into());
+        };
+        if result != 0 {
+            return Err(io::Error::last_os_error());
+        }
+        Ok(())
+    }
+    // The open folders can't be renamed or removed while held, so their paths still name them.
+    #[cfg(windows)]
+    move_through(&from.1.join(name), &to.1.join(name), false)
+}
+
+/// Flushes the entries of a folder already open.
+pub(crate) fn sync_open_dir(dir: &cap_std::fs::Dir) -> io::Result<()> {
+    // A handle opened without following links can be `O_PATH`, which can't be flushed itself.
+    #[cfg(not(windows))]
+    let dir = dir.open(".")?;
+    #[cfg(not(windows))]
+    loop {
+        use std::os::fd::AsRawFd;
+        // SAFETY: the descriptor stays open for the call.
+        if unsafe { libc::fsync(dir.as_raw_fd()) } == 0 {
+            return Ok(());
+        }
+        let error = io::Error::last_os_error();
+        if error.kind() != io::ErrorKind::Interrupted {
+            return Err(error);
+        }
+    }
+    #[cfg(windows)]
+    {
+        let _ = dir;
+        Ok(())
+    }
+}
+
 /// Unlike the record file, an APFS directory only needs its metadata fsynced. The device
 /// barrier runs immediately afterwards on the (regular) record file.
 #[cfg(not(windows))]

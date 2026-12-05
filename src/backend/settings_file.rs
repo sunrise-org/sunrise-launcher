@@ -87,6 +87,7 @@ impl Settings {
                 now.remove(key);
             }
         }
+        crate::instances::keep_followed_paths(&mut now, &live);
         file.write(&now)
     }
 
@@ -122,6 +123,27 @@ impl Settings {
         self.source_mod_grants = grants;
         Ok(())
     }
+}
+
+/// Changes saved settings fields in one fenced write; `edit` says whether it changed any. A
+/// file that is missing or not JSON holds nothing to change, but one that can't be read fails.
+pub(crate) fn update_saved_fields(
+    data: &Path,
+    edit: impl FnOnce(&mut Map<String, Value>) -> bool,
+) -> io::Result<()> {
+    let file = SettingsFence::open(data).map_err(io::Error::other)?;
+    let bytes = match fs::read(&file.path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    let Ok(mut fields) = serde_json::from_slice::<Map<String, Value>>(&bytes) else {
+        return Ok(());
+    };
+    if edit(&mut fields) {
+        file.write(&fields).map_err(io::Error::other)?;
+    }
+    Ok(())
 }
 
 /// The SHA-256 of each native package file this computer builds without asking: a registry
