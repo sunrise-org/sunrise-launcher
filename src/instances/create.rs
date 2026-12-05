@@ -194,7 +194,7 @@ pub(super) fn create_with_publish(
         return Err(name_taken(name));
     }
     let base = slug(name);
-    let taken = |s: &str| s == DEFAULT || own.join(s).symlink_metadata().is_ok();
+    let taken = |s: &str| is_default_name(s.as_ref()) || own.join(s).symlink_metadata().is_ok();
     let slug = (1..)
         .map(|n| {
             if n == 1 {

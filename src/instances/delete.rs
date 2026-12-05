@@ -97,7 +97,11 @@ pub(super) fn delete_selected(
     if instance.kind == Kind::Pack {
         return Err(registry_pack::remove_unavailable().into());
     }
-    if instance.kind == Kind::Default {
+    let default = default_home_in(game_home);
+    let aliased = instance.work.file_name().is_some_and(is_default_name)
+        && instance.work.parent() == Some(&game_home.join(OWN))
+        || Identity::of(&instance.home).is_ok_and(|id| Identity::of(&default).ok() == Some(id));
+    if instance.kind == Kind::Default || aliased {
         return Err(crate::i18n::trf(
             "{name} is the game's own folder: it can't be deleted.",
             &[("name", &instance.name)],

@@ -158,8 +158,10 @@ pub(super) fn list_snapshot_until(
                 continue;
             };
             if entry.path().is_dir() {
-                // The default instance's folder is listed above, never as one the player made.
-                if let Some(name) = entry.file_name().to_str().filter(|name| *name != DEFAULT) {
+                // The default instance's folder, in any spelling, is listed above, never as one
+                // the player made.
+                let name = entry.file_name();
+                if let Some(name) = name.to_str().filter(|_| !is_default_name(&name)) {
                     own.push(name.to_owned());
                 }
             }

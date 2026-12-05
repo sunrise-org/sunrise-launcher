@@ -7,8 +7,10 @@ use sunrise_launcher_telemetry::outbox;
 
 /// Moves every report waiting in an own profile's outbox into the main game folder's.
 pub fn gather() {
-    let main = super::home();
-    gather_into(&main, &profile_homes(&main));
+    // While the default profile's files move, its outbox takes nothing.
+    if let Ok(main) = super::writable_home() {
+        gather_into(&main, &profile_homes(&main));
+    }
 }
 
 /// Removes every report waiting in an own profile's outbox ("Delete my data").

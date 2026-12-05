@@ -28,12 +28,14 @@ pub fn game_home() -> PathBuf {
 /// Whether No AI is on: every AI feature hidden and off (`no_ai`, kept in the default
 /// profile's `sunrise-extras.txt` so the game reads the same switch).
 pub fn no_ai() -> bool {
-    crate::no_ai::is_on(&crate::instances::default_home())
+    let homes = crate::instances::default_homes_in(&game_home());
+    homes.iter().any(|home| crate::no_ai::is_on(home))
 }
 
 /// Turns No AI on or off for the launcher and the game.
 pub fn set_no_ai(on: bool) -> Result<(), String> {
-    crate::no_ai::set(&crate::instances::default_home(), on).map_err(|e| {
+    let home = crate::instances::writable_default_home()?;
+    crate::no_ai::set(&home, on).map_err(|e| {
         crate::i18n::trf(
             "Could not save No AI: {error}",
             &[("error", &e.to_string())],

@@ -1,6 +1,9 @@
 //! The default profile's folder: `instances/sunrise`, and the move there from the game folder.
 use super::*;
 
+mod layout;
+mod recovery;
+
 const MOVED: &str = ".default-profile-moved";
 const MOVING: &str = ".default-profile-moving";
 
@@ -14,6 +17,22 @@ fn folders(temp: &tempfile::TempDir) -> (PathBuf, PathBuf) {
 
 fn migrate(game: &Path, data: &Path) -> Result<Vec<PathBuf>, MoveRefused> {
     migrate_default_home_in(game, data, &[data])
+}
+
+/// The game folder holds what it held `before`, but for the gates taken to prove nothing plays.
+fn untouched(game: &Path, before: &BTreeMap<PathBuf, Vec<u8>>) {
+    let kept = |path: &PathBuf| {
+        !path.to_string_lossy().ends_with(".lock") && !path.starts_with(".launcher-instance-gates")
+    };
+    let mut after = files(game);
+    after.retain(|path, _| kept(path));
+    let mut before = before.clone();
+    before.retain(|path, _| kept(path));
+    assert_eq!(after, before);
+}
+
+fn home_of(game: &Path) -> PathBuf {
+    game.join("instances").join("sunrise")
 }
 
 fn names(dir: &Path) -> Vec<String> {
@@ -31,9 +50,9 @@ fn a_new_game_folder_starts_with_the_default_profile_beside_the_others() {
     let (game, data) = folders(&temp);
     assert_eq!(default_home_in(&game), game.join("instances/sunrise"));
     assert_eq!(migrate(&game, &data).unwrap(), Vec::<PathBuf>::new());
-    // Only the mark is written: the profile's folder appears when something first uses it, and
-    // the first-profile choice still sees a launcher nobody has used.
-    assert_eq!(names(&game), [MOVED]);
+    // Only the mark (and the gate it was written under) is there: the profile's folder appears
+    // when something first uses it, and the first-profile choice still sees an unused launcher.
+    assert_eq!(names(&game), [MOVED, ".install-txn.lock"]);
     initialize_default_in(&game, &data).unwrap();
     let all = list_in(&game, &data);
     assert_eq!(all.len(), 1);
@@ -136,47 +155,6 @@ fn an_earlier_launchers_files_move_into_the_default_profile_and_the_shared_ones_
 }
 
 #[test]
-fn an_interrupted_move_continues_where_it_stopped() {
-    let temp = tempfile::tempdir().unwrap();
-    let (game, data) = folders(&temp);
-    // Stopped after the worlds moved: the mark says a move was under way.
-    put(&game.join(MOVING), "");
-    put(
-        &game.join("instances/sunrise/saves/World/level.dat"),
-        "world",
-    );
-    put(&game.join("options.txt"), "fov:90\n");
-    put(&game.join("mod-browser/chosen-versions.json"), "{}");
-    assert_eq!(default_home_in(&game), game);
-    assert_eq!(
-        migrate(&game, &data).unwrap(),
-        ["mod-browser/chosen-versions.json", "options.txt"].map(PathBuf::from)
-    );
-    let home = game.join("instances/sunrise");
-    assert_eq!(
-        files(&home).into_keys().collect::<Vec<_>>(),
-        [
-            "mod-browser/chosen-versions.json",
-            "options.txt",
-            "saves/World/level.dat"
-        ]
-        .map(PathBuf::from)
-    );
-    assert!(game.join(MOVED).is_file());
-    assert!(!game.join(MOVING).exists());
-    assert!(!game.join("mod-browser").exists());
-
-    // Stopped after the last file moved, before the move was recorded.
-    let (game, data) = (game.with_file_name("second"), data);
-    put(&game.join(MOVING), "");
-    put(&game.join("instances/sunrise/options.txt"), "fov:90\n");
-    assert!(migrate(&game, &data).unwrap().is_empty());
-    assert!(game.join(MOVED).is_file());
-    assert!(!game.join(MOVING).exists());
-    assert_eq!(default_home_in(&game), game.join("instances/sunrise"));
-}
-
-#[test]
 fn a_filled_profile_folder_or_a_file_in_the_way_stops_the_move_untouched() {
     let temp = tempfile::tempdir().unwrap();
     let (game, data) = folders(&temp);
@@ -194,33 +172,12 @@ fn a_filled_profile_folder_or_a_file_in_the_way_stops_the_move_untouched() {
         matches!(&refused, MoveRefused::Occupied(path) if *path == game.join("instances/sunrise")),
         "{refused}"
     );
-    let untouched = |game: &Path, before: &BTreeMap<PathBuf, Vec<u8>>| {
-        let mut after = files(game);
-        // The game folder's own gates, taken to prove nothing plays in it.
-        after.retain(|path, _| !path.to_string_lossy().ends_with(".lock"));
-        assert_eq!(&after, before);
-    };
     untouched(&game, &before);
     assert!(!game.join(MOVING).exists());
     // The profile stays the game folder, and the other folder is not shown as a second one.
     let all = list_in(&game, &data);
     assert_eq!(all.len(), 1);
     assert_eq!(all[0].home, game);
-
-    // An interrupted move meets a file where the next one would go: neither is replaced.
-    let game = game.with_file_name("second");
-    put(&game.join(MOVING), "");
-    put(&game.join("options.txt"), "fov:90\n");
-    put(&game.join("saves/World/level.dat"), "world");
-    put(&game.join("instances/sunrise/options.txt"), "fov:70\n");
-    let before = files(&game);
-    let refused = migrate(&game, &data).unwrap_err();
-    assert!(
-        matches!(&refused, MoveRefused::Occupied(path) if path.ends_with("instances/sunrise/options.txt")),
-        "{refused}"
-    );
-    untouched(&game, &before);
-    assert!(!game.join(MOVED).exists());
 }
 
 #[test]

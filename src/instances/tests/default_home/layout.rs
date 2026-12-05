@@ -1,0 +1,212 @@
+//! What the move checks in the game folder's layout: the destination's folders, names in any
+//! case, links inside what moves, and the saved paths that follow it.
+use super::*;
+
+#[test]
+fn a_file_where_the_profile_needs_a_folder_is_refused_on_every_path() {
+    let temp = tempfile::tempdir().unwrap();
+    let (game, data) = folders(&temp);
+    // Only shared files, and `instances` is a file: nothing to move, yet nothing is recorded.
+    put(&game.join("sessions").join("a.json"), "token");
+    put(&game.join("instances"), "not a folder");
+    assert!(matches!(
+        migrate(&game, &data),
+        Err(MoveRefused::NotFolder(path)) if path == game.join("instances")
+    ));
+    assert!(!game.join(MOVED).exists());
+    assert!(writable_default_home_in(&game).is_err());
+
+    // Already moved, and `instances/sunrise` became a file since.
+    let game = game.with_file_name("moved");
+    put(&game.join(MOVED), "");
+    put(&home_of(&game), "not a folder");
+    assert!(matches!(
+        migrate(&game, &data),
+        Err(MoveRefused::NotFolder(path)) if path == home_of(&game)
+    ));
+    assert!(writable_default_home_in(&game).is_err());
+    assert!(default_folder_to_open_in(&game).is_err());
+
+    // With profile files to move, `instances/sunrise` as a file is refused before anything moves.
+    let game = game.with_file_name("legacy");
+    put(&game.join("options.txt"), "fov:90\n");
+    put(&home_of(&game), "not a folder");
+    assert!(matches!(
+        migrate(&game, &data),
+        Err(MoveRefused::NotFolder(path)) if path == home_of(&game)
+    ));
+    assert!(game.join("options.txt").is_file());
+    assert!(!game.join(MOVING).exists());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_where_the_profile_needs_a_folder_is_refused_on_every_path() {
+    use std::os::unix::fs::symlink;
+    let temp = tempfile::tempdir().unwrap();
+    let (game, data) = folders(&temp);
+    let elsewhere = game.with_file_name("elsewhere");
+    fs::create_dir_all(elsewhere.join("sunrise")).unwrap();
+    // A game folder of shared files only, with `instances` leading out of it.
+    put(&game.join("sessions").join("a.json"), "token");
+    symlink(&elsewhere, game.join("instances")).unwrap();
+    assert!(matches!(
+        migrate(&game, &data),
+        Err(MoveRefused::Linked(path)) if path == game.join("instances")
+    ));
+    assert!(!game.join(MOVED).exists());
+    assert!(writable_default_home_in(&game).is_err());
+
+    // Already moved, and `instances/sunrise` became a link since.
+    let game = game.with_file_name("moved");
+    put(&game.join(MOVED), "");
+    fs::create_dir_all(game.join("instances")).unwrap();
+    symlink(elsewhere.join("sunrise"), home_of(&game)).unwrap();
+    assert!(matches!(
+        migrate(&game, &data),
+        Err(MoveRefused::Linked(path)) if path == home_of(&game)
+    ));
+    assert!(writable_default_home_in(&game).is_err());
+    assert!(names(&elsewhere.join("sunrise")).is_empty());
+}
+
+#[test]
+fn names_in_another_case_are_the_same_shared_entries_and_the_same_profile() {
+    let temp = tempfile::tempdir().unwrap();
+    let (game, data) = folders(&temp);
+    put(&game.join("options.txt"), "fov:90\n");
+    put(&game.join("Sessions").join("a.json"), "token");
+    put(&game.join("mod-browser").join("chosen-versions.json"), "{}");
+    put(
+        &game
+            .join("mod-browser")
+            .join("Registry-v2")
+            .join("index.json"),
+        "registry",
+    );
+    assert_eq!(
+        migrate(&game, &data).unwrap(),
+        ["mod-browser/chosen-versions.json", "options.txt"].map(PathBuf::from)
+    );
+    assert!(game.join("Sessions").join("a.json").is_file());
+    assert!(game
+        .join("mod-browser")
+        .join("Registry-v2")
+        .join("index.json")
+        .is_file());
+
+    // `instances/Sunrise` is the default profile's folder on Windows and macOS, and never one the
+    // player made anywhere: it is not listed as one, and can't be deleted as one.
+    put(
+        &game.join("instances").join("Sunrise").join("marker.txt"),
+        "",
+    );
+    let all = list_in(&game, &data);
+    assert_eq!(
+        all.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(),
+        [DEFAULT]
+    );
+    let mut alias = all[0].clone();
+    alias.id = "Sunrise".into();
+    alias.kind = Kind::Own;
+    alias.work = game.join("instances").join("Sunrise");
+    alias.home = alias.work.clone();
+    let trash = |_: &Path| -> Result<(), String> { panic!("nothing goes to the Trash") };
+    assert!(delete_selected(&game, &data, alias, &trash).is_err());
+    assert!(game
+        .join("instances")
+        .join("Sunrise")
+        .join("marker.txt")
+        .is_file());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_inside_what_moves_that_would_point_elsewhere_stops_the_move() {
+    use std::os::unix::fs::symlink;
+    let temp = tempfile::tempdir().unwrap();
+    let (game, data) = folders(&temp);
+    put(&game.join("options.txt"), "fov:90\n");
+    put(&game.join("saves/World/level.dat"), "world");
+    put(&game.join("saves/Other/level.dat"), "other");
+    put(&game.join("screenshots/a.png"), "picture");
+    put(&game.join("sessions/a.json"), "token");
+    let world = game.join("saves").join("World");
+    // Inside the entry it moves with: still right two folders deeper.
+    symlink("../Other", world.join("other")).unwrap();
+    // The shared sessions stay where an absolute link finds them.
+    symlink(game.join("sessions"), world.join("sessions")).unwrap();
+
+    // Written relative to the game folder: it would dangle.
+    symlink("../../options.txt", world.join("up")).unwrap();
+    let refused = migrate(&game, &data).unwrap_err();
+    assert!(
+        matches!(&refused, MoveRefused::Linked(path) if *path == world.join("up")),
+        "{refused}"
+    );
+    fs::remove_file(world.join("up")).unwrap();
+    // Naming another entry by where it is now: it would dangle too.
+    symlink(game.join("screenshots"), world.join("pictures")).unwrap();
+    let refused = migrate(&game, &data).unwrap_err();
+    assert!(
+        matches!(&refused, MoveRefused::Linked(path) if *path == world.join("pictures")),
+        "{refused}"
+    );
+    assert!(game.join("options.txt").is_file());
+    assert!(!game.join(MOVING).exists());
+    fs::remove_file(world.join("pictures")).unwrap();
+
+    migrate(&game, &data).unwrap();
+    let world = home_of(&game).join("saves").join("World");
+    assert!(world.join("other").join("level.dat").is_file());
+    assert!(world.join("sessions").join("a.json").is_file());
+}
+
+#[test]
+fn saved_paths_follow_what_moved_but_not_a_remote_server_or_the_registry_cache() {
+    let temp = tempfile::tempdir().unwrap();
+    let (game, data) = folders(&temp);
+    let home = home_of(&game);
+    put(&game.join("options.txt"), "fov:90\n");
+    put(&game.join("hosted").join("a").join("server.toml"), "");
+    put(
+        &game.join("mod-browser").join("registry-v2").join("x.png"),
+        "picture",
+    );
+    put(&game.join("mod-browser").join("chosen-versions.json"), "{}");
+    let cached = game.join("mod-browser").join("registry-v2").join("x.png");
+    put(
+        &data.join("settings.json"),
+        &serde_json::json!({ "background": cached }).to_string(),
+    );
+    let servers = |here: PathBuf| {
+        serde_json::json!([
+            { "name": "Here", "dir": here },
+            { "name": "There", "dir": game.join("hosted").join("a"), "host": "me@box" },
+        ])
+    };
+    put(
+        &data.join("servers.json"),
+        &servers(game.join("hosted").join("a")).to_string(),
+    );
+    migrate(&game, &data).unwrap();
+    let read = |name: &str| -> serde_json::Value {
+        serde_json::from_slice(&fs::read(data.join(name)).unwrap()).unwrap()
+    };
+    assert_eq!(read("servers.json"), servers(home.join("hosted").join("a")));
+    assert_eq!(
+        read("settings.json"),
+        serde_json::json!({ "background": cached })
+    );
+}
+
+#[test]
+fn the_profile_folder_is_made_before_it_is_opened() {
+    let temp = tempfile::tempdir().unwrap();
+    let (game, data) = folders(&temp);
+    put(&game.join("sessions").join("a.json"), "token");
+    migrate(&game, &data).unwrap();
+    assert!(!home_of(&game).exists());
+    assert_eq!(default_folder_to_open_in(&game), Ok(home_of(&game)));
+    assert!(home_of(&game).is_dir());
+}

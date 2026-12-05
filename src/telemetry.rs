@@ -123,6 +123,11 @@ pub fn home() -> PathBuf {
     crate::instances::default_home()
 }
 
+/// [`home`] for keeping, sending or deleting reports: refused while its files move.
+fn writable_home() -> Result<PathBuf, String> {
+    crate::instances::writable_default_home()
+}
+
 pub fn consent() -> Consent {
     Consent::load(&home())
 }
@@ -130,7 +135,7 @@ pub fn consent() -> Consent {
 /// Records the player's answer. Waiting items of kinds now off are deleted at once.
 pub fn answer(choices: Choices) -> Result<Consent, String> {
     gather();
-    let home = home();
+    let home = writable_home()?;
     let mut consent = Consent::load(&home);
     consent.answer(choices);
     consent.save(&home).map_err(|e| e.to_string())?;
@@ -224,7 +229,7 @@ pub fn with_example_gpu(mut system: System) -> System {
 /// items go, and the install gets a new ID. If the server can't be reached the ID is kept, so
 /// the deletion can be asked again.
 pub fn delete_my_data() -> Result<String, String> {
-    let home = home();
+    let home = writable_home()?;
     let mut consent = Consent::load(&home);
     outbox::clear(&home).map_err(|e| e.to_string())?;
     gather::clear_profiles(&home).map_err(|e| e.to_string())?;
@@ -310,7 +315,7 @@ pub fn ensure_allowed(kind: Kind) -> Result<(), String> {
 /// Keeps `item` and sends the outbox; says what happened.
 pub fn submit(item: &Item) -> Result<String, String> {
     ensure_allowed(item.kind())?;
-    if !outbox::push(&home(), item).map_err(|e| e.to_string())? {
+    if !outbox::push(&writable_home()?, item).map_err(|e| e.to_string())? {
         return Err(
             crate::i18n::tr("Today's limit for these is reached; try again tomorrow.").into(),
         );
@@ -353,9 +358,9 @@ pub fn label(kind: Kind) -> &'static str {
 /// Sends what is waiting, if there is a server and the player allows it.
 pub fn send() -> Flush {
     gather();
-    match sunrise_launcher_telemetry::endpoint() {
-        Some(url) => upload::flush(&home(), &url),
-        None => Flush::Nothing,
+    match (sunrise_launcher_telemetry::endpoint(), writable_home()) {
+        (Some(url), Ok(home)) => upload::flush(&home, &url),
+        _ => Flush::Nothing,
     }
 }
 

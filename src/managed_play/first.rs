@@ -241,7 +241,30 @@ impl Profile {
         })
     }
 
+    /// The game folder as the default profile, to move its files out: unlike every other
+    /// admission, allowed while that move is unfinished.
+    pub(crate) fn open_for_move(root: &Path, cache: &Path) -> Result<Self, String> {
+        let expected = profile_txn::Identity::of(root)?;
+        Self::admit_using(root, cache, root, None, |actual| {
+            check_identity(actual, expected)
+        })
+        .map_err(Into::into)
+    }
+
     fn open_using(
+        game: &Path,
+        cache: &Path,
+        home: &Path,
+        external_owner: Option<&Path>,
+        selected: impl FnOnce(profile_txn::Identity) -> Result<(), String>,
+    ) -> Result<Self, super::client::StartError> {
+        Self::admit_using(game, cache, home, external_owner, |actual| {
+            crate::instances::admits(game, home)?;
+            selected(actual)
+        })
+    }
+
+    fn admit_using(
         game: &Path,
         cache: &Path,
         home: &Path,

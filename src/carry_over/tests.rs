@@ -390,3 +390,33 @@ fn import_merges_instances_settings_and_servers_into_default_initialized_sunrise
         Some(target.launcher.join("servers/smp"))
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn import_never_writes_through_a_link_in_the_target() {
+    use std::os::unix::fs::symlink;
+    let root = tempfile::tempdir().unwrap();
+    let (data, config, _source) = make_horizon_fixture(root.path());
+    let target = Roots {
+        launcher: crate::identity::launcher_folder_in(&data),
+        game: crate::identity::game_folder_in(&data),
+        build: crate::identity::launcher_folder_in(&data),
+    };
+    let outside = root.path().join("outside");
+    fs::create_dir_all(&outside).unwrap();
+    let preview = detect_preview_in(&data, &config).unwrap().unwrap();
+    // A link in the default profile's folder stays as it is, and what it points to untouched.
+    let home = target.game.join("instances").join("sunrise");
+    fs::create_dir_all(&home).unwrap();
+    symlink(&outside, home.join("saves")).unwrap();
+    import_into(&preview.source, &target, &Cancel::default(), |_| {}).unwrap();
+    assert!(fs::read_dir(&outside).unwrap().next().is_none());
+    assert!(home.join("resourcepacks").join("pack.zip").is_file());
+
+    // `instances` itself a link: the import is refused before anything is merged.
+    fs::remove_dir_all(target.game.join("instances")).unwrap();
+    symlink(&outside, target.game.join("instances")).unwrap();
+    let refused = import_into(&preview.source, &target, &Cancel::default(), |_| {});
+    assert!(matches!(refused, Err(ImportError::Failed(_))));
+    assert!(fs::read_dir(&outside).unwrap().next().is_none());
+}

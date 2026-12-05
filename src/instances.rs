@@ -32,10 +32,14 @@ mod play;
 use crate::managed_play::{Profile as ManagedProfile, ReferencePublication};
 use crate::profile_txn::{durable, Identity, NameGate};
 pub use create::*;
-pub(crate) use default_home::arrange_default_home;
-pub use default_home::{default_home, default_home_in, default_home_refusal, migrate_default_home};
+use default_home::is_default_name;
+pub(crate) use default_home::{admits, arrange_default_home};
+pub use default_home::{
+    default_folder_to_open, default_home, default_home_in, default_home_refusal, default_homes_in,
+    migrate_default_home, writable_default_home, writable_default_home_in,
+};
 #[cfg(test)]
-use default_home::{migrate_default_home_in, MoveRefused};
+use default_home::{default_folder_to_open_in, fail_at, migrate_default_home_in, MoveRefused};
 pub use delete::*;
 pub use deletion_recovery::{interrupted_deletions, InterruptedDeletion};
 pub use edit::*;

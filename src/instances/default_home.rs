@@ -1,27 +1,28 @@
-//! Where the default profile, "Sunrise", lives: `instances/sunrise` in the game folder, like
-//! every profile the player makes. Earlier launchers played it in the game folder itself, so its
-//! worlds and options sat beside `instances/`, the sign-in sessions and the registry packs. Those
-//! files move once, at startup, by renames inside the game folder.
-//!
-//! The game folder says which layout it has, so every launcher process agrees without a setting:
-//! [`MOVED`] is there once the profile lives in `instances/sunrise`, and a game folder without
-//! it that still holds profile files is one whose move hasn't happened (the game was running, or
-//! a file was in the way). Until it has, the default profile stays the game folder itself.
+//! The default profile's folder, `instances/sunrise`, and the move of old-layout files into it.
+//! [`MOVED`] marks a finished move; [`MOVING`] an unfinished one, which blocks profile writes.
 use super::*;
 
-/// In the game folder once the default profile lives in `instances/sunrise`. What a game started
-/// outside the launcher writes into the game folder afterwards is not taken for a profile to move.
+mod pinned;
+mod preflight;
+mod saved_paths;
+mod transaction;
+
+pub(crate) use transaction::arrange_default_home;
+#[cfg(test)]
+pub(crate) use transaction::fail_at;
+pub(crate) use transaction::migrate_default_home_in;
+
+/// In the game folder once the default profile lives in `instances/sunrise`.
 const MOVED: &str = ".default-profile-moved";
-/// In the game folder while the profile's files are on their way: written before the first
-/// rename and removed after the last, so an interrupted move is continued, not taken for a
-/// conflict.
+/// In the game folder while the move is unfinished: its inventory and destination.
 const MOVING: &str = ".default-profile-moving";
 const BROWSER: &str = "mod-browser";
 /// The signed registry's cache (`browser::sunrise::v2`) inside [`BROWSER`]: one for every profile.
 const REGISTRY_CACHE: &str = "registry-v2";
+/// The game folder's own gate: held by the move, and by the game while it plays there.
+const GATE: &str = ".install-txn.lock";
 
-/// What stays in the game folder: the other profiles and packs, what every profile shares, and
-/// the launcher's own bookkeeping. Everything else there is the default profile's.
+/// What stays in the game folder; everything else there is the default profile's.
 const SHARED: &[&str] = &[
     OWN,
     STAGING,
@@ -33,42 +34,122 @@ const SHARED: &[&str] = &[
     RETIRED,
     MOVED,
     MOVING,
-    // The game folder's own gates as a profile: held while its files move, so they can't.
-    ".install-txn.lock",
+    GATE,
     ".mod-browser.lock",
 ];
+
+/// `name` as Windows and macOS compare names, so `Sessions` is `sessions` there.
+fn folded(name: &std::ffi::OsStr) -> Option<String> {
+    name.to_str().map(|name| name.to_uppercase().to_lowercase())
+}
+
+fn same_name(name: &std::ffi::OsStr, ours: &str) -> bool {
+    folded(name).is_some_and(|name| name == ours)
+}
+
+fn shared(name: &std::ffi::OsStr) -> bool {
+    SHARED.iter().any(|ours| same_name(name, ours))
+}
+
+/// Whether `name` in `instances/` is the default profile's folder, in any spelling.
+pub(super) fn is_default_name(name: &std::ffi::OsStr) -> bool {
+    same_name(name, DEFAULT)
+}
 
 /// The default profile's game folder, by the default game home.
 pub fn default_home() -> PathBuf {
     default_home_in(&backend::game_home())
 }
 
-/// The default profile's game folder in `game_home`: `instances/sunrise`, or `game_home` itself
-/// while an earlier launcher's files are still waiting there to move.
+/// `instances/sunrise` in `game_home`, or `game_home` while old-layout files are still there.
 pub fn default_home_in(game_home: &Path) -> PathBuf {
     let there = |name: &str| fs::symlink_metadata(game_home.join(name)).is_ok();
-    let waiting =
-        || there(MOVING) || profile_entries(game_home, &[]).is_ok_and(|found| !found.is_empty());
-    if there(MOVED) || !waiting() {
-        game_home.join(OWN).join(DEFAULT)
-    } else {
+    let waiting = || profile_entries(game_home, &[]).is_ok_and(|found| !found.is_empty());
+    if there(MOVING) || !there(MOVED) && waiting() {
         game_home.to_owned()
+    } else {
+        game_home.join(OWN).join(DEFAULT)
     }
 }
 
-/// Whether nothing has used `game_home` yet: it is missing, or holds only [`MOVED`].
+/// The folders the default profile's files are in: two while a move is unfinished.
+pub fn default_homes_in(game_home: &Path) -> Vec<PathBuf> {
+    let mut homes = vec![default_home_in(game_home)];
+    if moving(game_home) {
+        homes.push(game_home.join(OWN).join(DEFAULT));
+    }
+    homes
+}
+
+fn moving(game_home: &Path) -> bool {
+    fs::symlink_metadata(game_home.join(MOVING)).is_ok()
+}
+
+fn unfinished() -> String {
+    crate::i18n::tr(
+        "The Sunrise profile's files are still moving to their own folder, so nothing in it can change yet. Start the launcher again to finish the move.",
+    )
+    .to_owned()
+}
+
+/// The default profile's folder for a change to it, by the default game home.
+pub fn writable_default_home() -> Result<PathBuf, String> {
+    writable_default_home_in(&backend::game_home())
+}
+
+/// [`default_home_in`] for a change: refused mid-move or when its folders are not real folders.
+pub fn writable_default_home_in(game_home: &Path) -> Result<PathBuf, String> {
+    if moving(game_home) {
+        return Err(unfinished());
+    }
+    let home = default_home_in(game_home);
+    if home != game_home {
+        preflight::check_layout(game_home).map_err(|refused| refused.to_string())?;
+    }
+    Ok(home)
+}
+
+/// The default profile's folder, made if it is missing, for the player to open.
+pub fn default_folder_to_open() -> Result<PathBuf, String> {
+    default_folder_to_open_in(&backend::game_home())
+}
+
+pub(super) fn default_folder_to_open_in(game_home: &Path) -> Result<PathBuf, String> {
+    let home = writable_default_home_in(game_home)?;
+    fs::create_dir_all(&home).map_err(|e| format!("{}: {e}", home.display()))?;
+    Ok(home)
+}
+
+/// With the gate held: refuses the default profile mid-move, or the game folder after the move.
+pub(crate) fn admits(game: &Path, home: &Path) -> Result<(), String> {
+    let (Ok(root), Ok(home)) = (game.canonicalize(), home.canonicalize()) else {
+        return Ok(());
+    };
+    let in_instances = home.parent() == Some(&root.join(OWN));
+    let default = home == root || in_instances && home.file_name().is_some_and(is_default_name);
+    if !default {
+        return Ok(());
+    }
+    if moving(&root) {
+        return Err(unfinished());
+    }
+    if home == root && fs::symlink_metadata(root.join(MOVED)).is_ok() {
+        return Err(lifecycle::changed());
+    }
+    Ok(())
+}
+
+/// Whether nothing has used `game_home` yet: it is missing, or holds only the move's marks.
 pub(super) fn untouched(game_home: &Path) -> bool {
     match fs::read_dir(game_home) {
         Ok(entries) => entries
             .map(|entry| entry.map(|entry| entry.file_name()))
-            .all(|name| name.is_ok_and(|name| name == MOVED)),
+            .all(|name| name.is_ok_and(|name| name == MOVED || name == GATE)),
         Err(e) => e.kind() == std::io::ErrorKind::NotFound,
     }
 }
 
-/// The default profile's entries in a game folder of the old layout, as paths inside it.
-/// [`BROWSER`] is listed child by child, because the registry's cache in it stays. `kept` are
-/// folders that must not move even if someone put them here (the launcher's own data).
+/// The old layout's profile entries in `game`, `mod-browser` child by child, never under `kept`.
 fn profile_entries(game: &Path, kept: &[PathBuf]) -> std::io::Result<Vec<PathBuf>> {
     let mut found = Vec::new();
     let entries = match fs::read_dir(game) {
@@ -79,16 +160,17 @@ fn profile_entries(game: &Path, kept: &[PathBuf]) -> std::io::Result<Vec<PathBuf
     for entry in entries {
         let name = PathBuf::from(entry?.file_name());
         let path = game.join(&name);
-        if SHARED.iter().any(|shared| name.as_os_str() == *shared)
-            || kept.iter().any(|kept| kept.starts_with(&path))
-        {
+        if shared(name.as_os_str()) || kept.iter().any(|kept| kept.starts_with(&path)) {
             continue;
         }
         let meta = fs::symlink_metadata(&path)?;
-        if name.as_os_str() == BROWSER && meta.is_dir() && !crate::native_cache::linked(&meta) {
+        if same_name(name.as_os_str(), BROWSER)
+            && meta.is_dir()
+            && !crate::native_cache::linked(&meta)
+        {
             for child in fs::read_dir(&path)? {
                 let child = child?.file_name();
-                if child != REGISTRY_CACHE {
+                if !same_name(&child, REGISTRY_CACHE) {
                     found.push(name.join(child));
                 }
             }
@@ -103,16 +185,22 @@ fn profile_entries(game: &Path, kept: &[PathBuf]) -> std::io::Result<Vec<PathBuf
 /// Why the default profile's files did not move.
 #[derive(Debug)]
 pub enum MoveRefused {
-    /// The game folder was not admitted as a profile, in admission's own words: a game plays in
-    /// it, or a change to its mods could not be settled.
+    /// Admission refused the game folder: a game plays in it, or a mod change is unsettled.
     Profile(String),
     /// Its first game is still being prepared, and that record names the folder it is in.
     Preparing,
+    /// A game started outside the launcher has this world open.
+    Playing(PathBuf),
     /// Something is already where the profile, or one of its entries, would go.
     Occupied(PathBuf),
-    /// A link where a real folder is needed, or one whose target is written relative to where
-    /// it sits now and would point elsewhere once moved.
+    /// A file where a folder is needed.
+    NotFolder(PathBuf),
+    /// A link where a real folder is needed, or one that would point elsewhere once moved.
     Linked(PathBuf),
+    /// A folder the unfinished move recorded was replaced since.
+    Changed(PathBuf),
+    /// The move failed, and these entries could not be put back where they were.
+    Stranded(Box<MoveRefused>, Vec<PathBuf>),
     Io(PathBuf, std::io::Error),
 }
 
@@ -125,14 +213,33 @@ impl std::fmt::Display for MoveRefused {
             Self::Preparing => f.write_str(tr(
                 "The Sunrise profile is still preparing its first game. Its files move to their own folder once that has finished.",
             )),
+            Self::Playing(world) => f.write_str(&trf(
+                "The world {path} is open in a game. Close the game and start the launcher again.",
+                &[("path", &shown(world))],
+            )),
             Self::Occupied(path) => f.write_str(&trf(
                 "{path} already exists, so the Sunrise profile's files were not moved into it. Move one of the two away and start the launcher again.",
+                &[("path", &shown(path))],
+            )),
+            Self::NotFolder(path) => f.write_str(&trf(
+                "{path} is a file where the Sunrise profile needs a folder. Move it away and start the launcher again.",
                 &[("path", &shown(path))],
             )),
             Self::Linked(path) => f.write_str(&trf(
                 "{path} is a link, so the Sunrise profile's files were not moved. Replace the link with the folder it points to and start the launcher again.",
                 &[("path", &shown(path))],
             )),
+            Self::Changed(path) => f.write_str(&trf(
+                "{path} was replaced while the Sunrise profile's files were moving into it. Put the folder back and start the launcher again.",
+                &[("path", &shown(path))],
+            )),
+            Self::Stranded(cause, entries) => {
+                let entries: Vec<String> = entries.iter().map(|e| shown(e)).collect();
+                f.write_str(&trf(
+                    "{error}. These could not be moved back and stay in the Sunrise profile's folder: {entries}. Start the launcher again to finish the move.",
+                    &[("error", &cause.to_string()), ("entries", &entries.join(", "))],
+                ))
+            }
             Self::Io(path, error) => write!(f, "{}: {error}", path.display()),
         }
     }
@@ -141,12 +248,14 @@ impl std::fmt::Display for MoveRefused {
 /// Why this process's startup left the default profile in the game folder, for the window to say.
 static REFUSED: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
-/// Moves the default profile's files from the game folder into `instances/sunrise`, if an
-/// earlier launcher left them there. Run at startup, before anything reads the profile. A
-/// refusal is logged, and kept for [`default_home_refusal`].
+/// Moves an earlier launcher's files into `instances/sunrise` at startup; logs and keeps a refusal.
 pub fn migrate_default_home() {
-    let (data, build) = (backend::data_dir(), backend::build_dir());
-    let refusal = migrate_default_home_in(&backend::game_home(), &data, &[&data, &build])
+    let (game, data, build) = (
+        backend::game_home(),
+        backend::data_dir(),
+        backend::build_dir(),
+    );
+    let refusal = migrate_default_home_in(&game, &data, &[&data, &build])
         .err()
         .map(|refused| {
             crate::i18n::trf(
@@ -156,6 +265,16 @@ pub fn migrate_default_home() {
         });
     if let Some(refusal) = &refusal {
         crate::elog!("{refusal}");
+    }
+    // A move left unfinished: the mod tools take no change in either folder from now on.
+    if moving(&game) {
+        for home in default_homes_in(&game) {
+            if let Err(error) =
+                sunrise_launcher_smod::install_lock::refuse_home(&home, unfinished())
+            {
+                crate::elog!("{}: {error}", home.display());
+            }
+        }
     }
     *REFUSED
         .lock()
@@ -168,224 +287,4 @@ pub fn default_home_refusal() -> Option<String> {
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .clone()
-}
-
-/// [`migrate_default_home`] for one game folder: the entries that moved. It may run again at any
-/// point: a finished move does nothing, and an interrupted one continues. Nothing moves while
-/// the game plays in the folder or a mod change is unfinished there, and an entry already at its
-/// destination is never replaced: the move is refused before it starts, and the profile stays
-/// where it was.
-pub(crate) fn migrate_default_home_in(
-    game_home: &Path,
-    data: &Path,
-    kept: &[&Path],
-) -> Result<Vec<PathBuf>, MoveRefused> {
-    let at = |path: &Path| {
-        let path = path.to_owned();
-        move |e| MoveRefused::Io(path, e)
-    };
-    if fs::symlink_metadata(game_home.join(MOVED)).is_ok() {
-        return Ok(Vec::new());
-    }
-    fs::create_dir_all(game_home).map_err(at(game_home))?;
-    let root = game_home.canonicalize().map_err(at(game_home))?;
-    let kept: Vec<PathBuf> = kept.iter().filter_map(|p| p.canonicalize().ok()).collect();
-    // A game folder that is also the launcher's own (both overrides naming one folder) holds
-    // both sides' files with nothing to tell them apart: the profile stays the folder itself.
-    if kept.contains(&root) {
-        return Ok(Vec::new());
-    }
-    let home = root.join(OWN).join(DEFAULT);
-    if profile_entries(&root, &kept).map_err(at(&root))?.is_empty() {
-        // A move that stopped after its last rename still owes the launcher's saved paths.
-        if fs::symlink_metadata(root.join(MOVING)).is_ok() {
-            follow_saved_paths(data, game_home, &home)?;
-        }
-        finish(&root).map_err(at(&root))?;
-        return Ok(Vec::new());
-    }
-    // The game folder is still a profile here: its own gate proves no game plays in it, and
-    // admission settles a mod change a crash left half done, whose journal names this folder.
-    let profile = ManagedProfile::open_at(&root, data, &root).map_err(MoveRefused::Profile)?;
-    if profile
-        .has_pending_bootstrap()
-        .map_err(MoveRefused::Profile)?
-    {
-        return Err(MoveRefused::Preparing);
-    }
-    profile.active().map_err(MoveRefused::Profile)?;
-    let _inputs = profile.lock_inputs().map_err(MoveRefused::Profile)?;
-    let _references =
-        ReferencePublication::begin_at(data, &root, &root).map_err(MoveRefused::Profile)?;
-    let entries = profile_entries(&root, &kept).map_err(at(&root))?;
-    let resuming = fs::symlink_metadata(root.join(MOVING)).is_ok();
-    check_destination(&root, &entries, resuming)?;
-    durable::replace(&root, &root.join(MOVING), b"").map_err(at(&root))?;
-    let mut moved = Vec::new();
-    if let Err(error) = move_entries(&root, &entries, &mut moved) {
-        let restored = moved
-            .iter()
-            .rev()
-            .all(|entry| durable::move_new_entry(&home.join(entry), &root.join(entry)).is_ok());
-        if restored && !resuming {
-            let _ = fs::remove_dir(home.join(BROWSER));
-            let _ = fs::remove_dir(&home);
-            let _ = fs::remove_file(root.join(MOVING));
-        }
-        return Err(MoveRefused::Io(root, error));
-    }
-    let _ = fs::remove_dir(root.join(BROWSER));
-    follow_saved_paths(data, game_home, &home)?;
-    finish(&root).map_err(at(&root))?;
-    for entry in &moved {
-        crate::launcher_log::line(format!(
-            "Sunrise: moved {} into the Sunrise profile's folder",
-            entry.display()
-        ));
-    }
-    Ok(moved)
-}
-
-/// Puts a private copy of a game folder in the old layout (one being imported) into the new one,
-/// so merging it into a game folder adds to the default profile there. The copy of the launcher's
-/// files in `launcher` already names its paths in `joined`, the game folder the copy will join.
-pub(crate) fn arrange_default_home(
-    game: &Path,
-    launcher: &Path,
-    joined: &Path,
-) -> Result<(), MoveRefused> {
-    let at = |e| MoveRefused::Io(game.to_owned(), e);
-    let root = game.canonicalize().map_err(at)?;
-    let entries = profile_entries(&root, &[]).map_err(at)?;
-    if entries.is_empty() {
-        return Ok(());
-    }
-    move_entries(&root, &entries, &mut Vec::new()).map_err(at)?;
-    let _ = fs::remove_dir(root.join(BROWSER));
-    follow_saved_paths(launcher, joined, &root.join(OWN).join(DEFAULT))
-}
-
-/// Points the paths the launcher saved (a background picture among the screenshots, a server's
-/// folder) at where the default profile's entries are now: `home` holds them, and the saved
-/// paths name them in `game_home`. A file that is missing or not what the launcher writes holds
-/// no path to follow.
-fn follow_saved_paths(data: &Path, game_home: &Path, home: &Path) -> Result<(), MoveRefused> {
-    use serde_json::Value;
-    let follow = |value: &mut Value| {
-        let Some(saved) = value.as_str().map(PathBuf::from) else {
-            return false;
-        };
-        #[cfg(windows)]
-        let inside = Path::new(&saved.to_string_lossy().to_lowercase())
-            .starts_with(game_home.to_string_lossy().to_lowercase());
-        #[cfg(not(windows))]
-        let inside = saved.starts_with(game_home);
-        let rest: PathBuf = saved
-            .components()
-            .skip(game_home.components().count())
-            .collect();
-        let entry = rest.components().next().map(|first| first.as_os_str());
-        let moved = entry.is_some_and(|entry| {
-            !SHARED.iter().any(|shared| entry == *shared)
-                && fs::symlink_metadata(home.join(entry)).is_ok()
-        });
-        if inside && moved {
-            let now = game_home.join(OWN).join(DEFAULT).join(rest);
-            *value = Value::String(now.to_string_lossy().into_owned());
-        }
-        inside && moved
-    };
-    for name in [crate::paths::SETTINGS, "servers.json"] {
-        let path = data.join(name);
-        let Some(mut saved) = fs::read(&path)
-            .ok()
-            .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
-        else {
-            continue;
-        };
-        let mut changed = false;
-        if let Some(servers) = saved.as_array_mut() {
-            for dir in servers
-                .iter_mut()
-                .filter_map(|server| server.get_mut("dir"))
-            {
-                changed |= follow(dir);
-            }
-        } else {
-            for key in ["minecraft_dir", "server_dir", "background"] {
-                changed |= saved.get_mut(key).is_some_and(follow);
-            }
-        }
-        if changed {
-            let bytes = serde_json::to_vec_pretty(&saved).expect("a JSON value serializes");
-            durable::replace(data, &path, &bytes).map_err(|e| MoveRefused::Io(path, e))?;
-        }
-    }
-    Ok(())
-}
-
-/// Refuses the move before anything changes when it could lose or break something: a file
-/// already where an entry would go, a profile folder that someone else filled, or a link whose
-/// target is written relative to where it sits now.
-fn check_destination(root: &Path, entries: &[PathBuf], resuming: bool) -> Result<(), MoveRefused> {
-    let unreadable = |path: &Path, e| MoveRefused::Io(path.to_owned(), e);
-    let home = root.join(OWN).join(DEFAULT);
-    // A real folder, or nothing there yet.
-    let folder = |path: &Path| match fs::symlink_metadata(path) {
-        Ok(meta) if meta.is_dir() && !crate::native_cache::linked(&meta) => Ok(true),
-        Ok(_) => Err(MoveRefused::Linked(path.to_owned())),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
-        Err(e) => Err(unreadable(path, e)),
-    };
-    folder(&root.join(OWN))?;
-    if folder(&home)? && !resuming {
-        let mut inside = fs::read_dir(&home).map_err(|e| unreadable(&home, e))?;
-        if inside.next().is_some() {
-            return Err(MoveRefused::Occupied(home));
-        }
-    }
-    for entry in entries {
-        let from = root.join(entry);
-        let meta = fs::symlink_metadata(&from).map_err(|e| unreadable(&from, e))?;
-        if crate::native_cache::linked(&meta)
-            && !fs::read_link(&from).is_ok_and(|target| target.is_absolute())
-        {
-            return Err(MoveRefused::Linked(from));
-        }
-        let to = home.join(entry);
-        if entry.parent().is_some_and(|p| p == Path::new(BROWSER)) {
-            folder(&home.join(BROWSER))?;
-        }
-        match fs::symlink_metadata(&to) {
-            Ok(_) => return Err(MoveRefused::Occupied(to)),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
-            Err(e) => return Err(unreadable(&to, e)),
-        }
-    }
-    Ok(())
-}
-
-/// Renames each entry into the default profile's folder, remembering in `moved` what got there.
-fn move_entries(root: &Path, entries: &[PathBuf], moved: &mut Vec<PathBuf>) -> std::io::Result<()> {
-    let own = creation_parent(root, OWN)?;
-    let home = creation_parent(&own, DEFAULT)?;
-    for entry in entries {
-        if entry.parent().is_some_and(|p| p == Path::new(BROWSER)) {
-            creation_parent(&home, BROWSER)?;
-        }
-        durable::move_new_entry(&root.join(entry), &home.join(entry))?;
-        moved.push(entry.clone());
-    }
-    durable::sync_dir(&home)?;
-    durable::sync_dir(root)
-}
-
-/// Records that the game folder has the new layout: [`MOVED`] first, so a crash between the two
-/// leaves a folder that is already read as moved.
-fn finish(root: &Path) -> std::io::Result<()> {
-    durable::replace(root, &root.join(MOVED), b"")?;
-    match fs::remove_file(root.join(MOVING)) {
-        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
-        _ => durable::sync_dir(root),
-    }
 }
