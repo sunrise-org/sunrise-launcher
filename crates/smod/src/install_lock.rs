@@ -21,6 +21,8 @@ struct LockState {
 struct Registry {
     locks: Mutex<HashMap<PathBuf, LockState>>,
     condvar: Condvar,
+    /// Homes no mutation may start in for the rest of this process, and why.
+    refused: Mutex<HashMap<PathBuf, String>>,
 }
 
 static REGISTRY: OnceLock<Registry> = OnceLock::new();
@@ -71,10 +73,29 @@ impl Drop for HomeLockGuard {
     }
 }
 
+/// Refuses every later mutation in `home` in this process, with `reason` as the error.
+pub fn refuse_home(home: &Path, reason: String) -> io::Result<()> {
+    let path = normalize_home(home)?;
+    let reg = registry();
+    reg.refused
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(path, reason);
+    Ok(())
+}
+
 fn acquire(home: &Path, blocking: bool) -> io::Result<Option<HomeLockGuard>> {
     let path = normalize_home(home)?;
     let current_tid = std::thread::current().id();
     let reg = registry();
+    if let Some(reason) = reg
+        .refused
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .get(&path)
+    {
+        return Err(io::Error::other(reason.clone()));
+    }
     let mut locks = reg.locks.lock().unwrap_or_else(|e| e.into_inner());
     loop {
         match locks.get_mut(&path) {

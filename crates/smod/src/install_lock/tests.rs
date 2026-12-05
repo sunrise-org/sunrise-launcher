@@ -149,3 +149,14 @@ fn symlinked_homes_share_the_reentrant_lock() {
     drop(second);
     fs::remove_dir_all(root).unwrap();
 }
+
+#[test]
+fn a_refused_home_takes_no_mutation_and_others_still_do() {
+    let refused = scratch("refused");
+    let other = scratch("not-refused");
+    super::refuse_home(&refused, "files are moving".into()).unwrap();
+    let error = lock_home(&refused).err().expect("refused");
+    assert_eq!(error.to_string(), "files are moving");
+    assert!(try_lock_home(&refused).is_none());
+    drop(lock_home(&other).unwrap());
+}
