@@ -1,9 +1,7 @@
 //! Deleting an instance: its folder to the Trash, its choices and selection forgotten.
 use super::*;
 
-/// Moves an instance's folder to the Trash (where the player can get it back, worlds and all)
-/// and forgets it: its choices, and the selection when Play started it. Sunrise's own instance,
-/// the game's home, stays.
+/// Moves an instance's folder to the Trash and forgets its choices and selection; Sunrise's own instance stays.
 pub fn delete(query: &str) -> Result<Instance, String> {
     let (gone, saved) = delete_with_selection(query)?;
     saved?;
@@ -97,7 +95,11 @@ pub(super) fn delete_selected(
     if instance.kind == Kind::Pack {
         return Err(registry_pack::remove_unavailable().into());
     }
-    if instance.kind == Kind::Default {
+    let default = default_home_in(game_home);
+    let aliased = instance.work.file_name().is_some_and(is_default_name)
+        && instance.work.parent() == Some(&game_home.join(OWN))
+        || Identity::of(&instance.home).is_ok_and(|id| Identity::of(&default).ok() == Some(id));
+    if instance.kind == Kind::Default || aliased {
         return Err(crate::i18n::trf(
             "{name} is the game's own folder: it can't be deleted.",
             &[("name", &instance.name)],

@@ -94,19 +94,39 @@ fn make_room(dir: &Path, incoming: u64) -> std::io::Result<()> {
     Ok(())
 }
 
+fn read(path: &Path) -> Option<Item> {
+    let bytes = std::fs::read(path).ok()?;
+    serde_json::from_slice(&bytes).ok()
+}
+
 /// The items waiting, oldest first, with their files. Unreadable files are removed.
 pub fn pending(home: &Path) -> Vec<(PathBuf, Item)> {
     files(&dir(home))
         .into_iter()
         .filter_map(|(path, _)| {
-            let item = std::fs::read(&path)
-                .ok()
-                .and_then(|b| serde_json::from_slice::<Item>(&b).ok());
+            let item = read(&path);
             if item.is_none() {
                 let _ = std::fs::remove_file(&path);
             }
             item.map(|i| (path, i))
         })
+        .collect()
+}
+
+/// [`pending`] without removing anything, for a look that changes nothing.
+pub fn waiting(home: &Path) -> Vec<(PathBuf, Item)> {
+    files(&dir(home))
+        .into_iter()
+        .filter_map(|(path, _)| read(&path).map(|i| (path, i)))
+        .collect()
+}
+
+/// The waiting items the player allows, without deleting the others as [`retain_allowed`] does.
+pub fn allowed(home: &Path) -> Vec<(PathBuf, Item)> {
+    let consent = Consent::load(home);
+    waiting(home)
+        .into_iter()
+        .filter(|(_, item)| consent.allows(item.kind()))
         .collect()
 }
 
@@ -232,5 +252,18 @@ mod tests {
         assert!(files(&dir(&home)).is_empty());
         clear(&home).unwrap();
         clear(&home).unwrap();
+    }
+
+    #[test]
+    fn a_look_at_the_queue_deletes_nothing() {
+        let home = test_home::new("outbox-look");
+        allow(&home, Choices::ALL);
+        assert!(push(&home, &crash()).unwrap());
+        std::fs::write(dir(&home).join("broken.json"), b"not an item").unwrap();
+        // Turned off since: only a fenced write may delete what is no longer allowed.
+        allow(&home, Choices::NONE);
+        assert!(allowed(&home).is_empty());
+        assert_eq!(waiting(&home).len(), 1);
+        assert_eq!(files(&dir(&home)).len(), 2);
     }
 }

@@ -11,7 +11,7 @@ pub struct Admission {
     pub(super) gate: NameGate,
 }
 
-/// An exclusive claim on a stable name, including before its first directory is visible.
+/// A claim on a stable name, even before its first directory is visible: exclusive, or shared with other shared holders.
 pub(crate) struct NameGate {
     pub(super) file: fs::File,
     #[cfg(unix)]
@@ -30,11 +30,11 @@ impl Drop for NameGate {
 }
 impl NameGate {
     pub(crate) fn open(gate: &Path) -> Result<Self, String> {
-        Self::try_open(gate)?.ok_or_else(profile_in_use)
+        Self::try_open(gate, false)?.ok_or_else(profile_in_use)
     }
 
-    /// `None` means the gate is held, not that the profile is missing or invalid.
-    fn try_open(gate: &Path) -> Result<Option<Self>, String> {
+    /// `None` while the gate is held; `shared` holders take it together, and one that isn't keeps everyone else out.
+    pub(crate) fn try_open(gate: &Path, shared: bool) -> Result<Option<Self>, String> {
         match fs::symlink_metadata(gate) {
             Ok(meta) if regular(&meta) && meta.is_file() => (),
             Err(e) if e.kind() == io::ErrorKind::NotFound => (),
@@ -45,7 +45,8 @@ impl NameGate {
         #[cfg(windows)]
         {
             use std::os::windows::fs::OpenOptionsExt;
-            open.share_mode(0); // The Windows share exclusion follows inherited handles.
+            // Inherited handles keep the share exclusion: shared holders allow reads and writes (3), an exclusive one nothing.
+            open.share_mode(if shared { 3 } else { 0 });
         }
         let file = match open.open(gate) {
             Ok(file) => file,
@@ -54,7 +55,11 @@ impl NameGate {
             Err(error) => return Err(at(gate, error)),
         };
         #[cfg(unix)]
-        match file.try_lock() {
+        match if shared {
+            file.try_lock_shared()
+        } else {
+            file.try_lock()
+        } {
             Ok(()) => (),
             Err(fs::TryLockError::WouldBlock) => return Ok(None),
             Err(fs::TryLockError::Error(e)) => return Err(at(gate, e)),
@@ -112,8 +117,8 @@ impl Admission {
     fn try_claim(home: &Path, external_owner: Option<&Path>) -> Result<Option<Self>, String> {
         let identity = Identity::of(home)?;
         let gate = match external_owner {
-            Some(path) => NameGate::try_open(path)?,
-            None => NameGate::try_open(&home.join(".install-txn.lock"))?,
+            Some(path) => NameGate::try_open(path, false)?,
+            None => NameGate::try_open(&home.join(".install-txn.lock"), false)?,
         };
         let Some(gate) = gate else {
             return Ok(None);

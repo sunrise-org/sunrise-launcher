@@ -7,20 +7,23 @@ use sunrise_launcher_telemetry::outbox;
 
 /// Moves every report waiting in an own profile's outbox into the main game folder's.
 pub fn gather() {
-    let main = super::home();
-    gather_into(&main, &profile_homes(&main));
+    // While the default profile's files move, its outbox takes nothing.
+    if let Ok(main) = super::writable_home() {
+        gather_into(&main, &profile_homes(&crate::backend::game_home()));
+    }
 }
 
-/// Removes every report waiting in an own profile's outbox ("Delete my data").
-pub(super) fn clear_profiles(main: &Path) -> std::io::Result<()> {
-    profile_homes(main)
+/// Removes every report waiting in an own profile's outbox in `game` ("Delete my data").
+pub(super) fn clear_profiles(game: &Path) -> std::io::Result<()> {
+    profile_homes(game)
         .iter()
         .try_for_each(|home| outbox::clear(home))
 }
 
-fn profile_homes(main: &Path) -> Vec<PathBuf> {
+/// The profiles in the game folder `game`, never in the default profile's own folder.
+fn profile_homes(game: &Path) -> Vec<PathBuf> {
     // A profile folder that can't be listed has nothing to gather that the next start won't find.
-    crate::instances::profile_homes_strict(main).unwrap_or_default()
+    crate::instances::profile_homes_strict(game).unwrap_or_default()
 }
 
 /// [`gather`] from `homes` into `main`. The main folder's answer decides what is kept, as it does

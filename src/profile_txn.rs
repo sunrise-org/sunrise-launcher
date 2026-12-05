@@ -53,6 +53,15 @@ impl Identity {
         })
     }
 
+    /// The identity of a folder already open, whatever its path says now.
+    pub(crate) fn of_dir(dir: &Dir) -> io::Result<Self> {
+        let meta = dir.dir_metadata()?;
+        Ok(Self {
+            volume: meta.dev(),
+            inode: meta.ino(),
+        })
+    }
+
     fn file_at(path: &Path) -> Result<Option<Self>, String> {
         match fs::symlink_metadata(path) {
             Ok(meta) if regular(&meta) && meta.is_file() => (),

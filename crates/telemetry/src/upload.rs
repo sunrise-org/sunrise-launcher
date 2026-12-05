@@ -133,7 +133,7 @@ pub fn delete_remote(endpoint: &str, install_id: &str) -> Result<(), String> {
 /// The batch the next [`flush`] would send, as readable JSON ("View what would be sent").
 pub fn preview(home: &Path) -> String {
     let consent = Consent::load(home);
-    let items = outbox::retain_allowed(home)
+    let items = outbox::allowed(home)
         .into_iter()
         .map(|(_, item)| item)
         .collect();

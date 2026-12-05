@@ -61,37 +61,36 @@ pub fn play_time(played: Duration) -> String {
     }
 }
 
-/// Turns the game's command into this instance: its own game folder, and a pack's mods. The
-/// player's answers that hold everywhere follow it in: data collection and No AI as the
-/// launcher has them, and options.txt and the offline name when it has none yet.
+/// Turns the game's command into this instance: its folder, a pack's mods, and the player's answers from the default instance.
 pub fn apply(cmd: &mut Command, instance: &Instance) -> Result<(), String> {
-    match instance.kind {
-        Kind::Default => return Ok(()),
-        Kind::Own => {
-            fs::create_dir_all(&instance.home)
-                .map_err(|e| format!("{}: {e}", instance.home.display()))?;
-            cmd.current_dir(&instance.home)
-                .env("SUNRISE_HOME", &instance.home);
-        }
-        Kind::Pack => return Err(registry_pack::play_unavailable()),
+    if instance.kind == Kind::Pack {
+        return Err(registry_pack::play_unavailable());
     }
-    follow_player(&backend::game_home(), &instance.home);
+    fs::create_dir_all(&instance.home).map_err(|e| format!("{}: {e}", instance.home.display()))?;
+    cmd.current_dir(&instance.home)
+        .env("SUNRISE_HOME", &instance.home);
+    if instance.kind == Kind::Own {
+        follow_player(&default_homes(), &instance.home);
+    }
     Ok(())
 }
 
-pub(super) fn follow_player(game_home: &Path, home: &Path) {
+/// Brings the player's answers into `home` from the default instance's folders, each from the first that has it.
+pub(super) fn follow_player(defaults: &[PathBuf], home: &Path) {
+    let first = |file: &dyn Fn(&Path) -> PathBuf| {
+        defaults.iter().map(|d| file(d)).find(|path| path.is_file())
+    };
     for f in PLAYER_FILES {
-        if !home.join(f).exists() && game_home.join(f).is_file() {
-            let _ = fs::copy(game_home.join(f), home.join(f));
+        if let Some(source) = first(&|d| d.join(f)).filter(|_| !home.join(f).exists()) {
+            let _ = fs::copy(source, home.join(f));
         }
     }
-    let consent = sunrise_launcher_telemetry::consent::Consent::path(game_home);
-    if consent.is_file() {
+    if let Some(consent) = first(&|d| sunrise_launcher_telemetry::consent::Consent::path(d)) {
         let to = sunrise_launcher_telemetry::consent::Consent::path(home);
         let _ = fs::create_dir_all(to.parent().unwrap());
         let _ = fs::copy(consent, to);
     }
-    let no_ai = crate::no_ai::is_on(game_home);
+    let no_ai = defaults.iter().any(|d| crate::no_ai::is_on(d));
     if crate::no_ai::is_on(home) != no_ai {
         let _ = crate::no_ai::set(home, no_ai);
     }

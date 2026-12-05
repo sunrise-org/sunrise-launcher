@@ -1,6 +1,8 @@
 use super::*;
 use std::collections::BTreeMap;
 
+mod default_home;
+
 fn scratch(name: &str) -> PathBuf {
     let root = std::env::temp_dir().join(format!(
         "sunrise-launcher-instances-{name}-{}",
@@ -28,18 +30,32 @@ fn put(path: &Path, text: &str) {
 
 /// Every file under `dir`, relative, with its bytes.
 fn files(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
-    fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<PathBuf, Vec<u8>>) {
+    files_where(dir, &|_| true)
+}
+
+/// [`files`] of the relative paths `keep` takes, left unread otherwise.
+fn files_where(dir: &Path, keep: &dyn Fn(&Path) -> bool) -> BTreeMap<PathBuf, Vec<u8>> {
+    fn walk(
+        root: &Path,
+        dir: &Path,
+        keep: &dyn Fn(&Path) -> bool,
+        out: &mut BTreeMap<PathBuf, Vec<u8>>,
+    ) {
         for e in fs::read_dir(dir).unwrap().flatten() {
             let p = e.path();
+            let relative = p.strip_prefix(root).unwrap();
+            if !keep(relative) {
+                continue;
+            }
             if p.is_dir() {
-                walk(root, &p, out);
+                walk(root, &p, keep, out);
             } else {
-                out.insert(p.strip_prefix(root).unwrap().into(), fs::read(&p).unwrap());
+                out.insert(relative.into(), fs::read(&p).unwrap());
             }
         }
     }
     let mut out = BTreeMap::new();
-    walk(dir, dir, &mut out);
+    walk(dir, dir, keep, &mut out);
     out
 }
 
@@ -238,7 +254,7 @@ fn an_instance_follows_the_players_answers() {
     put(&main.join("telemetry/consent.json"), r#"{"version":1}"#);
     crate::no_ai::set(&main, true).unwrap();
     put(&own.join("options.txt"), "fov:70\n");
-    follow_player(&main, &own);
+    follow_player(std::slice::from_ref(&main), &own);
     assert_eq!(
         fs::read_to_string(own.join("options.txt")).unwrap(),
         "fov:70\n"
@@ -253,7 +269,7 @@ fn an_instance_follows_the_players_answers() {
     );
     assert!(crate::no_ai::is_on(&own));
     crate::no_ai::set(&main, false).unwrap();
-    follow_player(&main, &own);
+    follow_player(std::slice::from_ref(&main), &own);
     assert!(!crate::no_ai::is_on(&own));
     fs::remove_dir_all(&root).unwrap();
 }

@@ -86,7 +86,7 @@ fn storage_clears_retained_compiler_attempts_on_explicit_clear() {
 fn build_files_clear_without_touching_player_data() {
     let home = Home::new();
     let world = home.file("launcher/worlds/precious/level.dat", b"world");
-    let game_world = home.file("game/worlds/precious/level.dat", b"world");
+    let game_world = home.file("game/instances/sunrise/worlds/precious/level.dat", b"world");
     let output = home.file("launcher/native/target/fast/output", &[7; 8192]);
     let source = home.file("launcher/native/source/rev/lib.rs", b"source");
     let prebuilt = home.file("launcher/native/prebuilt/rev/game", b"prebuilt");
@@ -158,11 +158,11 @@ fn instance_caches_are_preserved_while_running_and_cleared_when_idle() {
     let game = home.file("launcher/versions/v0.0.1/game", b"running");
     let caches = [
         home.file(
-            "game/.sunrise-cache/behaviours-v8.bin",
+            "game/instances/sunrise/.sunrise-cache/behaviours-v8.bin",
             b"active instance cache",
         ),
         home.file(
-            "game/.sunrise-cache/behaviours-v7.bin",
+            "game/instances/sunrise/.sunrise-cache/behaviours-v7.bin",
             b"active instance cache",
         ),
     ];
@@ -196,7 +196,7 @@ fn unresolved_instance_caches_are_never_selected() {
         br#"{"selected":"missing-version"}"#,
     );
     let cache = home.file(
-        "game/.sunrise-cache/behaviours-v8.bin",
+        "game/instances/sunrise/.sunrise-cache/behaviours-v8.bin",
         b"unresolved instance cache",
     );
     home.clear("other-caches");
@@ -219,7 +219,7 @@ fn report_cleanup_removes_only_old_non_latest_reports() {
         ("crash-reports/old.txt", 40),
         ("crash-reports/newest.txt", 32),
     ] {
-        let path = home.file(&format!("game/{name}"), b"report");
+        let path = home.file(&format!("game/instances/sunrise/{name}"), b"report");
         let modified = SystemTime::now() - Duration::from_secs(half_days * 43200);
         fs::OpenOptions::new()
             .write(true)
@@ -244,7 +244,7 @@ fn report_cleanup_removes_only_old_non_latest_reports() {
         let selected_bytes: u64 = ["logs/old.log", "crash-reports/old.txt"]
             .iter()
             .map(|name| {
-                fs::metadata(home.0.path().join("game").join(name))
+                fs::metadata(home.0.path().join("game/instances/sunrise").join(name))
                     .unwrap()
                     .blocks()
                     * 512
@@ -254,18 +254,35 @@ fn report_cleanup_removes_only_old_non_latest_reports() {
         assert_eq!(row["bytes"], selected_bytes);
     }
     home.clear("other-caches");
-    assert!(!home.0.path().join("game/logs/old.log").exists());
+    assert!(!home
+        .0
+        .path()
+        .join("game/instances/sunrise/logs/old.log")
+        .exists());
     assert!(
-        home.0.path().join("game/logs/recent.log").exists(),
+        home.0
+            .path()
+            .join("game/instances/sunrise/logs/recent.log")
+            .exists(),
         "13.5-day log was cleared"
     );
     assert!(
-        home.0.path().join("game/logs/latest.log").exists(),
+        home.0
+            .path()
+            .join("game/instances/sunrise/logs/latest.log")
+            .exists(),
         "latest log was cleared"
     );
-    assert!(!home.0.path().join("game/crash-reports/old.txt").exists());
+    assert!(!home
+        .0
+        .path()
+        .join("game/instances/sunrise/crash-reports/old.txt")
+        .exists());
     assert!(
-        home.0.path().join("game/crash-reports/newest.txt").exists(),
+        home.0
+            .path()
+            .join("game/instances/sunrise/crash-reports/newest.txt")
+            .exists(),
         "newest crash report must survive even after 14 days"
     );
 }
@@ -274,9 +291,12 @@ fn report_cleanup_removes_only_old_non_latest_reports() {
 fn all_preserves_unknown_caches_worlds_and_mod_packages() {
     let home = Home::new();
     home.installed_version();
-    let cache = home.file("game/.sunrise-cache/output", b"cache");
-    let world = home.file("game/worlds/precious/level.dat", b"world");
-    let package = home.file("game/sunrise-mods/precious.smod", b"mod package");
+    let cache = home.file("game/instances/sunrise/.sunrise-cache/output", b"cache");
+    let world = home.file("game/instances/sunrise/worlds/precious/level.dat", b"world");
+    let package = home.file(
+        "game/instances/sunrise/sunrise-mods/precious.smod",
+        b"mod package",
+    );
     home.clear("all");
     assert_eq!(fs::read(cache).unwrap(), b"cache");
     assert_eq!(
@@ -319,14 +339,20 @@ fn hundreds_of_reports_and_jars_fit_the_descriptor_budget() {
     home.installed_version();
     let old = std::time::SystemTime::now() - std::time::Duration::from_secs(15 * 86400);
     for index in 0..400 {
-        let path = home.file(&format!("game/logs/{index}.log"), b"old log");
+        let path = home.file(
+            &format!("game/instances/sunrise/logs/{index}.log"),
+            b"old log",
+        );
         fs::OpenOptions::new()
             .write(true)
             .open(path)
             .unwrap()
             .set_times(fs::FileTimes::new().set_modified(old))
             .unwrap();
-        home.file(&format!("game/jars/{index}.jar"), b"unused jar");
+        home.file(
+            &format!("game/instances/sunrise/jars/{index}.jar"),
+            b"unused jar",
+        );
     }
     let report = home.run(&["storage"]);
     assert!(
@@ -335,9 +361,13 @@ fn hundreds_of_reports_and_jars_fit_the_descriptor_budget() {
     );
     home.clear("other-caches");
     home.clear("other-caches");
-    assert!(!home.0.path().join("game/jars/399.jar").exists());
+    assert!(!home
+        .0
+        .path()
+        .join("game/instances/sunrise/jars/399.jar")
+        .exists());
     assert_eq!(
-        fs::read_dir(home.0.path().join("game/logs"))
+        fs::read_dir(home.0.path().join("game/instances/sunrise/logs"))
             .unwrap()
             .filter_map(Result::ok)
             .filter(|entry| entry.path().extension().is_some_and(|ext| ext == "log"))
@@ -345,7 +375,7 @@ fn hundreds_of_reports_and_jars_fit_the_descriptor_budget() {
         1
     );
     assert_eq!(
-        fs::read_dir(home.0.path().join("game/jars"))
+        fs::read_dir(home.0.path().join("game/instances/sunrise/jars"))
             .unwrap()
             .count(),
         0
@@ -431,26 +461,26 @@ fn markerless_profile_clears_only_the_named_game_caches() {
         b"markerless",
     );
     let paths = [
-        "game/.sunrise-cache/behaviours-v8.bin",
-        "game/.sunrise-cache/behaviours-v7.bin",
-        "game/.sunrise-cache/registry-v1.bin",
-        "game/.sunrise-cache/mod-content/overlay",
-        "game/.sunrise-cache/resourcepacks/overlay",
-        "game/cache/dx12-shaders.bin",
+        "game/instances/sunrise/.sunrise-cache/behaviours-v8.bin",
+        "game/instances/sunrise/.sunrise-cache/behaviours-v7.bin",
+        "game/instances/sunrise/.sunrise-cache/registry-v1.bin",
+        "game/instances/sunrise/.sunrise-cache/mod-content/overlay",
+        "game/instances/sunrise/.sunrise-cache/resourcepacks/overlay",
+        "game/instances/sunrise/cache/dx12-shaders.bin",
     ]
     .map(|path| home.file(path, b"rebuildable"));
     let canaries = [
-        "game/.sunrise-cache/behaviours-v9.bin",
-        "game/.sunrise-cache/precious",
-        "game/.sunrise-cache/.trash-123-456/precious",
-        "game/cache/precious",
-        "game/cache/private/precious",
-        "game/saves/world/level.dat",
-        "game/options.txt",
-        "game/screenshots/precious",
-        "game/resourcepacks/precious",
-        "game/mods/precious",
-        "game/mod-browser/active-build.json",
+        "game/instances/sunrise/.sunrise-cache/behaviours-v9.bin",
+        "game/instances/sunrise/.sunrise-cache/precious",
+        "game/instances/sunrise/.sunrise-cache/.trash-123-456/precious",
+        "game/instances/sunrise/cache/precious",
+        "game/instances/sunrise/cache/private/precious",
+        "game/instances/sunrise/saves/world/level.dat",
+        "game/instances/sunrise/options.txt",
+        "game/instances/sunrise/screenshots/precious",
+        "game/instances/sunrise/resourcepacks/precious",
+        "game/instances/sunrise/mods/precious",
+        "game/instances/sunrise/mod-browser/active-build.json",
     ]
     .map(|path| home.file(path, b"player data"));
     home.clear("other-caches");
@@ -468,14 +498,14 @@ fn profile_cache_links_never_delete_outside_targets() {
     let canary = home.file("outside/player-data", b"keep");
     let target = canary.parent().unwrap();
     for relative in [
-        "game/.sunrise-cache/behaviours-v8.bin",
-        "game/.sunrise-cache/behaviours-v7.bin",
-        "game/.sunrise-cache/registry-v1.bin",
-        "game/.sunrise-cache/mod-content",
-        "game/.sunrise-cache/mod-content/linked",
-        "game/.sunrise-cache/resourcepacks",
-        "game/.sunrise-cache/resourcepacks/linked",
-        "game/cache/dx12-shaders.bin",
+        "game/instances/sunrise/.sunrise-cache/behaviours-v8.bin",
+        "game/instances/sunrise/.sunrise-cache/behaviours-v7.bin",
+        "game/instances/sunrise/.sunrise-cache/registry-v1.bin",
+        "game/instances/sunrise/.sunrise-cache/mod-content",
+        "game/instances/sunrise/.sunrise-cache/mod-content/linked",
+        "game/instances/sunrise/.sunrise-cache/resourcepacks",
+        "game/instances/sunrise/.sunrise-cache/resourcepacks/linked",
+        "game/instances/sunrise/cache/dx12-shaders.bin",
     ] {
         let link = home.0.path().join(relative);
         fs::create_dir_all(link.parent().unwrap()).unwrap();
@@ -513,6 +543,7 @@ fn profile_cache_links_never_delete_outside_targets() {
 fn profile_name_gate_keeps_caches_until_released() {
     let home = Home::new();
     home.installed_version();
+    // An earlier launcher's game folder: the default profile is the folder itself, and a game playing there holds this gate.
     let gate = home.file("game/.install-txn.lock", b"");
     let cache = home.file("game/cache/dx12-shaders.bin", b"cache");
     let mut options = fs::File::options();
@@ -529,8 +560,12 @@ fn profile_name_gate_keeps_caches_until_released() {
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     assert!(cache.exists());
     drop(gate);
+    // With the gate free, the old files move into the default profile's folder at start, and the cache is cleared there.
     home.clear("other-caches");
     assert!(!cache.exists());
+    let profile = home.0.path().join("game/instances/sunrise");
+    assert!(profile.join("cache").is_dir());
+    assert!(!profile.join("cache/dx12-shaders.bin").exists());
 }
 
 #[test]

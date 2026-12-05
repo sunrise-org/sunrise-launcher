@@ -87,6 +87,7 @@ impl Settings {
                 now.remove(key);
             }
         }
+        crate::instances::keep_followed_paths(&mut now, &live);
         file.write(&now)
     }
 
@@ -122,6 +123,39 @@ impl Settings {
         self.source_mod_grants = grants;
         Ok(())
     }
+}
+
+/// Changes saved settings fields in one fenced write (`edit` says whether it changed any); a missing or non-JSON file holds nothing, an unreadable one fails.
+pub(crate) fn update_saved_fields(
+    data: &Path,
+    edit: impl FnOnce(&mut Map<String, Value>) -> bool,
+) -> io::Result<()> {
+    let file = SettingsFence::open(data).map_err(io::Error::other)?;
+    let bytes = match fs::read(&file.path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(e),
+    };
+    let Ok(mut fields) = serde_json::from_slice::<Map<String, Value>>(&bytes) else {
+        return Ok(());
+    };
+    if edit(&mut fields) {
+        file.write(&fields).map_err(io::Error::other)?;
+    }
+    Ok(())
+}
+
+/// Holds `servers.json` in `data` for one read and its write; released when dropped.
+pub(crate) fn fence_servers(data: &Path) -> io::Result<fs::File> {
+    fs::create_dir_all(data)?;
+    let gate = fs::File::options()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(data.join(".servers.json.lock"))?;
+    gate.lock()?;
+    Ok(gate)
 }
 
 /// The SHA-256 of each native package file this computer builds without asking: a registry
@@ -214,5 +248,21 @@ mod tests {
             allowed_native_files_in(data).unwrap(),
             BTreeSet::from(["ab12".to_owned(), "cd34".to_owned()])
         );
+    }
+
+    #[test]
+    fn one_servers_list_write_at_a_time() {
+        let data = tempfile::tempdir().unwrap();
+        let held = fence_servers(data.path()).unwrap();
+        let other = fs::File::options()
+            .write(true)
+            .open(data.path().join(".servers.json.lock"))
+            .unwrap();
+        assert!(matches!(
+            other.try_lock(),
+            Err(fs::TryLockError::WouldBlock)
+        ));
+        drop(held);
+        other.try_lock().unwrap();
     }
 }

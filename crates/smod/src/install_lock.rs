@@ -21,7 +21,12 @@ struct LockState {
 struct Registry {
     locks: Mutex<HashMap<PathBuf, LockState>>,
     condvar: Condvar,
+    /// Homes whose mutations a check refuses, asked once the home's lock is held.
+    refused: Mutex<HashMap<PathBuf, Refusal>>,
 }
+
+/// Why a mutation can't change the home now, if it can't.
+type Refusal = Box<dyn Fn() -> Option<String> + Send>;
 
 static REGISTRY: OnceLock<Registry> = OnceLock::new();
 
@@ -69,6 +74,25 @@ impl Drop for HomeLockGuard {
             }
         }
     }
+}
+
+/// Refuses each later mutation in `home` that `refusal` gives a reason for, asked once the lock is held, as another process may change the home meanwhile.
+pub fn refuse_home(
+    home: &Path,
+    refusal: impl Fn() -> Option<String> + Send + 'static,
+) -> io::Result<()> {
+    let path = normalize_home(home)?;
+    registry()
+        .refused
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(path, Box::new(refusal));
+    Ok(())
+}
+
+fn refusal(path: &Path) -> Option<String> {
+    let refused = registry().refused.lock().unwrap_or_else(|e| e.into_inner());
+    refused.get(path).and_then(|refusal| refusal())
 }
 
 fn acquire(home: &Path, blocking: bool) -> io::Result<Option<HomeLockGuard>> {
@@ -130,7 +154,10 @@ fn acquire(home: &Path, blocking: bool) -> io::Result<Option<HomeLockGuard>> {
         .get_mut(&guard.path)
         .expect("the guard reserves this home")
         .file = Some(file);
-    Ok(Some(guard))
+    match refusal(&guard.path) {
+        Some(reason) => Err(io::Error::other(reason)),
+        None => Ok(Some(guard)),
+    }
 }
 
 /// Acquires exclusive mutation access, waiting for other threads or processes.
