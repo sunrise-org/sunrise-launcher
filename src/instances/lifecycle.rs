@@ -84,7 +84,11 @@ pub(crate) fn profile_paths(game: &Path) -> Result<Vec<PathBuf>, String> {
     if !folder(game)? {
         return Ok(Vec::new());
     }
-    let mut homes = vec![game.to_owned()];
+    // Once the default profile has moved, the game folder is no profile's.
+    let mut homes = Vec::new();
+    if !super::default_home::finished(game) {
+        homes.push(game.to_owned());
+    }
     for (collection, pack) in [(OWN, false), ("sunrise-packs", true)] {
         let collection = game.join(collection);
         if !folder(&collection)? {

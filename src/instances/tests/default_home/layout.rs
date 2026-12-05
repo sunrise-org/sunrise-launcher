@@ -289,3 +289,16 @@ fn the_profile_folder_is_made_before_it_is_opened() {
     assert_eq!(default_folder_to_open_in(&game).ok(), Some(home_of(&game)));
     assert!(home_of(&game).is_dir());
 }
+
+#[test]
+fn after_the_move_the_game_folder_is_no_profile_to_settle_or_copy() {
+    let temp = tempfile::tempdir().unwrap();
+    let (game, data) = folders(&temp);
+    put(&game.join("options.txt"), "fov:90\n");
+    assert_eq!(
+        lifecycle::profile_paths(&game).unwrap(),
+        std::slice::from_ref(&game)
+    );
+    migrate(&game, &data).unwrap();
+    assert_eq!(lifecycle::profile_paths(&game).unwrap(), [home_of(&game)]);
+}
