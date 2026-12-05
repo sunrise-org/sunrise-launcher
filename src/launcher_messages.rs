@@ -259,7 +259,7 @@ impl Launcher {
             self.check_updates(UpdateCheck::Scheduled);
             changed = true;
         }
-        self.restart_launcher_if_ready(backend::self_update_allowed(), cx);
+        self.restart_launcher_if_ready(cx);
         // A mod rewritten where it lies, seen while the page sits still.
         changed |= self.mods_check_due(std::time::Instant::now());
         // Repaint once a second while a loading sheet or status-strip stage is active so ETAs
@@ -277,7 +277,11 @@ impl Launcher {
         if changed {
             cx.notify();
         }
-        self.tick_background(cx);
+        self.tick_windowless(
+            backend::self_update_allowed(),
+            sunrise_launcher::update_handoff::start_now,
+            cx,
+        );
     }
 }
 

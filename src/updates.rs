@@ -398,18 +398,19 @@ impl Launcher {
         }
     }
 
-    /// Only the player's update action arms a restart, once nothing it would interrupt runs. Without a window (`app::background`) it installs without starting a new launcher, and quits.
-    pub(super) fn restart_launcher_if_ready(&mut self, allowed: bool, cx: &mut Context<Self>) {
-        let windowless = self.windowless(cx);
-        self.try_restart_launcher(allowed, cx, |cx| {
-            match (update_handoff::start_now(!windowless)?, windowless) {
-                (true, false) => servers_page::keep_running_through_update(),
-                (false, false) => return Err(backend::restart()),
-                // Without a window, installing or with nothing staged, the launcher just quits.
-                (_, true) => {}
+    /// Only the player's update action arms a restart, once nothing it would interrupt runs. Without a window it goes in as the launcher quits (`app::background`).
+    pub(super) fn restart_launcher_if_ready(&mut self, cx: &mut Context<Self>) {
+        if self.windowless(cx) {
+            return;
+        }
+        self.try_restart_launcher(backend::self_update_allowed(), cx, |cx| {
+            if update_handoff::start_now(true)? {
+                servers_page::keep_running_through_update();
+                shut_down(cx);
+                Ok(())
+            } else {
+                Err(backend::restart())
             }
-            shut_down(cx);
-            Ok(())
         });
     }
 
