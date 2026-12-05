@@ -124,7 +124,7 @@ pub fn home() -> PathBuf {
 }
 
 /// [`home`] for keeping, sending or deleting reports: refused while its files move.
-fn writable_home() -> Result<PathBuf, String> {
+fn writable_home() -> Result<PathBuf, crate::instances::MoveRefused> {
     crate::instances::writable_default_home()
 }
 

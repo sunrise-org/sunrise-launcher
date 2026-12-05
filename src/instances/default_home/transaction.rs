@@ -64,7 +64,8 @@ pub(crate) fn migrate_default_home_in(
     if finish_empty(&root, &kept)? {
         return Ok(Vec::new());
     }
-    let profile = ManagedProfile::open_for_move(&root, data).map_err(MoveRefused::Profile)?;
+    let profile = ManagedProfile::open_for_move(&root, data)
+        .map_err(|refused| MoveRefused::Profile(refused.into()))?;
     if profile
         .has_pending_bootstrap()
         .map_err(MoveRefused::Profile)?

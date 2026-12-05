@@ -2001,7 +2001,7 @@ fn build_stages(
         )
         .map_err(|error| crate::jars::LaunchError::Conflict(error).to_string())?;
         crate::jars::prepare(
-            &crate::instances::writable_default_home()?,
+            &crate::instances::writable_default_home().map_err(String::from)?,
             &jars,
             &crate::jars::registry_mods(folder),
             crate::jars::Permission::headless(options.allow_jar_downloads),

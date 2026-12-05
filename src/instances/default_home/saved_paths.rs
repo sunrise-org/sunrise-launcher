@@ -38,7 +38,7 @@ pub(super) fn follow_saved_paths(
         }
         changed
     })
-    .map_err(|e| MoveRefused::Io(data.join(crate::paths::SETTINGS), std::io::Error::other(e)))?;
+    .map_err(|e| MoveRefused::Io(data.join(crate::paths::SETTINGS), e))?;
     follow_servers(&data.join("servers.json"), data, follow)
 }
 

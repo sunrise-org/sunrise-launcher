@@ -129,18 +129,18 @@ impl Settings {
 pub(crate) fn update_saved_fields(
     data: &Path,
     edit: impl FnOnce(&mut Map<String, Value>) -> bool,
-) -> Result<(), String> {
-    let file = SettingsFence::open(data)?;
+) -> io::Result<()> {
+    let file = SettingsFence::open(data).map_err(io::Error::other)?;
     let bytes = match fs::read(&file.path) {
         Ok(bytes) => bytes,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
-        Err(e) => return Err(format!("{}: {e}", file.path.display())),
+        Err(e) => return Err(e),
     };
     let Ok(mut fields) = serde_json::from_slice::<Map<String, Value>>(&bytes) else {
         return Ok(());
     };
     if edit(&mut fields) {
-        file.write(&fields)?;
+        file.write(&fields).map_err(io::Error::other)?;
     }
     Ok(())
 }

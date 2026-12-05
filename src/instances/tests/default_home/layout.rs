@@ -207,6 +207,6 @@ fn the_profile_folder_is_made_before_it_is_opened() {
     put(&game.join("sessions").join("a.json"), "token");
     migrate(&game, &data).unwrap();
     assert!(!home_of(&game).exists());
-    assert_eq!(default_folder_to_open_in(&game), Ok(home_of(&game)));
+    assert_eq!(default_folder_to_open_in(&game).ok(), Some(home_of(&game)));
     assert!(home_of(&game).is_dir());
 }

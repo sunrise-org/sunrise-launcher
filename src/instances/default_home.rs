@@ -85,43 +85,36 @@ fn moving(game_home: &Path) -> bool {
     fs::symlink_metadata(game_home.join(MOVING)).is_ok()
 }
 
-fn unfinished() -> String {
-    crate::i18n::tr(
-        "The Sunrise profile's files are still moving to their own folder, so nothing in it can change yet. Start the launcher again to finish the move.",
-    )
-    .to_owned()
-}
-
 /// The default profile's folder for a change to it, by the default game home.
-pub fn writable_default_home() -> Result<PathBuf, String> {
+pub fn writable_default_home() -> Result<PathBuf, MoveRefused> {
     writable_default_home_in(&backend::game_home())
 }
 
 /// [`default_home_in`] for a change: refused mid-move or when its folders are not real folders.
-pub fn writable_default_home_in(game_home: &Path) -> Result<PathBuf, String> {
+pub fn writable_default_home_in(game_home: &Path) -> Result<PathBuf, MoveRefused> {
     if moving(game_home) {
-        return Err(unfinished());
+        return Err(MoveRefused::Unfinished);
     }
     let home = default_home_in(game_home);
     if home != game_home {
-        preflight::check_layout(game_home).map_err(|refused| refused.to_string())?;
+        preflight::check_layout(game_home)?;
     }
     Ok(home)
 }
 
 /// The default profile's folder, made if it is missing, for the player to open.
-pub fn default_folder_to_open() -> Result<PathBuf, String> {
+pub fn default_folder_to_open() -> Result<PathBuf, MoveRefused> {
     default_folder_to_open_in(&backend::game_home())
 }
 
-pub(super) fn default_folder_to_open_in(game_home: &Path) -> Result<PathBuf, String> {
+pub(super) fn default_folder_to_open_in(game_home: &Path) -> Result<PathBuf, MoveRefused> {
     let home = writable_default_home_in(game_home)?;
-    fs::create_dir_all(&home).map_err(|e| format!("{}: {e}", home.display()))?;
+    fs::create_dir_all(&home).map_err(|e| MoveRefused::Io(home.clone(), e))?;
     Ok(home)
 }
 
 /// With the gate held: refuses the default profile mid-move, or the game folder after the move.
-pub(crate) fn admits(game: &Path, home: &Path) -> Result<(), String> {
+pub(crate) fn admits(game: &Path, home: &Path) -> Result<(), MoveRefused> {
     let (Ok(root), Ok(home)) = (game.canonicalize(), home.canonicalize()) else {
         return Ok(());
     };
@@ -131,10 +124,10 @@ pub(crate) fn admits(game: &Path, home: &Path) -> Result<(), String> {
         return Ok(());
     }
     if moving(&root) {
-        return Err(unfinished());
+        return Err(MoveRefused::Unfinished);
     }
     if home == root && fs::symlink_metadata(root.join(MOVED)).is_ok() {
-        return Err(lifecycle::changed());
+        return Err(MoveRefused::Profile(lifecycle::changed()));
     }
     Ok(())
 }
@@ -187,6 +180,8 @@ fn profile_entries(game: &Path, kept: &[PathBuf]) -> std::io::Result<Vec<PathBuf
 pub enum MoveRefused {
     /// Admission refused the game folder: a game plays in it, or a mod change is unsettled.
     Profile(String),
+    /// The move is unfinished: until it finishes, nothing writes to the profile.
+    Unfinished,
     /// Its first game is still being prepared, and that record names the folder it is in.
     Preparing,
     /// A game started outside the launcher has this world open.
@@ -210,6 +205,9 @@ impl std::fmt::Display for MoveRefused {
         let shown = |path: &Path| path.display().to_string();
         match self {
             Self::Profile(refusal) => f.write_str(refusal),
+            Self::Unfinished => f.write_str(tr(
+                "The Sunrise profile's files are still moving to their own folder, so nothing in it can change yet. Start the launcher again to finish the move.",
+            )),
             Self::Preparing => f.write_str(tr(
                 "The Sunrise profile is still preparing its first game. Its files move to their own folder once that has finished.",
             )),
@@ -245,6 +243,12 @@ impl std::fmt::Display for MoveRefused {
     }
 }
 
+impl From<MoveRefused> for String {
+    fn from(refused: MoveRefused) -> Self {
+        refused.to_string()
+    }
+}
+
 /// Why this process's startup left the default profile in the game folder, for the window to say.
 static REFUSED: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
 
@@ -269,9 +273,10 @@ pub fn migrate_default_home() {
     // A move left unfinished: the mod tools take no change in either folder from now on.
     if moving(&game) {
         for home in default_homes_in(&game) {
-            if let Err(error) =
-                sunrise_launcher_smod::install_lock::refuse_home(&home, unfinished())
-            {
+            if let Err(error) = sunrise_launcher_smod::install_lock::refuse_home(
+                &home,
+                MoveRefused::Unfinished.to_string(),
+            ) {
                 crate::elog!("{}: {error}", home.display());
             }
         }

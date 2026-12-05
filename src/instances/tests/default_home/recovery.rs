@@ -44,7 +44,7 @@ fn a_move_that_fails_partway_puts_every_entry_back() {
     assert!(!game.join(MOVING).exists());
     assert!(!home_of(&game).exists());
     assert_eq!(default_home_in(&game), game);
-    assert_eq!(writable_default_home_in(&game), Ok(game.clone()));
+    assert_eq!(writable_default_home_in(&game).ok(), Some(game.clone()));
 
     assert_eq!(
         migrate(&game, &data).unwrap(),
@@ -104,7 +104,7 @@ fn an_undo_that_fails_keeps_the_profile_closed_until_the_next_start_finishes_the
         .join("index.json")
         .is_file());
     assert!(game.join("sessions").join("a.json").is_file());
-    assert_eq!(writable_default_home_in(&game), Ok(home));
+    assert_eq!(writable_default_home_in(&game).ok(), Some(home));
 }
 
 #[test]
@@ -140,7 +140,7 @@ fn a_move_stopped_before_its_mark_finishes_without_following_the_saved_paths_twi
         followed
     );
     assert_eq!(default_home_in(&game), home);
-    assert_eq!(default_folder_to_open_in(&game), Ok(home));
+    assert_eq!(default_folder_to_open_in(&game).ok(), Some(home));
 }
 
 #[test]
