@@ -69,6 +69,7 @@ fn save_list(entries: &[Entry]) -> Result<(), String> {
 
 /// Adds a server folder to the list (once).
 pub fn add(entry: Entry) -> Result<(), String> {
+    let _fence = backend::fence_servers(&backend::data_dir()).map_err(|e| e.to_string())?;
     let mut all = list();
     all.retain(|e| (&e.host, &e.dir) != (&entry.host, &entry.dir));
     all.push(entry);
@@ -77,6 +78,7 @@ pub fn add(entry: Entry) -> Result<(), String> {
 
 /// Takes a server on this computer off the list; its folder stays.
 pub fn forget(dir: &Path) -> Result<(), String> {
+    let _fence = backend::fence_servers(&backend::data_dir()).map_err(|e| e.to_string())?;
     let mut all = list();
     all.retain(|e| e.host.is_some() || e.dir != dir);
     save_list(&all)
@@ -84,6 +86,7 @@ pub fn forget(dir: &Path) -> Result<(), String> {
 
 /// Takes a server on another computer off the list; nothing there changes.
 pub fn forget_remote(host: &str, dir: &Path) -> Result<(), String> {
+    let _fence = backend::fence_servers(&backend::data_dir()).map_err(|e| e.to_string())?;
     let mut all = list();
     all.retain(|e| e.host.as_deref() != Some(host) || e.dir != dir);
     save_list(&all)

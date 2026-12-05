@@ -452,6 +452,11 @@ fn merge_instances_json(staged: &Path, target: &Path) -> Result<(), ImportError>
     if !staged.is_file() || !target.is_file() {
         return Ok(());
     }
+    let data = target
+        .parent()
+        .expect("servers.json is in the launcher's folder");
+    let _fence =
+        crate::backend::fence_servers(data).map_err(|e| ImportError::Failed(e.to_string()))?;
     let (Some(mut dst), Some(src)) = (read_json_file(target), read_json_file(staged)) else {
         return Ok(());
     };
@@ -484,6 +489,11 @@ fn merge_servers_json(staged: &Path, target: &Path) -> Result<(), ImportError> {
     if !staged.is_file() || !target.is_file() {
         return Ok(());
     }
+    let data = target
+        .parent()
+        .expect("servers.json is in the launcher's folder");
+    let _fence =
+        crate::backend::fence_servers(data).map_err(|e| ImportError::Failed(e.to_string()))?;
     let (Some(mut dst), Some(src)) = (read_json_file(target), read_json_file(staged)) else {
         return Ok(());
     };

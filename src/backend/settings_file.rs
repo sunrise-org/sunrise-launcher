@@ -146,6 +146,19 @@ pub(crate) fn update_saved_fields(
     Ok(())
 }
 
+/// Holds `servers.json` in `data` for one read and its write; released when dropped.
+pub(crate) fn fence_servers(data: &Path) -> io::Result<fs::File> {
+    fs::create_dir_all(data)?;
+    let gate = fs::File::options()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(data.join(".servers.json.lock"))?;
+    gate.lock()?;
+    Ok(gate)
+}
+
 /// The SHA-256 of each native package file this computer builds without asking: a registry
 /// release whose signed index entry and attestation matched it, or a file the player confirmed
 /// the unreviewed-code warning for. It lives in the launcher's data folder, never in a game
@@ -236,5 +249,21 @@ mod tests {
             allowed_native_files_in(data).unwrap(),
             BTreeSet::from(["ab12".to_owned(), "cd34".to_owned()])
         );
+    }
+
+    #[test]
+    fn one_servers_list_write_at_a_time() {
+        let data = tempfile::tempdir().unwrap();
+        let held = fence_servers(data.path()).unwrap();
+        let other = fs::File::options()
+            .write(true)
+            .open(data.path().join(".servers.json.lock"))
+            .unwrap();
+        assert!(matches!(
+            other.try_lock(),
+            Err(fs::TryLockError::WouldBlock)
+        ));
+        drop(held);
+        other.try_lock().unwrap();
     }
 }

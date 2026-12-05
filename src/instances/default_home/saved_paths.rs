@@ -51,6 +51,7 @@ fn follow_servers(
     data: &Path,
     follow: impl Fn(&mut Value) -> bool,
 ) -> Result<(), MoveRefused> {
+    let _fence = backend::fence_servers(data).map_err(|e| MoveRefused::Io(path.to_owned(), e))?;
     let bytes = match fs::read(path) {
         Ok(bytes) => bytes,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
