@@ -1,16 +1,4 @@
-//! Instances: separate game folders, each with its own worlds, options and packs.
-//!
-//! The default instance, "Sunrise", and the ones the player makes each get `instances/<slug>/` in
-//! the game's home (`backend::game_home`); the default one's is `instances/sunrise`
-//! ([`default_home`], which also moves there what an earlier launcher kept in the game's home
-//! itself). Imported modpacks (`ports/<pack>/home/`) and registry modpacks
-//! (`sunrise-packs/<id>/home/`) are instances too, played from their own folders as before. What
-//! the player chooses about an instance (its name, icon, group) is kept in `instances.json` in
-//! the launcher's data folder, so renaming one never moves a folder.
-//!
-//! The default instance is where the player's answers that hold everywhere are kept (data
-//! collection, No AI) and where a new instance's options and offline name come from
-//! ([`apply`]).
+//! Instances: separate game folders (`instances/<slug>/`, the default one's `instances/sunrise`, packs in `ports/` and `sunrise-packs/`), their choices kept in `instances.json`.
 use crate::backend;
 use crate::browser::sunrise::pack as registry_pack;
 use crate::launch::Launch;

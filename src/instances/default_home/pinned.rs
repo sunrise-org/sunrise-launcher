@@ -120,8 +120,7 @@ impl Pinned {
     /// Whether `entry` is in the game folder and in the profile's.
     pub(super) fn where_is(&self, entry: &Path) -> Result<(bool, bool), MoveRefused> {
         let (from, to, name) = self.ends(entry);
-        // A folder that isn't there holds nothing: the game folder's `mod-browser` is removed
-        // once the move has emptied it.
+        // A folder that isn't there holds nothing: the game folder's emptied `mod-browser` is removed.
         let there =
             |folder: Option<&Folder>| match folder.map(|f| (f, f.dir.symlink_metadata(name))) {
                 None => Ok(false),

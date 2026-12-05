@@ -76,8 +76,7 @@ impl Drop for HomeLockGuard {
     }
 }
 
-/// Refuses each later mutation in `home` in this process that `refusal` gives a reason for, asked
-/// once the lock is held: another process may have changed what the home is while it waited.
+/// Refuses each later mutation in `home` that `refusal` gives a reason for, asked once the lock is held, as another process may change the home meanwhile.
 pub fn refuse_home(
     home: &Path,
     refusal: impl Fn() -> Option<String> + Send + 'static,

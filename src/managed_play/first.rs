@@ -243,8 +243,7 @@ impl Profile {
         })
     }
 
-    /// The game folder as the default profile, to move its files out: unlike every other
-    /// admission, allowed while that move is unfinished.
+    /// The game folder as the default profile, to move its files out: allowed while that move is unfinished, unlike any other admission.
     pub(crate) fn open_for_move(
         root: &Path,
         cache: &Path,

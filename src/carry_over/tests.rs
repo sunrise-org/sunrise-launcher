@@ -155,8 +155,7 @@ fn accepted_import_copies_data_rewrites_paths_and_leaves_horizon_untouched() {
         game: crate::identity::game_folder_in(&data),
         build: crate::identity::launcher_folder_in(&data),
     };
-    // A game folder nothing has used yet keeps its default profile in `instances/sunrise`:
-    // what Horizon kept in its game folder itself joins it there.
+    // An unused game folder keeps its default profile in `instances/sunrise`, where Horizon's game folder joins it.
     let preview = detect_preview_in(&data, &config).unwrap().unwrap();
     let mut steps = Vec::new();
     let outcome = import_into(&preview.source, &target, &Cancel::default(), |p| {

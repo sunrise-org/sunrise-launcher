@@ -61,10 +61,7 @@ pub fn play_time(played: Duration) -> String {
     }
 }
 
-/// Turns the game's command into this instance: its own game folder, and a pack's mods. The
-/// player's answers that hold everywhere follow it in from the default instance, which keeps
-/// them: data collection and No AI as the launcher has them, and options.txt and the offline
-/// name when it has none yet.
+/// Turns the game's command into this instance: its folder, a pack's mods, and the player's answers from the default instance.
 pub fn apply(cmd: &mut Command, instance: &Instance) -> Result<(), String> {
     if instance.kind == Kind::Pack {
         return Err(registry_pack::play_unavailable());
@@ -78,8 +75,7 @@ pub fn apply(cmd: &mut Command, instance: &Instance) -> Result<(), String> {
     Ok(())
 }
 
-/// Brings the player's answers into `home` from the default instance's folders (two while its
-/// files move), each from the first folder that has it.
+/// Brings the player's answers into `home` from the default instance's folders, each from the first that has it.
 pub(super) fn follow_player(defaults: &[PathBuf], home: &Path) {
     let first = |file: &dyn Fn(&Path) -> PathBuf| {
         defaults.iter().map(|d| file(d)).find(|path| path.is_file())

@@ -1,5 +1,4 @@
-//! The default profile's folder, `instances/sunrise`, and the move of old-layout files into it.
-//! [`MOVED`] marks a finished move; [`MOVING`] an unfinished one, which blocks profile writes.
+//! The default profile's folder, `instances/sunrise`, and the journaled move of old-layout files into it ([`MOVED`] once done, [`MOVING`] while not).
 use super::*;
 
 mod pinned;
@@ -44,8 +43,7 @@ fn folded(name: &std::ffi::OsStr) -> Option<String> {
     name.to_str().map(|name| name.to_uppercase().to_lowercase())
 }
 
-/// Whether `name` is the entry `ours`: in any case where the file system ignores case, so
-/// `Sessions` beside `sessions` on Linux is a folder of the profile's like any other.
+/// Whether `name` is the entry `ours`, in any case only where the file system ignores case.
 fn same_name(name: &std::ffi::OsStr, ours: &str) -> bool {
     match cfg!(any(windows, target_os = "macos")) {
         true => folded(name).is_some_and(|name| name == ours),
@@ -108,9 +106,7 @@ pub fn writable_default_home_in(game_home: &Path) -> Result<PathBuf, MoveRefused
     Ok(home)
 }
 
-/// The default profile's folder held for a write outside a profile's admission (a setting, a
-/// report): while it is still the game folder, no move starts until this is dropped. Any number
-/// of writers hold it together.
+/// The default profile's folder held, shared with other writers, for a write outside a profile's admission: no move starts until it is dropped.
 pub struct DefaultHome {
     pub path: PathBuf,
     _gate: Option<NameGate>,
@@ -129,9 +125,7 @@ pub fn claim_default_home() -> Result<DefaultHome, MoveRefused> {
     claim_default_home_in(&backend::game_home())
 }
 
-/// [`writable_default_home_in`], held. The move takes the profile folder's gate alone before it
-/// lists what moves and keeps it until the move is recorded; writers share it. A write into the
-/// game folder under it is either moved with the rest or made after the move, never left behind.
+/// [`writable_default_home_in`] held under the profile folder's gate, which the move takes alone from its inventory until it is recorded.
 pub(crate) fn claim_default_home_in(game_home: &Path) -> Result<DefaultHome, MoveRefused> {
     let path = writable_default_home_in(game_home)?;
     if path != game_home {
@@ -339,8 +333,7 @@ pub fn migrate_default_home() {
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = refusal;
 }
 
-/// What [`migrate_default_home`] refused with when this process started, unless another process
-/// has finished the move since.
+/// What [`migrate_default_home`] refused with at startup, unless another process has finished the move since.
 pub fn default_home_refusal() -> Option<String> {
     let mut refused = REFUSED
         .lock()

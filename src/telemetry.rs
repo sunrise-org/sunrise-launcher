@@ -119,8 +119,7 @@ pub fn server_status(
     Some((players, icon))
 }
 
-/// The default profile's folder its data collection is read from: while its files move, the
-/// one of its two folders that has it.
+/// The default profile's folder its data collection is read from: mid-move, the one of its two that has it.
 pub fn home() -> PathBuf {
     let homes = crate::instances::default_homes();
     let found = homes
@@ -129,8 +128,7 @@ pub fn home() -> PathBuf {
     found.unwrap_or(&homes[0]).clone()
 }
 
-/// [`home`] for keeping, sending or deleting reports, held while they are written: refused
-/// while its files move.
+/// [`home`], held while reports are kept, sent or deleted; refused mid-move.
 fn writable_home() -> Result<crate::instances::DefaultHome, crate::instances::MoveRefused> {
     crate::instances::claim_default_home()
 }

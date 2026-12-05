@@ -74,8 +74,7 @@ fn follow_servers(
     Ok(())
 }
 
-/// Keeps in `saving` each saved path that `saved` holds as the move followed it: a window that
-/// read its settings before another process moved the files must not write the old paths back.
+/// Keeps each saved path the move followed, so a window that read its settings before the move doesn't write the old paths back.
 pub(crate) fn keep_followed_paths(saving: &mut Map<String, Value>, saved: &Map<String, Value>) {
     let path = |fields: &Map<String, Value>, key| fields.get(key)?.as_str().map(PathBuf::from);
     for key in FIELDS {

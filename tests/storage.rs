@@ -543,8 +543,7 @@ fn profile_cache_links_never_delete_outside_targets() {
 fn profile_name_gate_keeps_caches_until_released() {
     let home = Home::new();
     home.installed_version();
-    // A game folder as an earlier launcher left it: the default profile is the folder itself,
-    // and a game playing in it holds this gate.
+    // An earlier launcher's game folder: the default profile is the folder itself, and a game playing there holds this gate.
     let gate = home.file("game/.install-txn.lock", b"");
     let cache = home.file("game/cache/dx12-shaders.bin", b"cache");
     let mut options = fs::File::options();
@@ -561,8 +560,7 @@ fn profile_name_gate_keeps_caches_until_released() {
     assert_eq!(output.status.code(), Some(1), "{output:?}");
     assert!(cache.exists());
     drop(gate);
-    // With the gate free, the earlier launcher's files move into the default profile's folder
-    // as the launcher starts, and the cache is cleared there.
+    // With the gate free, the old files move into the default profile's folder at start, and the cache is cleared there.
     home.clear("other-caches");
     assert!(!cache.exists());
     let profile = home.0.path().join("game/instances/sunrise");

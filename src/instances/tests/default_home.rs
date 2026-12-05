@@ -143,8 +143,7 @@ fn an_earlier_launchers_files_move_into_the_default_profile_and_the_shared_ones_
         serde_json::to_string_pretty(&saved(home.join("screenshots/a.png"))).unwrap()
     );
 
-    // Running it again changes nothing, and neither does what a game started outside the
-    // launcher writes into the game folder afterwards.
+    // Running it again changes nothing, nor does a game started outside the launcher writing there.
     assert!(migrate(&game, &data).unwrap().is_empty());
     put(&game.join("options.txt"), "fov:30\n");
     put(&game.join("saves/Standalone/level.dat"), "standalone");
@@ -161,8 +160,7 @@ fn an_earlier_launchers_files_move_into_the_default_profile_and_the_shared_ones_
 fn a_filled_profile_folder_or_a_file_in_the_way_stops_the_move_untouched() {
     let temp = tempfile::tempdir().unwrap();
     let (game, data) = folders(&temp);
-    // Both an earlier launcher's files and a filled `instances/sunrise` nobody recorded a move
-    // into: which of the two is the profile is not guessed.
+    // An earlier launcher's files and a filled, unrecorded `instances/sunrise`: which is the profile is not guessed.
     put(&game.join("saves/World/level.dat"), "world");
     put(&game.join("options.txt"), "fov:90\n");
     put(
@@ -219,8 +217,7 @@ fn the_launchers_own_folder_inside_the_game_folder_stays() {
     assert!(data.join("settings.json").is_file());
     assert!(!game.join("instances/sunrise/launcher").exists());
 
-    // One folder for both the game and the launcher: whose file is whose can't be told, so the
-    // profile stays the folder itself.
+    // One folder for the game and the launcher can't be told apart, so the profile stays the folder itself.
     let shared = game.with_file_name("shared");
     put(&shared.join("settings.json"), "{}");
     put(&shared.join("options.txt"), "fov:90\n");
@@ -293,8 +290,7 @@ fn play_starts_the_default_profile_in_its_own_folder_and_the_others_follow_it() 
         [(std::ffi::OsStr::new("SUNRISE_HOME"), Some(home.as_os_str()))]
     );
 
-    // The default profile keeps the player's answers: a new profile starts with them, and
-    // nothing of another profile's comes back into it.
+    // A new profile starts with the default profile's answers, and nothing of another profile's comes back.
     put(&home.join("options.txt"), "fov:90\n");
     put(&home.join("sunrise-player.txt"), "name:Player123\n");
     let own = create_in(&game, &data, "Survival", None).unwrap();

@@ -1,9 +1,7 @@
-//! A move that fails, stops, or meets a game: what is put back, what stays closed, and how the
-//! next start finishes it.
+//! A move that fails, stops or meets a game: what is put back, what stays closed, and how the next start finishes it.
 use super::*;
 
-/// A game folder of the old layout with an entry of each kind: a file, folders, and a part of
-/// `mod-browser` beside the registry's cache, which stays.
+/// An old-layout game folder with a file, folders, and part of `mod-browser` beside the registry cache, which stays.
 fn old_layout(game: &Path) {
     put(&game.join("options.txt"), "fov:90\n");
     put(&game.join("saves/World/level.dat"), "world");
@@ -32,8 +30,7 @@ fn a_move_that_fails_partway_puts_every_entry_back() {
     let (game, data) = folders(&temp);
     old_layout(&game);
     let before = files(&game);
-    // Entries move in order: `mod-browser/chosen-versions.json` and `options.txt` are across
-    // when `saves` fails, as a world a game holds open fails on Windows.
+    // Entries move in order, so two are across when `saves` fails, as a world a game holds open does on Windows.
     fail_at(&game.join("saves"));
     let refused = migrate(&game, &data).unwrap_err();
     assert!(
@@ -229,8 +226,7 @@ fn a_move_whose_emptied_mod_browser_is_gone_still_finishes() {
     let temp = tempfile::tempdir().unwrap();
     let (game, data) = folders(&temp);
     without_registry(&game);
-    // Every entry is across, then the launcher stops before the move is recorded, and the
-    // emptied `mod-browser` is gone (an earlier build removed it there, or the player did).
+    // Every entry is across and the move unrecorded, and the emptied `mod-browser` is gone.
     fail_at(&game.join(MOVED));
     assert!(migrate(&game, &data).is_err());
     fs::remove_dir(game.join("mod-browser")).unwrap();

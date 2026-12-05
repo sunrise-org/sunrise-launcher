@@ -1,5 +1,4 @@
-//! What the move checks in the game folder's layout: the destination's folders, names in any
-//! case, links inside what moves, and the saved paths that follow it.
+//! The move's layout checks: destination folders, names in any case, links inside what moves, and saved paths.
 use super::*;
 
 #[test]
@@ -96,8 +95,7 @@ fn names_in_another_case_are_the_same_shared_entries_and_the_same_profile() {
         .join("index.json")
         .is_file());
 
-    // `instances/Sunrise` is the default profile's folder on Windows and macOS, and never one the
-    // player made anywhere: it is not listed as one, and can't be deleted as one.
+    // `instances/Sunrise` is the default profile's folder on Windows and macOS: never listed or deleted as the player's.
     put(
         &game.join("instances").join("Sunrise").join("marker.txt"),
         "",

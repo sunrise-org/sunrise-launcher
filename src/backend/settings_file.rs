@@ -125,8 +125,7 @@ impl Settings {
     }
 }
 
-/// Changes saved settings fields in one fenced write; `edit` says whether it changed any. A
-/// file that is missing or not JSON holds nothing to change, but one that can't be read fails.
+/// Changes saved settings fields in one fenced write (`edit` says whether it changed any); a missing or non-JSON file holds nothing, an unreadable one fails.
 pub(crate) fn update_saved_fields(
     data: &Path,
     edit: impl FnOnce(&mut Map<String, Value>) -> bool,

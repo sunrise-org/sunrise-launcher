@@ -11,8 +11,7 @@ pub struct Admission {
     pub(super) gate: NameGate,
 }
 
-/// A claim on a stable name, including before its first directory is visible: exclusive, or
-/// shared with other shared holders.
+/// A claim on a stable name, even before its first directory is visible: exclusive, or shared with other shared holders.
 pub(crate) struct NameGate {
     pub(super) file: fs::File,
     #[cfg(unix)]
@@ -34,8 +33,7 @@ impl NameGate {
         Self::try_open(gate, false)?.ok_or_else(profile_in_use)
     }
 
-    /// `None` means the gate is held, not that the profile is missing or invalid. Any number of
-    /// `shared` holders take it together; one that isn't keeps everyone else out.
+    /// `None` while the gate is held; `shared` holders take it together, and one that isn't keeps everyone else out.
     pub(crate) fn try_open(gate: &Path, shared: bool) -> Result<Option<Self>, String> {
         match fs::symlink_metadata(gate) {
             Ok(meta) if regular(&meta) && meta.is_file() => (),
@@ -47,9 +45,7 @@ impl NameGate {
         #[cfg(windows)]
         {
             use std::os::windows::fs::OpenOptionsExt;
-            // The Windows share exclusion follows inherited handles. Shared holders let each
-            // other read and write (FILE_SHARE_READ | FILE_SHARE_WRITE); an exclusive one lets
-            // no one open it.
+            // Inherited handles keep the share exclusion: shared holders allow reads and writes (3), an exclusive one nothing.
             open.share_mode(if shared { 3 } else { 0 });
         }
         let file = match open.open(gate) {

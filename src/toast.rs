@@ -126,8 +126,7 @@ pub(super) fn tilde(path: &Path) -> String {
     }
 }
 
-/// Opens `path` in the system's file manager (or its app), and says so; a missing one is said
-/// instead of handed to the system.
+/// Opens `path` in the system's file manager (or its app) and says so; a missing one is reported, not handed to the system.
 pub(super) fn open(cx: &mut App, path: &Path) {
     if !path.exists() {
         say_with("{path} doesn't exist", &tilde(path));

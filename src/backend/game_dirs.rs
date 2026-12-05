@@ -3,11 +3,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-/// The game folder: `SUNRISE_HOME`, else `sunrise` in the platform's data folder
-/// (~/.local/share/sunrise on Linux, as the release folders' sunrise.sh uses). The profiles live
-/// in it, each with its saves and options.txt (`instances::default_home` for the default one),
-/// beside what they share. It is never inside a version folder, so installing, updating or
-/// removing a version keeps the saves.
+/// The game folder (`SUNRISE_HOME`, else `sunrise` in the platform's data folder): the profiles and what they share, never inside a version folder.
 pub fn game_home() -> PathBuf {
     if let Some(home) = std::env::var_os("SUNRISE_HOME").filter(|h| !h.is_empty()) {
         return super::location::resolved_root(PathBuf::from(home));
@@ -25,8 +21,7 @@ pub fn game_home() -> PathBuf {
     ))
 }
 
-/// Whether No AI is on: every AI feature hidden and off (`no_ai`, kept in the default
-/// profile's `sunrise-extras.txt` so the game reads the same switch).
+/// Whether No AI is on: every AI feature hidden and off, kept in the default profile's `sunrise-extras.txt` for the game too.
 pub fn no_ai() -> bool {
     let homes = crate::instances::default_homes_in(&game_home());
     homes.iter().any(|home| crate::no_ai::is_on(home))
@@ -45,8 +40,7 @@ pub fn set_no_ai(on: bool) -> Result<(), String> {
 
 // ----- Logs and crash reports ---------------------------------------------------------------------
 
-/// The game's logs (`latest.log` and the day archives), as it writes them in the default
-/// profile's folder.
+/// The game's logs (`latest.log` and the day archives) in the default profile's folder.
 pub fn logs_dir() -> PathBuf {
     crate::instances::default_home().join("logs")
 }
