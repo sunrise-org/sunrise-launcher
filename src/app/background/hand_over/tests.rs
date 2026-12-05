@@ -258,3 +258,23 @@ fn a_quitting_owner_removes_its_files_and_leaves_anothers() {
     assert!(files_of(data.path(), OWNER).is_empty());
     assert!(is_marked(data.path(), other));
 }
+
+#[test]
+fn only_a_free_alive_lock_is_an_ended_owner() {
+    assert!(!running(Ok(())));
+    assert!(running(Err(fs::TryLockError::WouldBlock)));
+    // A lock error says nothing about the owner: its marker and alive file stay, or it couldn't be asked for the rest of its run.
+    let hiccup = io::Error::other("no locks available");
+    assert!(running(Err(fs::TryLockError::Error(hiccup))));
+}
+
+#[test]
+fn an_owner_whose_alive_file_cant_be_read_keeps_its_marker() {
+    // Neither ended nor known to be running (here: a folder where its alive file should be): asked, never cleaned away.
+    let data = tempfile::tempdir().unwrap();
+    File::create(marker(data.path(), OWNER)).unwrap();
+    fs::create_dir(alive_file(data.path(), OWNER)).unwrap();
+    assert!(ask(data.path(), "t", &[]).is_some());
+    assert!(is_marked(data.path(), OWNER));
+    assert!(alive_file(data.path(), OWNER).exists());
+}
