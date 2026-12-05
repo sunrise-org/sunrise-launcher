@@ -42,6 +42,17 @@ impl Launcher {
         } else {
             None
         };
+        // While the game runs the chooser only shows builds; Versions disables its own actions.
+        let running = self.client.is_some();
+        // Play's Update game, which a running game hides: the row in use says it instead.
+        let update_out = self.game_update().is_some();
+        let with_update = |text: String| {
+            if update_out {
+                trf("{version} · Update available", &[("version", &text)])
+            } else {
+                text
+            }
+        };
         let playing_target = self.profile_target(instance);
         let active_channel = playing_target
             .as_deref()
@@ -127,6 +138,13 @@ impl Launcher {
                     (_, when) => when.unwrap_or(version),
                 })
             });
+            let version = version.map(|version| {
+                if current {
+                    with_update(version)
+                } else {
+                    version
+                }
+            });
             let unavailable_row = is_pack || version.is_none();
             // A Stable profile plays Nightly until Stable has a build; say so on the row it
             // will move to, rather than marking a row that can't play.
@@ -144,10 +162,10 @@ impl Launcher {
                     version.unwrap_or_else(|| unavailable.into()),
                 )
                 .when(unavailable_row, |d| d.opacity(0.5))
-                .when(unavailable_row || current, |d| {
+                .when(unavailable_row || current || running, |d| {
                     d.cursor_default().tab_stop(false)
                 })
-                .when(!unavailable_row && !current, |d| {
+                .when(!unavailable_row && !current && !running, |d| {
                     d.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.switch_channel(channel);
                         cx.notify();
@@ -161,7 +179,7 @@ impl Launcher {
                 pinned.is_some(),
                 tr("A specific version…").into(),
                 match &pinned {
-                    Some(tag) => build_name(tag),
+                    Some(tag) => with_update(build_name(tag)),
                     None => tr("Pick one build and keep it until you change this.").into(),
                 },
             )
@@ -180,6 +198,7 @@ impl Launcher {
             .min_h_0()
             .overflow_y_scroll()
             .track_scroll(&crate::frame::scrolls("build-list"))
+            .children(running.then(|| muted(tr("Close the game to change builds."))))
             .children(status.map(muted))
             .child(list);
         let body = div()

@@ -822,8 +822,9 @@ impl Launcher {
                 .absolute()
                 .inset_0(),
             )
+            // Opens while the game runs too, read-only (`build_sheet`).
             .on_click(cx.listener(|this, _, _, cx| {
-                if !this.launch_busy() && this.client.is_none() {
+                if !this.launch_busy() {
                     this.open_sheet(Sheet::Build);
                 }
                 cx.notify();
