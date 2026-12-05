@@ -103,6 +103,9 @@ impl Launcher {
             || self.launch_busy()
             || self.finishing_game > 0
             || self.consents.waiting()
+            // A Play waiting on a sign-in under way: it plays once that's done.
+            || (self.ui.after_sign_in.is_some()
+                && !matches!(self.sign_in_state, None | Some(SignInState::Done(_))))
             // An update the player asked for, still downloading: it goes in once it's there.
             || (self.restart_for_launcher_update
                 && matches!(

@@ -516,6 +516,44 @@ fn a_window_closed_while_a_game_needs_the_launcher_keeps_it_until_the_game_is_re
 }
 
 #[test]
+fn a_window_closed_while_play_waits_on_a_sign_in_keeps_that_play() {
+    if scratch_child("a_window_closed_while_play_waits_on_a_sign_in_keeps_that_play").is_none() {
+        return;
+    }
+    let (mut app, _, launcher) = launcher_app();
+    launcher.update(&mut app, |l, _| {
+        l.sign_in_state = Some(SignInState::Starting);
+        l.ui.after_sign_in = Some(crate::launcher_play::PlayIntent {
+            instance: "sunrise".into(),
+            incarnation: None,
+            account: None,
+            destination: Default::default(),
+        });
+    });
+    close(&mut app);
+    tick(&mut app);
+    assert!(
+        windowless(&mut app),
+        "the sign-in goes on, and Play after it"
+    );
+    app.update(reopen_kept);
+    app.run_until_parked();
+    assert!(!windowless(&mut app));
+    assert!(
+        launcher.read_with(&app, |l, _| l.ui.after_sign_in.is_some()),
+        "the reopened window still plays after the sign-in"
+    );
+
+    // The sign-in fails with the window closed: nothing waits any more, and the launcher quits.
+    close(&mut app);
+    launcher.update(&mut app, |l, _| {
+        l.sign_in_state = Some(SignInState::Done(Err("cancelled".into())))
+    });
+    tick(&mut app);
+    assert!(app.update(|cx| cx.global::<Main>().quitting));
+}
+
+#[test]
 fn a_jar_question_whose_prompt_is_lost_is_asked_again_not_declined() {
     if scratch_child("a_jar_question_whose_prompt_is_lost_is_asked_again_not_declined").is_none() {
         return;
