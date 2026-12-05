@@ -47,8 +47,7 @@ pub fn forget() {
     }
 }
 
-/// Update was pressed: starts the installer for the staged update (true; the caller quits right after), or reports that none is staged (false: the file in place already is the new launcher).
-/// With `restart` the installer starts the new launcher; without (the window closed while a game ran), nobody asked for a window.
+/// Starts the installer for the staged update, with a restart if `restart` (true; the caller quits), or reports none is staged (false: the file in place is already the new launcher).
 pub fn start_now(restart: bool) -> Result<bool, String> {
     let staged = PENDING.lock().unwrap_or_else(|e| e.into_inner()).take();
     match staged {

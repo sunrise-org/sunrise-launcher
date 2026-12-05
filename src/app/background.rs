@@ -1,6 +1,4 @@
-//! The launcher without a window while a game it started runs, as Prism Launcher does: the game keeps its Stop button, log and renewed sign-in.
-//! A second start (or the Dock on macOS) brings the window back, and so does a question only the player can answer.
-//! Once the game has ended and its play is recorded, the launcher quits as the closed window asked, installing an update the player asked for.
+//! The launcher kept without its window while its game runs (Stop, log, sign-in), until a second start, the Dock or a question brings it back, or the game is recorded and it quits.
 use super::*;
 use gpui::Entity;
 use std::path::{Path, PathBuf};
@@ -328,8 +326,7 @@ fn forget_answers(data: &Path, id: &str) {
     }
 }
 
-/// At a start, before any window: a launcher of this data folder without its window is asked to show it, and this start ends once it's up.
-/// False when there is none, or none answers in time: then this start opens its own launcher.
+/// At a start: asks a windowless launcher of this data folder to show its window, true once it's up; false (none, or no answer) opens this start's own.
 pub(crate) fn hand_over_to_windowless() -> bool {
     hand_over_in(
         &backend::data_dir(),
@@ -375,8 +372,7 @@ fn hand_over_in(
     false
 }
 
-/// Publishes this start's request to launcher `owner` and waits for its answer: true once its window is up.
-/// The launcher answers its requests until it ends, window up or not; withdrawing the request settles a race with its end: this start takes it back, or the launcher claimed it first.
+/// Publishes a request to launcher `owner`, which answers until it ends, and waits: true once its window is up. Withdrawing settles a race with its end.
 fn ask_to_show(
     data: &Path,
     owner: &str,
