@@ -21,11 +21,11 @@ fn migrate(game: &Path, data: &Path) -> Result<Vec<PathBuf>, MoveRefused> {
 
 /// The game folder holds what it held `before`, but for the gates taken to prove nothing plays.
 fn untouched(game: &Path, before: &BTreeMap<PathBuf, Vec<u8>>) {
-    let kept = |path: &PathBuf| {
+    let kept = |path: &Path| {
         !path.to_string_lossy().ends_with(".lock") && !path.starts_with(".launcher-instance-gates")
     };
-    let mut after = files(game);
-    after.retain(|path, _| kept(path));
+    // Unread: Windows refuses to read a file someone holds locked, as a game holds `session.lock`.
+    let after = files_where(game, &kept);
     let mut before = before.clone();
     before.retain(|path, _| kept(path));
     assert_eq!(after, before);

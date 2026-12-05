@@ -30,18 +30,32 @@ fn put(path: &Path, text: &str) {
 
 /// Every file under `dir`, relative, with its bytes.
 fn files(dir: &Path) -> BTreeMap<PathBuf, Vec<u8>> {
-    fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<PathBuf, Vec<u8>>) {
+    files_where(dir, &|_| true)
+}
+
+/// [`files`] of the relative paths `keep` takes, left unread otherwise.
+fn files_where(dir: &Path, keep: &dyn Fn(&Path) -> bool) -> BTreeMap<PathBuf, Vec<u8>> {
+    fn walk(
+        root: &Path,
+        dir: &Path,
+        keep: &dyn Fn(&Path) -> bool,
+        out: &mut BTreeMap<PathBuf, Vec<u8>>,
+    ) {
         for e in fs::read_dir(dir).unwrap().flatten() {
             let p = e.path();
+            let relative = p.strip_prefix(root).unwrap();
+            if !keep(relative) {
+                continue;
+            }
             if p.is_dir() {
-                walk(root, &p, out);
+                walk(root, &p, keep, out);
             } else {
-                out.insert(p.strip_prefix(root).unwrap().into(), fs::read(&p).unwrap());
+                out.insert(relative.into(), fs::read(&p).unwrap());
             }
         }
     }
     let mut out = BTreeMap::new();
-    walk(dir, dir, &mut out);
+    walk(dir, dir, keep, &mut out);
     out
 }
 
