@@ -240,7 +240,7 @@ fn an_instance_follows_the_players_answers() {
     put(&main.join("telemetry/consent.json"), r#"{"version":1}"#);
     crate::no_ai::set(&main, true).unwrap();
     put(&own.join("options.txt"), "fov:70\n");
-    follow_player(&main, &own);
+    follow_player(std::slice::from_ref(&main), &own);
     assert_eq!(
         fs::read_to_string(own.join("options.txt")).unwrap(),
         "fov:70\n"
@@ -255,7 +255,7 @@ fn an_instance_follows_the_players_answers() {
     );
     assert!(crate::no_ai::is_on(&own));
     crate::no_ai::set(&main, false).unwrap();
-    follow_player(&main, &own);
+    follow_player(std::slice::from_ref(&main), &own);
     assert!(!crate::no_ai::is_on(&own));
     fs::remove_dir_all(&root).unwrap();
 }

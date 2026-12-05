@@ -119,8 +119,14 @@ pub fn server_status(
     Some((players, icon))
 }
 
+/// The default profile's folder its data collection is read from: while its files move, the
+/// one of its two folders that has it.
 pub fn home() -> PathBuf {
-    crate::instances::default_home()
+    let homes = crate::instances::default_homes();
+    let found = homes
+        .iter()
+        .find(|home| sunrise_launcher_telemetry::dir(home).is_dir());
+    found.unwrap_or(&homes[0]).clone()
 }
 
 /// [`home`] for keeping, sending or deleting reports: refused while its files move.

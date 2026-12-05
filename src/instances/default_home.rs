@@ -72,6 +72,11 @@ pub fn default_home_in(game_home: &Path) -> PathBuf {
     }
 }
 
+/// [`default_homes_in`] by the default game home.
+pub fn default_homes() -> Vec<PathBuf> {
+    default_homes_in(&backend::game_home())
+}
+
 /// The folders the default profile's files are in: two while a move is unfinished.
 pub fn default_homes_in(game_home: &Path) -> Vec<PathBuf> {
     let mut homes = vec![default_home_in(game_home)];

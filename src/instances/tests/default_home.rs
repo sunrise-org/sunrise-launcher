@@ -302,7 +302,7 @@ fn play_starts_the_default_profile_in_its_own_folder_and_the_others_follow_it() 
     crate::no_ai::set(&home, true).unwrap();
     put(&own.home.join("telemetry/consent.json"), r#"{"version":1}"#);
     fs::remove_file(own.home.join("sunrise-player.txt")).unwrap();
-    follow_player(&default_home_in(&game), &own.home);
+    follow_player(&default_homes_in(&game), &own.home);
     assert!(crate::no_ai::is_on(&own.home));
     assert_eq!(
         fs::read_to_string(own.home.join("sunrise-player.txt")).unwrap(),

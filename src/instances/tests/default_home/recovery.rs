@@ -264,3 +264,31 @@ fn a_move_stopped_between_its_mark_and_removing_the_inventory_finishes() {
         .is_file());
     assert_eq!(writable_default_home_in(&game).ok(), Some(home));
 }
+
+#[test]
+fn while_the_move_is_unfinished_a_profile_follows_the_answers_from_either_folder() {
+    let temp = tempfile::tempdir().unwrap();
+    let (game, data) = folders(&temp);
+    put(&game.join("options.txt"), "fov:90\n");
+    crate::no_ai::set(&game, true).unwrap();
+    put(&game.join("zz-last.txt"), "");
+    let home = home_of(&game);
+    // No AI's file is across when the last entry fails, and it can't go back.
+    fail_at(&game.join("zz-last.txt"));
+    fail_at(&home.join("sunrise-extras.txt"));
+    assert!(matches!(
+        migrate(&game, &data),
+        Err(MoveRefused::Stranded(..))
+    ));
+    assert!(crate::no_ai::is_on(&home));
+    assert!(!crate::no_ai::is_on(&game));
+
+    let own = game.join("instances").join("survival");
+    crate::no_ai::set(&own, true).unwrap();
+    follow_player(&default_homes_in(&game), &own);
+    assert!(crate::no_ai::is_on(&own));
+    assert_eq!(
+        fs::read_to_string(own.join("options.txt")).unwrap(),
+        "fov:90\n"
+    );
+}

@@ -73,25 +73,28 @@ pub fn apply(cmd: &mut Command, instance: &Instance) -> Result<(), String> {
     cmd.current_dir(&instance.home)
         .env("SUNRISE_HOME", &instance.home);
     if instance.kind == Kind::Own {
-        follow_player(&default_home(), &instance.home);
+        follow_player(&default_homes(), &instance.home);
     }
     Ok(())
 }
 
-/// Brings the player's answers from the default instance's folder into `home`.
-pub(super) fn follow_player(default_home: &Path, home: &Path) {
+/// Brings the player's answers into `home` from the default instance's folders (two while its
+/// files move), each from the first folder that has it.
+pub(super) fn follow_player(defaults: &[PathBuf], home: &Path) {
+    let first = |file: &dyn Fn(&Path) -> PathBuf| {
+        defaults.iter().map(|d| file(d)).find(|path| path.is_file())
+    };
     for f in PLAYER_FILES {
-        if !home.join(f).exists() && default_home.join(f).is_file() {
-            let _ = fs::copy(default_home.join(f), home.join(f));
+        if let Some(source) = first(&|d| d.join(f)).filter(|_| !home.join(f).exists()) {
+            let _ = fs::copy(source, home.join(f));
         }
     }
-    let consent = sunrise_launcher_telemetry::consent::Consent::path(default_home);
-    if consent.is_file() {
+    if let Some(consent) = first(&|d| sunrise_launcher_telemetry::consent::Consent::path(d)) {
         let to = sunrise_launcher_telemetry::consent::Consent::path(home);
         let _ = fs::create_dir_all(to.parent().unwrap());
         let _ = fs::copy(consent, to);
     }
-    let no_ai = crate::no_ai::is_on(default_home);
+    let no_ai = defaults.iter().any(|d| crate::no_ai::is_on(d));
     if crate::no_ai::is_on(home) != no_ai {
         let _ = crate::no_ai::set(home, no_ai);
     }
