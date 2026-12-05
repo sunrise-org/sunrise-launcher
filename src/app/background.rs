@@ -25,8 +25,15 @@ pub(crate) struct Held {
     retry_at: Option<Instant>,
 }
 
-/// Starts the installer for a staged update, with a restart or not: `update_handoff::start_now`, or a test's stand-in.
-pub(crate) type Installer = fn(bool) -> Result<bool, String>;
+/// Starts the installer for a staged update, with a restart or not: [`install_on_quit`], or a test's stand-in.
+pub(crate) type Installer = fn(bool);
+
+/// Installs the staged update as the launcher quits; a failure is logged, and the next start checks again.
+pub(crate) fn install_on_quit(restart: bool) {
+    if let Err(error) = sunrise_launcher::update_handoff::start_now(restart) {
+        sunrise_launcher::elog!("Could not install the launcher update on quit: {error}");
+    }
+}
 
 /// How often a second start looks for its answer.
 const POLL: Duration = Duration::from_millis(40);
@@ -147,7 +154,10 @@ impl Launcher {
 
     /// Quits without a window, installing an update the player asked for through the gate a visible launcher's restart waits on, without a restart.
     fn quit_windowless(&mut self, allowed: bool, install: Installer, cx: &mut Context<Self>) {
-        self.try_restart_launcher(allowed, cx, |_| install(false).map(drop));
+        self.try_restart_launcher(allowed, cx, |_| {
+            install(false);
+            Ok(())
+        });
         crate::shut_down(cx);
     }
 }

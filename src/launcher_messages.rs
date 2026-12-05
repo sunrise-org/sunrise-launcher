@@ -279,7 +279,7 @@ impl Launcher {
         }
         self.tick_windowless(
             backend::self_update_allowed(),
-            sunrise_launcher::update_handoff::start_now,
+            app::background::install_on_quit,
             cx,
         );
     }

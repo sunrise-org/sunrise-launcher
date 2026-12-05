@@ -111,9 +111,8 @@ fn windowless_app() -> (gpui::TestAppContext, Entity<Launcher>) {
 /// The restart flag each install was started with, by [`record_install`].
 static INSTALLS: Mutex<Vec<bool>> = Mutex::new(Vec::new());
 
-fn record_install(restart: bool) -> Result<bool, String> {
+fn record_install(restart: bool) {
     INSTALLS.lock().unwrap().push(restart);
-    Ok(true)
 }
 
 /// One tick with self-update allowed (a debug build never allows it) and installs recorded.
