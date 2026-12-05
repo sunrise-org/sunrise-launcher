@@ -2778,5 +2778,6 @@
   "{path} is a file where the Sunrise profile needs a folder. Move it away and start the launcher again.": "{path} is a file where the Sunrise profile needs a folder. Move it away and start the launcher again.",
   "{path} was replaced while the Sunrise profile's files were moving into it. Put the folder back and start the launcher again.": "{path} was replaced while the Sunrise profile's files were moving into it. Put the folder back and start the launcher again.",
   "{error}. These could not be moved back and stay in the Sunrise profile's folder: {entries}. Start the launcher again to finish the move.": "{error}. These could not be moved back and stay in the Sunrise profile's folder: {entries}. Start the launcher again to finish the move.",
-  "{path} doesn't exist": "{path} doesn't exist"
+  "{path} doesn't exist": "{path} doesn't exist",
+  "{path} was among the Sunrise profile's files to move and is now in neither folder. Put it back and start the launcher again.": "{path} was among the Sunrise profile's files to move and is now in neither folder. Put it back and start the launcher again."
 }

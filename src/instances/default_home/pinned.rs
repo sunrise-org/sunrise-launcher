@@ -45,8 +45,22 @@ impl Folder {
         Ok(Some(Self { dir, path }))
     }
 
-    pub(super) fn identity(&self) -> Result<Identity, MoveRefused> {
-        Identity::of_dir(&self.dir).map_err(|e| MoveRefused::Io(self.path.clone(), e))
+    /// The folder's file number, which stays the same across a remount, unlike its device number.
+    pub(super) fn entry(&self) -> Result<u64, MoveRefused> {
+        use cap_fs_ext::MetadataExt;
+        let meta = self.dir.dir_metadata();
+        meta.map(|meta| meta.ino())
+            .map_err(|e| MoveRefused::Io(self.path.clone(), e))
+    }
+
+    /// Refuses a folder that is no longer the one at its path, as one renamed aside while open.
+    fn in_place(&self) -> Result<(), MoveRefused> {
+        let held =
+            Identity::of_dir(&self.dir).map_err(|e| MoveRefused::Io(self.path.clone(), e))?;
+        match Identity::of(&self.path) {
+            Ok(there) if there == held => Ok(()),
+            _ => Err(MoveRefused::Changed(self.path.clone())),
+        }
     }
 
     fn sync(&self) -> Result<(), MoveRefused> {
@@ -142,6 +156,17 @@ impl Pinned {
             to.sync()?;
         }
         Ok(())
+    }
+
+    /// Refuses to record the move unless every folder it moved through is still at its path.
+    pub(super) fn in_place(&self) -> Result<(), MoveRefused> {
+        for folder in [&self.root, &self.instances, &self.home] {
+            folder.in_place()?;
+        }
+        match &self.browser {
+            Some((_, to)) => to.in_place(),
+            None => Ok(()),
+        }
     }
 
     /// Lets go of the game folder's `mod-browser`, and removes it if nothing is left in it.

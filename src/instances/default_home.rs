@@ -241,6 +241,8 @@ pub enum MoveRefused {
     Linked(PathBuf),
     /// A folder the unfinished move recorded was replaced since.
     Changed(PathBuf),
+    /// An entry the unfinished move recorded is in neither folder now.
+    Lost(PathBuf),
     /// The move failed, and these entries could not be put back where they were.
     Stranded(Box<MoveRefused>, Vec<PathBuf>),
     Io(PathBuf, std::io::Error),
@@ -276,6 +278,10 @@ impl std::fmt::Display for MoveRefused {
             )),
             Self::Changed(path) => f.write_str(&trf(
                 "{path} was replaced while the Sunrise profile's files were moving into it. Put the folder back and start the launcher again.",
+                &[("path", &shown(path))],
+            )),
+            Self::Lost(path) => f.write_str(&trf(
+                "{path} was among the Sunrise profile's files to move and is now in neither folder. Put it back and start the launcher again.",
                 &[("path", &shown(path))],
             )),
             Self::Stranded(cause, entries) => {

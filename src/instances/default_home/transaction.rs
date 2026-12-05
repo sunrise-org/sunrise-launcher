@@ -2,26 +2,36 @@
 use super::pinned::Pinned;
 use super::*;
 
-/// What [`MOVING`] holds: the entries to move and the folders they move into.
+/// The journal format this launcher writes and reads.
+const VERSION: u32 = 1;
+
+/// What [`MOVING`] holds: the entries to move and the folders they move into, by file number.
 #[derive(serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Journal {
+    version: u32,
     entries: Vec<PathBuf>,
-    instances: Identity,
-    home: Identity,
+    instances: u64,
+    home: u64,
 }
 
 impl Journal {
+    /// The unfinished move's inventory; `None` without one or for an earlier build's empty mark.
     fn read(root: &Path) -> Result<Option<Self>, MoveRefused> {
         let path = root.join(MOVING);
-        let bytes = match fs::read(&path) {
-            Ok(bytes) => bytes,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-            Err(e) => return Err(MoveRefused::Io(path, e)),
+        let invalid = |path: PathBuf| MoveRefused::Io(path, std::io::ErrorKind::InvalidData.into());
+        let Some(bytes) = read_plain(root, &path)? else {
+            return Ok(None);
         };
-        serde_json::from_slice(&bytes)
-            .map(Some)
-            .map_err(|e| MoveRefused::Io(path, e.into()))
+        if bytes.is_empty() {
+            return Ok(None);
+        }
+        let journal: Self = serde_json::from_slice(&bytes).map_err(|_| invalid(path.clone()))?;
+        let valid = journal.entries.iter().all(|entry| valid_entry(entry));
+        if journal.version != VERSION || !valid {
+            return Err(invalid(path));
+        }
+        Ok(Some(journal))
     }
 
     fn write(&self, root: &Path) -> Result<(), MoveRefused> {
@@ -33,6 +43,38 @@ impl Journal {
 
     fn browser(&self) -> bool {
         self.entries.iter().any(|entry| in_browser(entry))
+    }
+}
+
+/// [`MOVING`]'s bytes, never through a link, or `None` without one.
+fn read_plain(root: &Path, path: &Path) -> Result<Option<Vec<u8>>, MoveRefused> {
+    use cap_fs_ext::{FollowSymlinks, OpenOptionsFollowExt};
+    use std::io::Read;
+    let io = |e| MoveRefused::Io(path.to_owned(), e);
+    let dir = cap_std::fs::Dir::open_ambient_dir(root, cap_std::ambient_authority()).map_err(io)?;
+    let mut options = cap_std::fs::OpenOptions::new();
+    options.read(true).follow(FollowSymlinks::No);
+    let mut file = match dir.open_with(MOVING, &options) {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(io(e)),
+    };
+    if !file.metadata().map_err(io)?.is_file() {
+        return Err(MoveRefused::NotFolder(path.to_owned()));
+    }
+    let mut bytes = Vec::new();
+    file.read_to_end(&mut bytes).map_err(io)?;
+    Ok(Some(bytes))
+}
+
+/// An entry the move can make: one name in the game folder, or one in its `mod-browser`.
+fn valid_entry(entry: &Path) -> bool {
+    use std::path::Component::Normal;
+    let parts: Vec<_> = entry.components().collect();
+    match parts.as_slice() {
+        [Normal(_)] => true,
+        [Normal(browser), Normal(_)] => same_name(browser, BROWSER),
+        _ => false,
     }
 }
 
@@ -82,7 +124,7 @@ pub(crate) fn migrate_default_home_in(
     let worlds = preflight::claim_worlds(&[&root, &root.join(OWN).join(DEFAULT)])?;
     let journal = match Journal::read(&root)? {
         Some(journal) => journal,
-        None => match start(&root, &kept)? {
+        None => match start(&root, &kept, moving(&root))? {
             Some(journal) => journal,
             None => return Ok(Vec::new()),
         },
@@ -113,19 +155,24 @@ fn finish_empty(root: &Path, kept: &[PathBuf]) -> Result<bool, MoveRefused> {
 }
 
 /// Checks a new move and records its inventory, or `None` when another process finished it.
-fn start(root: &Path, kept: &[PathBuf]) -> Result<Option<Journal>, MoveRefused> {
+fn start(root: &Path, kept: &[PathBuf], legacy: bool) -> Result<Option<Journal>, MoveRefused> {
     let entries = profile_entries(root, kept).map_err(|e| MoveRefused::Io(root.into(), e))?;
     if fs::symlink_metadata(root.join(MOVED)).is_ok() || entries.is_empty() {
         preflight::check_layout(root)?;
         finish(root)?;
         return Ok(None);
     }
-    preflight::check_destination(root, &entries)?;
+    // After an earlier build's empty mark some entries are already across: each is checked as it moves.
+    match legacy {
+        true => preflight::check_entries(root, &entries)?,
+        false => preflight::check_destination(root, &entries)?,
+    }
     let pinned = Pinned::open(root, true, false)?;
     let journal = Journal {
+        version: VERSION,
         entries,
-        instances: pinned.instances.identity()?,
-        home: pinned.home.identity()?,
+        instances: pinned.instances.entry()?,
+        home: pinned.home.entry()?,
     };
     journal.write(root)?;
     Ok(Some(journal))
@@ -140,10 +187,10 @@ fn run(
     worlds: Vec<fs::File>,
 ) -> Result<Vec<PathBuf>, MoveRefused> {
     let mut pinned = Pinned::open(root, false, journal.browser())?;
-    if pinned.instances.identity()? != journal.instances {
+    if pinned.instances.entry()? != journal.instances {
         return Err(MoveRefused::Changed(pinned.instances.path.clone()));
     }
-    if pinned.home.identity()? != journal.home {
+    if pinned.home.entry()? != journal.home {
         return Err(MoveRefused::Changed(pinned.home.path.clone()));
     }
     // On Windows a file open inside a folder stops the folder from moving.
@@ -154,7 +201,8 @@ fn run(
         match pinned.where_is(entry)? {
             (true, true) => return Err(MoveRefused::Occupied(pinned.home.path.join(entry))),
             (true, false) => pending.push(entry.clone()),
-            (false, _) => (),
+            (false, true) => (),
+            (false, false) => return Err(MoveRefused::Lost(root.join(entry))),
         }
     }
     for entry in &pending {
@@ -166,6 +214,7 @@ fn run(
     #[cfg(not(windows))]
     drop(worlds);
     saved_paths::follow_saved_paths(data, game_home, &journal.entries)?;
+    pinned.in_place()?;
     finish(root)?;
     // Only now: until the move is recorded, a later start looks for its entries there.
     pinned.release_browser();
@@ -189,10 +238,11 @@ fn roll_back(
     let failed = MoveRefused::Io(failed, error);
     let mut stranded = Vec::new();
     for entry in journal.entries.iter().rev() {
+        // Only an entry back in the game folder alone is as the move found it.
         let back = match pinned.where_is(entry) {
             Ok((false, true)) => pinned.move_entry(entry, true).is_ok(),
-            Ok(_) => true,
-            Err(_) => false,
+            Ok((true, false)) => true,
+            _ => false,
         };
         if !back {
             stranded.push(entry.clone());
@@ -203,12 +253,16 @@ fn roll_back(
     }
     let home = pinned.home.path.clone();
     drop(pinned);
+    if fs::remove_file(root.join(MOVING))
+        .and_then(|()| durable::sync_dir(root))
+        .is_err()
+    {
+        return MoveRefused::Stranded(Box::new(failed), Vec::new());
+    }
+    // Only once the journal is gone: until then a later start resumes into these folders.
     let _ = fs::remove_dir(home.join(BROWSER));
     let _ = fs::remove_dir(&home);
-    match fs::remove_file(root.join(MOVING)).and_then(|()| durable::sync_dir(root)) {
-        Ok(()) => failed,
-        Err(_) => MoveRefused::Stranded(Box::new(failed), Vec::new()),
-    }
+    failed
 }
 
 /// Puts an imported old-layout game folder copy into the new layout, its saved paths into `joined`.

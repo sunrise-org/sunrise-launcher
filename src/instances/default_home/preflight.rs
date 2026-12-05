@@ -22,18 +22,42 @@ pub(super) fn check_layout(game_home: &Path) -> Result<(), MoveRefused> {
 pub(super) fn check_destination(root: &Path, entries: &[PathBuf]) -> Result<(), MoveRefused> {
     check_layout(root)?;
     let home = root.join(OWN).join(DEFAULT);
-    let filled = match fs::read_dir(&home) {
-        Ok(mut inside) => inside.next().is_some(),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
-        Err(e) => return Err(MoveRefused::Io(home, e)),
-    };
-    if filled {
+    if filled(&home)? {
         return Err(MoveRefused::Occupied(home));
     }
-    for entry in entries {
-        check_links(root, entries, entry)?;
-    }
-    Ok(())
+    check_entries(root, entries)
+}
+
+/// Refuses an entry with a link that would break once it moves.
+pub(super) fn check_entries(root: &Path, entries: &[PathBuf]) -> Result<(), MoveRefused> {
+    check_layout(root)?;
+    entries
+        .iter()
+        .try_for_each(|entry| check_links(root, entries, entry))
+}
+
+/// Whether `home` holds anything but an empty `mod-browser`, as an undone move can leave it.
+fn filled(home: &Path) -> Result<bool, MoveRefused> {
+    let names = |dir: &Path| -> Result<Vec<std::ffi::OsString>, MoveRefused> {
+        match fs::read_dir(dir) {
+            Ok(inside) => inside
+                .map(|entry| entry.map(|entry| entry.file_name()))
+                .collect::<Result<_, _>>()
+                .map_err(|e| MoveRefused::Io(dir.to_owned(), e)),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Vec::new()),
+            Err(e) => Err(MoveRefused::Io(dir.to_owned(), e)),
+        }
+    };
+    Ok(match names(home)?.as_slice() {
+        [] => false,
+        [only]
+            if only == BROWSER
+                && fs::symlink_metadata(home.join(BROWSER)).is_ok_and(|m| m.is_dir()) =>
+        {
+            !names(&home.join(BROWSER))?.is_empty()
+        }
+        _ => true,
+    })
 }
 
 /// Refuses a link in `entry` that would point elsewhere once the entry is two folders deeper.

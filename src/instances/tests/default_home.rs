@@ -1,6 +1,7 @@
 //! The default profile's folder: `instances/sunrise`, and the move there from the game folder.
 use super::*;
 
+mod journal;
 mod layout;
 mod recovery;
 
