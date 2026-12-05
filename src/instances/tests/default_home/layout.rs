@@ -213,6 +213,41 @@ fn a_link_inside_what_moves_that_would_point_elsewhere_stops_the_move() {
     assert!(world.join("sessions").join("a.json").is_file());
 }
 
+#[cfg(unix)]
+#[test]
+fn a_links_dot_dot_is_resolved_as_the_system_does_not_by_name() {
+    use std::os::unix::fs::symlink;
+    let temp = tempfile::tempdir().unwrap();
+    let (game, data) = folders(&temp);
+    put(&game.join("saves/World/level.dat"), "world");
+    put(&game.join("saves/World/deep/inner/x"), "x");
+    put(&game.join("screenshots/a.png"), "picture");
+    let world = game.join("saves").join("World");
+    // Absolute and written with `..`: it names another entry that moves.
+    symlink(
+        game.join("saves").join("..").join("screenshots"),
+        world.join("up"),
+    )
+    .unwrap();
+    let refused = migrate(&game, &data).unwrap_err();
+    assert!(
+        matches!(&refused, MoveRefused::Linked(path) if *path == world.join("up")),
+        "{refused}"
+    );
+    fs::remove_file(world.join("up")).unwrap();
+    // Relative, through another link before its `..`: the system follows that link first.
+    symlink("deep/inner", world.join("hop")).unwrap();
+    symlink("hop/../level.dat", world.join("via")).unwrap();
+    let refused = migrate(&game, &data).unwrap_err();
+    assert!(
+        matches!(&refused, MoveRefused::Linked(path) if *path == world.join("via")),
+        "{refused}"
+    );
+    fs::remove_file(world.join("via")).unwrap();
+    migrate(&game, &data).unwrap();
+    assert!(home_of(&game).join("saves/World/hop/x").is_file());
+}
+
 #[test]
 fn saved_paths_follow_what_moved_but_not_a_remote_server_or_the_registry_cache() {
     let temp = tempfile::tempdir().unwrap();

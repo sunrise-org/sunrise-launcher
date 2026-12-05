@@ -69,11 +69,11 @@ fn check_links(root: &Path, entries: &[PathBuf], entry: &Path) -> Result<(), Mov
         if crate::native_cache::linked(&meta) {
             let target = fs::read_link(&path).map_err(|e| MoveRefused::Io(path.clone(), e))?;
             let breaks = if target.is_absolute() {
-                inside(&target, root)
-                    .is_some_and(|rest| entries.iter().any(|e| rest.starts_with(e)))
+                // As the system resolves it: `..` and links on the way, in the game folder's path too.
+                let real = fs::canonicalize(&target).unwrap_or(target);
+                inside(&real, root).is_some_and(|rest| entries.iter().any(|e| rest.starts_with(e)))
             } else {
-                let from = path.parent().expect("inside the game folder");
-                path == top || inside(&lexical(&from.join(&target)), &top).is_none()
+                path == top || !stays_inside(&path, &target, &top)
             };
             if breaks {
                 return Err(MoveRefused::Linked(path));
@@ -87,19 +87,34 @@ fn check_links(root: &Path, entries: &[PathBuf], entry: &Path) -> Result<(), Mov
     Ok(())
 }
 
-/// `path` with `.` and `..` worked out by name, as the system follows a link's target.
-fn lexical(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for part in path.components() {
+/// Whether the link at `path` to `target` stays inside `top` at every step, a link passed through counting as leaving it.
+fn stays_inside(path: &Path, target: &Path, top: &Path) -> bool {
+    use std::path::Component;
+    let Some(mut at) = path.parent().map(Path::to_owned) else {
+        return false;
+    };
+    let parts: Vec<_> = target.components().collect();
+    for (i, part) in parts.iter().enumerate() {
         match part {
-            std::path::Component::CurDir => (),
-            std::path::Component::ParentDir => {
-                out.pop();
+            Component::CurDir => (),
+            Component::ParentDir => {
+                at.pop();
             }
-            part => out.push(part),
+            Component::Normal(name) => {
+                at.push(name);
+                let through = i + 1 < parts.len();
+                let link = fs::symlink_metadata(&at).is_ok_and(|m| crate::native_cache::linked(&m));
+                if through && link {
+                    return false;
+                }
+            }
+            _ => return false,
+        }
+        if inside(&at, top).is_none() {
+            return false;
         }
     }
-    out
+    true
 }
 
 /// What follows `base` in `path`, comparing names as the platform's file system does.
