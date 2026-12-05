@@ -96,11 +96,6 @@ fn moving(game_home: &Path) -> bool {
     fs::symlink_metadata(game_home.join(MOVING)).is_ok()
 }
 
-/// The default profile's folder for a change to it, by the default game home.
-pub fn writable_default_home() -> Result<PathBuf, MoveRefused> {
-    writable_default_home_in(&backend::game_home())
-}
-
 /// [`default_home_in`] for a change: refused mid-move or when its folders are not real folders.
 pub fn writable_default_home_in(game_home: &Path) -> Result<PathBuf, MoveRefused> {
     if moving(game_home) {

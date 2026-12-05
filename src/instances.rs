@@ -37,7 +37,7 @@ pub(crate) use default_home::{admits, arrange_default_home, keep_followed_paths}
 pub use default_home::{
     claim_default_home, default_folder_to_open, default_home, default_home_in,
     default_home_refusal, default_homes, default_homes_in, migrate_default_home,
-    writable_default_home, writable_default_home_in, DefaultHome, MoveRefused,
+    writable_default_home_in, DefaultHome, MoveRefused,
 };
 #[cfg(test)]
 use default_home::{
