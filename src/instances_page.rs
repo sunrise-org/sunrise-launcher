@@ -263,8 +263,12 @@ impl Launcher {
             // Finish fallible picture work before committing the edited metadata and commands.
             if let Some(png) = picture {
                 let instance = instances::find(&id)?;
+                // Held, so the default profile's move can't take its folder mid-write.
+                let claim = (instance.kind == InstanceKind::Default)
+                    .then(instances::claim_default_home)
+                    .transpose()?;
                 instances::set_picture(
-                    &instance.home,
+                    claim.as_ref().map_or(&*instance.home, |home| &home.path),
                     png.as_deref(),
                     &sunrise_launcher::desktop_seams::to_trash,
                 )?;

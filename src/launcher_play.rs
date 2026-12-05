@@ -135,14 +135,11 @@ impl Launcher {
         if !backend::vulkan_start_crashed(&self.prepare_log) {
             return None;
         }
-        // The GPU is the same for every profile: the default profile's setting and the crashed
-        // run's. The default profile takes no change while its files move.
+        // One GPU for every profile; the default profile's folders only through its claim.
         let home = sunrise_launcher::instances::claim_default_home().ok();
         let default = home.as_ref().map(|home| home.path.clone());
-        let crashed = self
-            .client_home
-            .clone()
-            .filter(|h| Some(h) != default.as_ref());
+        let defaults = sunrise_launcher::instances::default_homes();
+        let crashed = self.client_home.clone().filter(|h| !defaults.contains(h));
         let mut switched = false;
         for home in default.into_iter().chain(crashed) {
             match backend::switch_from_auto(&home, api) {
