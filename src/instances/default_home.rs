@@ -43,8 +43,13 @@ fn folded(name: &std::ffi::OsStr) -> Option<String> {
     name.to_str().map(|name| name.to_uppercase().to_lowercase())
 }
 
+/// Whether `name` is the entry `ours`: in any case where the file system ignores case, so
+/// `Sessions` beside `sessions` on Linux is a folder of the profile's like any other.
 fn same_name(name: &std::ffi::OsStr, ours: &str) -> bool {
-    folded(name).is_some_and(|name| name == ours)
+    match cfg!(any(windows, target_os = "macos")) {
+        true => folded(name).is_some_and(|name| name == ours),
+        false => name == ours,
+    }
 }
 
 fn shared(name: &std::ffi::OsStr) -> bool {

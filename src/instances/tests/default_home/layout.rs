@@ -70,6 +70,7 @@ fn a_link_where_the_profile_needs_a_folder_is_refused_on_every_path() {
     assert!(names(&elsewhere.join("sunrise")).is_empty());
 }
 
+#[cfg(any(windows, target_os = "macos"))]
 #[test]
 fn names_in_another_case_are_the_same_shared_entries_and_the_same_profile() {
     let temp = tempfile::tempdir().unwrap();
@@ -118,6 +119,56 @@ fn names_in_another_case_are_the_same_shared_entries_and_the_same_profile() {
         .join("Sunrise")
         .join("marker.txt")
         .is_file());
+}
+
+/// Linux tells names apart by case: each spelling is an entry of its own.
+#[cfg(target_os = "linux")]
+#[test]
+fn names_in_another_case_are_other_entries_and_another_profile_on_linux() {
+    let temp = tempfile::tempdir().unwrap();
+    let (game, data) = folders(&temp);
+    put(&game.join("options.txt"), "fov:90\n");
+    put(&game.join("sessions").join("a.json"), "token");
+    put(&game.join("Sessions").join("b.json"), "mine");
+    put(&game.join("Mod-Browser").join("notes.txt"), "mine");
+    put(&game.join("mod-browser").join("chosen-versions.json"), "{}");
+    put(
+        &game
+            .join("mod-browser")
+            .join("Registry-v2")
+            .join("index.json"),
+        "mine",
+    );
+    put(
+        &game.join("instances").join("Sunrise").join("marker.txt"),
+        "",
+    );
+    assert_eq!(
+        migrate(&game, &data).unwrap(),
+        [
+            "Mod-Browser",
+            "Sessions",
+            "mod-browser/Registry-v2",
+            "mod-browser/chosen-versions.json",
+            "options.txt"
+        ]
+        .map(PathBuf::from)
+    );
+    let home = home_of(&game);
+    assert!(game.join("sessions").join("a.json").is_file());
+    assert!(home.join("Sessions").join("b.json").is_file());
+    assert!(home.join("Mod-Browser").join("notes.txt").is_file());
+    assert!(home
+        .join("mod-browser")
+        .join("Registry-v2")
+        .join("index.json")
+        .is_file());
+
+    let all = list_in(&game, &data);
+    assert_eq!(
+        all.iter().map(|i| i.id.as_str()).collect::<Vec<_>>(),
+        [DEFAULT, "Sunrise"]
+    );
 }
 
 #[cfg(unix)]
