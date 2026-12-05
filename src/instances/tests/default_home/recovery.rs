@@ -213,3 +213,54 @@ fn a_folder_the_unfinished_move_recorded_that_was_replaced_stops_it() {
     assert!(game.join("saves").join("World").join("level.dat").is_file());
     closed(&game, &data);
 }
+
+/// The old layout of a player who never opened the registry browser: `mod-browser` empties.
+fn without_registry(game: &Path) {
+    put(&game.join("options.txt"), "fov:90\n");
+    put(&game.join("saves/World/level.dat"), "world");
+    put(&game.join("mod-browser/chosen-versions.json"), "{}");
+}
+
+#[test]
+fn a_move_whose_emptied_mod_browser_is_gone_still_finishes() {
+    let temp = tempfile::tempdir().unwrap();
+    let (game, data) = folders(&temp);
+    without_registry(&game);
+    // Every entry is across, then the launcher stops before the move is recorded, and the
+    // emptied `mod-browser` is gone (an earlier build removed it there, or the player did).
+    fail_at(&game.join(MOVED));
+    assert!(migrate(&game, &data).is_err());
+    fs::remove_dir(game.join("mod-browser")).unwrap();
+    closed(&game, &data);
+    assert!(migrate(&game, &data).unwrap().is_empty());
+    assert!(game.join(MOVED).is_file());
+    assert!(!game.join(MOVING).exists());
+    let home = home_of(&game);
+    assert!(home
+        .join("mod-browser")
+        .join("chosen-versions.json")
+        .is_file());
+    assert_eq!(writable_default_home_in(&game).ok(), Some(home));
+}
+
+#[test]
+fn a_move_stopped_between_its_mark_and_removing_the_inventory_finishes() {
+    let temp = tempfile::tempdir().unwrap();
+    let (game, data) = folders(&temp);
+    without_registry(&game);
+    fail_at(&game.join(MOVED));
+    assert!(migrate(&game, &data).is_err());
+    // The mark was written; the inventory was not removed yet.
+    put(&game.join(MOVED), "");
+    closed(&game, &data);
+    assert!(migrate(&game, &data).unwrap().is_empty());
+    assert!(!game.join(MOVING).exists());
+    // The game folder's emptied `mod-browser` goes once the move is recorded.
+    assert!(!game.join("mod-browser").exists());
+    let home = home_of(&game);
+    assert!(home
+        .join("mod-browser")
+        .join("chosen-versions.json")
+        .is_file());
+    assert_eq!(writable_default_home_in(&game).ok(), Some(home));
+}

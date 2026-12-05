@@ -54,13 +54,16 @@ impl Folder {
     }
 }
 
+/// The folders an entry moves from and to, and its own name.
+type Ends<'a> = (Option<&'a Folder>, Option<&'a Folder>, &'a std::ffi::OsStr);
+
 /// Where the default profile's entries come from and go to.
 pub(super) struct Pinned {
     pub(super) root: Folder,
     pub(super) instances: Folder,
     pub(super) home: Folder,
-    /// `mod-browser` in the game folder and in the profile, when entries of it move.
-    browser: Option<(Folder, Folder)>,
+    /// `mod-browser` in the game folder (gone once emptied) and in the profile, when entries move.
+    browser: Option<(Option<Folder>, Folder)>,
 }
 
 impl Pinned {
@@ -74,10 +77,10 @@ impl Pinned {
             .child(DEFAULT, create)?
             .ok_or_else(|| missing(DEFAULT))?;
         let browser = match browser {
-            true => match root.child(BROWSER, false)? {
-                Some(from) => Some((from, home.child(BROWSER, true)?.expect("made"))),
-                None => None,
-            },
+            true => {
+                let from = root.child(BROWSER, false)?;
+                home.child(BROWSER, from.is_some())?.map(|to| (from, to))
+            }
             false => None,
         };
         Ok(Self {
@@ -88,36 +91,40 @@ impl Pinned {
         })
     }
 
-    /// The folders `entry` moves between, and its own name.
-    fn ends<'a>(
-        &'a self,
-        entry: &'a Path,
-    ) -> std::io::Result<(&'a Folder, &'a Folder, &'a std::ffi::OsStr)> {
+    /// The folders `entry` moves between (either missing for a `mod-browser` entry), and its name.
+    fn ends<'a>(&'a self, entry: &'a Path) -> Ends<'a> {
         let name = entry.file_name().expect("an entry has a name");
         if !in_browser(entry) {
-            return Ok((&self.root, &self.home, name));
+            return (Some(&self.root), Some(&self.home), name);
         }
-        let (from, to) = self.browser.as_ref().ok_or(std::io::ErrorKind::NotFound)?;
-        Ok((from, to, name))
+        match &self.browser {
+            Some((from, to)) => (from.as_ref(), Some(to), name),
+            None => (None, None, name),
+        }
     }
 
     /// Whether `entry` is in the game folder and in the profile's.
     pub(super) fn where_is(&self, entry: &Path) -> Result<(bool, bool), MoveRefused> {
-        let (from, to, name) = self
-            .ends(entry)
-            .map_err(|e| MoveRefused::Io(self.root.path.join(entry), e))?;
-        let there = |folder: &Folder| match folder.dir.symlink_metadata(name) {
-            Ok(_) => Ok(true),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
-            Err(e) => Err(MoveRefused::Io(folder.path.join(name), e)),
-        };
+        let (from, to, name) = self.ends(entry);
+        // A folder that isn't there holds nothing: the game folder's `mod-browser` is removed
+        // once the move has emptied it.
+        let there =
+            |folder: Option<&Folder>| match folder.map(|f| (f, f.dir.symlink_metadata(name))) {
+                None => Ok(false),
+                Some((_, Ok(_))) => Ok(true),
+                Some((_, Err(e))) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+                Some((folder, Err(e))) => Err(MoveRefused::Io(folder.path.join(name), e)),
+            };
         Ok((there(from)?, there(to)?))
     }
 
     /// Moves `entry` into the profile's folder, or back out of it.
     pub(super) fn move_entry(&self, entry: &Path, back: bool) -> std::io::Result<()> {
-        let (from, to, name) = self.ends(entry)?;
+        let (from, to, name) = self.ends(entry);
         let (from, to) = if back { (to, from) } else { (from, to) };
+        let (Some(from), Some(to)) = (from, to) else {
+            return Err(std::io::ErrorKind::NotFound.into());
+        };
         #[cfg(test)]
         transaction::fail_if_injected(&from.path.join(name))?;
         durable::move_new_entry_at((&from.dir, &from.path), (&to.dir, &to.path), name)
@@ -129,7 +136,9 @@ impl Pinned {
             folder.sync()?;
         }
         if let Some((from, to)) = &self.browser {
-            from.sync()?;
+            if let Some(from) = from {
+                from.sync()?;
+            }
             to.sync()?;
         }
         Ok(())
@@ -137,7 +146,7 @@ impl Pinned {
 
     /// Lets go of the game folder's `mod-browser`, and removes it if nothing is left in it.
     pub(super) fn release_browser(&mut self) {
-        if let Some((from, _)) = self.browser.take() {
+        if let Some((Some(from), _)) = self.browser.take() {
             drop(from.dir);
             let _ = fs::remove_dir(&from.path);
         }

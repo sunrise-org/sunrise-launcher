@@ -159,12 +159,12 @@ fn run(
         }
     }
     pinned.sync()?;
-    pinned.release_browser();
-    drop(pinned);
     #[cfg(not(windows))]
     drop(worlds);
     saved_paths::follow_saved_paths(data, game_home, &journal.entries)?;
     finish(root)?;
+    // Only now: until the move is recorded, a later start looks for its entries there.
+    pinned.release_browser();
     for entry in &pending {
         crate::launcher_log::line(format!(
             "Sunrise: moved {} into the Sunrise profile's folder",
