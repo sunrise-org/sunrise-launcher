@@ -114,7 +114,8 @@ pub fn writable_default_home_in(game_home: &Path) -> Result<PathBuf, MoveRefused
 }
 
 /// The default profile's folder held for a write outside a profile's admission (a setting, a
-/// report): while it is still the game folder, no move starts until this is dropped.
+/// report): while it is still the game folder, no move starts until this is dropped. Any number
+/// of writers hold it together.
 pub struct DefaultHome {
     pub path: PathBuf,
     _gate: Option<NameGate>,
@@ -133,17 +134,18 @@ pub fn claim_default_home() -> Result<DefaultHome, MoveRefused> {
     claim_default_home_in(&backend::game_home())
 }
 
-/// [`writable_default_home_in`], held. The move takes the profile folder's gate before it lists
-/// what moves and keeps it until the move is recorded: a write into the game folder under it is
-/// either moved with the rest or made after the move, never left behind there.
+/// [`writable_default_home_in`], held. The move takes the profile folder's gate alone before it
+/// lists what moves and keeps it until the move is recorded; writers share it. A write into the
+/// game folder under it is either moved with the rest or made after the move, never left behind.
 pub(crate) fn claim_default_home_in(game_home: &Path) -> Result<DefaultHome, MoveRefused> {
     let path = writable_default_home_in(game_home)?;
     if path != game_home {
         return Ok(DefaultHome { path, _gate: None });
     }
     let gate = lifecycle::gate_path(game_home, OWN, DEFAULT.as_ref())
-        .and_then(|gate| NameGate::open(&gate))
-        .map_err(MoveRefused::Profile)?;
+        .and_then(|gate| NameGate::try_open_shared(&gate))
+        .map_err(MoveRefused::Profile)?
+        .ok_or(MoveRefused::Unfinished)?;
     Ok(DefaultHome {
         path: writable_default_home_in(game_home)?,
         _gate: Some(gate),

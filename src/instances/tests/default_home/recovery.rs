@@ -319,3 +319,31 @@ fn a_setting_written_into_the_game_folder_holds_the_move_off_until_it_is_written
     assert_eq!(home.path, home_of(&game));
     assert!(migrate(&game, &data).unwrap().is_empty());
 }
+
+#[test]
+fn writers_share_the_game_folder_and_only_the_move_shuts_them_out() {
+    let temp = tempfile::tempdir().unwrap();
+    let (game, data) = folders(&temp);
+    put(&game.join("options.txt"), "fov:90\n");
+    // A long writer, as an upload holds it, and No AI switched meanwhile.
+    let upload = claim_default_home_in(&game).unwrap();
+    let toggle = claim_default_home_in(&game).unwrap();
+    crate::no_ai::set(&toggle, true).unwrap();
+    drop(toggle);
+    assert!(matches!(
+        migrate(&game, &data),
+        Err(MoveRefused::Profile(_))
+    ));
+    drop(upload);
+
+    // While a move holds the gate, a writer is turned away.
+    let gate = lifecycle::gate_path(&game, OWN, DEFAULT.as_ref()).unwrap();
+    let moving = NameGate::open(&gate).unwrap();
+    assert!(matches!(
+        claim_default_home_in(&game),
+        Err(MoveRefused::Unfinished)
+    ));
+    drop(moving);
+    migrate(&game, &data).unwrap();
+    assert!(crate::no_ai::is_on(&home_of(&game)));
+}
