@@ -7,6 +7,7 @@ mod preflight;
 mod saved_paths;
 mod transaction;
 
+pub(crate) use saved_paths::keep_followed_paths;
 pub(crate) use transaction::arrange_default_home;
 #[cfg(test)]
 pub(crate) use transaction::fail_at;

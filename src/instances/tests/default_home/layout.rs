@@ -252,6 +252,34 @@ fn saved_paths_follow_what_moved_but_not_a_remote_server_or_the_registry_cache()
 }
 
 #[test]
+fn a_settings_save_read_before_the_move_keeps_the_paths_it_followed() {
+    let temp = tempfile::tempdir().unwrap();
+    let (game, data) = folders(&temp);
+    put(&game.join("hosted").join("a").join("server.toml"), "");
+    put(
+        &data.join("settings.json"),
+        &serde_json::json!({ "server_dir": game.join("hosted") }).to_string(),
+    );
+    // A window read its settings, then another process moved the files.
+    let window: crate::backend::Settings =
+        serde_json::from_slice(&fs::read(data.join("settings.json")).unwrap()).unwrap();
+    migrate(&game, &data).unwrap();
+    let saved = || -> Option<PathBuf> {
+        let read: crate::backend::Settings =
+            serde_json::from_slice(&fs::read(data.join("settings.json")).unwrap()).unwrap();
+        read.server_dir
+    };
+    window.save_to(&data).unwrap();
+    assert_eq!(saved(), Some(home_of(&game).join("hosted")));
+
+    // A folder the player picks since is saved as picked.
+    let mut picked = window.clone();
+    picked.server_dir = Some(game.with_file_name("servers"));
+    picked.save_to(&data).unwrap();
+    assert_eq!(saved(), Some(game.with_file_name("servers")));
+}
+
+#[test]
 fn the_profile_folder_is_made_before_it_is_opened() {
     let temp = tempfile::tempdir().unwrap();
     let (game, data) = folders(&temp);

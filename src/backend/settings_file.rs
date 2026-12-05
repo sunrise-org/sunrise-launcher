@@ -87,6 +87,7 @@ impl Settings {
                 now.remove(key);
             }
         }
+        crate::instances::keep_followed_paths(&mut now, &live);
         file.write(&now)
     }
 

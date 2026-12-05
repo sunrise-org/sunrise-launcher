@@ -33,7 +33,7 @@ use crate::managed_play::{Profile as ManagedProfile, ReferencePublication};
 use crate::profile_txn::{durable, Identity, NameGate};
 pub use create::*;
 use default_home::is_default_name;
-pub(crate) use default_home::{admits, arrange_default_home};
+pub(crate) use default_home::{admits, arrange_default_home, keep_followed_paths};
 pub use default_home::{
     default_folder_to_open, default_home, default_home_in, default_home_refusal, default_homes,
     default_homes_in, migrate_default_home, writable_default_home, writable_default_home_in,

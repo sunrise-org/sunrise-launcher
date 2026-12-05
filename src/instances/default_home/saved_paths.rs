@@ -1,6 +1,9 @@
 //! Saved paths (a background picture, a server's folder) that follow the moved entries.
 use super::*;
-use serde_json::Value;
+use serde_json::{Map, Value};
+
+/// The settings fields that hold a path into the game folder.
+const FIELDS: [&str; 3] = ["minecraft_dir", "server_dir", "background"];
 
 /// Points saved paths to `entries` in `game_home` at the profile's folder; never a remote server's.
 pub(super) fn follow_saved_paths(
@@ -33,7 +36,7 @@ pub(super) fn follow_saved_paths(
     };
     backend::update_saved_fields(data, |fields| {
         let mut changed = false;
-        for key in ["minecraft_dir", "server_dir", "background"] {
+        for key in FIELDS {
             changed |= fields.get_mut(key).is_some_and(follow);
         }
         changed
@@ -68,4 +71,23 @@ fn follow_servers(
         durable::replace(data, path, &bytes).map_err(|e| MoveRefused::Io(path.to_owned(), e))?;
     }
     Ok(())
+}
+
+/// Keeps in `saving` each saved path that `saved` holds as the move followed it: a window that
+/// read its settings before another process moved the files must not write the old paths back.
+pub(crate) fn keep_followed_paths(saving: &mut Map<String, Value>, saved: &Map<String, Value>) {
+    let path = |fields: &Map<String, Value>, key| fields.get(key)?.as_str().map(PathBuf::from);
+    for key in FIELDS {
+        let (Some(stale), Some(now)) = (path(saving, key), path(saved, key)) else {
+            continue;
+        };
+        let followed = stale.ancestors().skip(1).any(|root| {
+            stale
+                .strip_prefix(root)
+                .is_ok_and(|rest| now == root.join(OWN).join(DEFAULT).join(rest))
+        });
+        if followed {
+            saving.insert(key.into(), saved[key].clone());
+        }
+    }
 }
