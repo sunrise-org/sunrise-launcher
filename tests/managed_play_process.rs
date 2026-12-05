@@ -177,29 +177,31 @@ fn ordinary_cli() {
             .spawn()
             .unwrap(),
     );
+    // A new game folder's default profile plays in its own folder.
+    let profile = home.join("instances").join("sunrise");
     await_event(|| {
         assert!(
             launcher.0.try_wait().unwrap().is_none(),
             "CLI exited before Play"
         );
-        home.join("game-ready").is_file() && home.join("linger-live").is_file()
+        profile.join("game-ready").is_file() && profile.join("linger-live").is_file()
     });
-    assert!(home.join("mod-browser/active-build.json").is_file());
+    assert!(profile.join("mod-browser/active-build.json").is_file());
     assert_eq!(
-        fs::read_to_string(home.join("fixture-prelaunch"))
+        fs::read_to_string(profile.join("fixture-prelaunch"))
             .unwrap()
             .trim(),
         "ready"
     );
-    fs::write(home.join("game-stop"), []).unwrap();
+    fs::write(profile.join("game-stop"), []).unwrap();
     let mut status = None;
     await_event(|| {
         status = launcher.0.try_wait().unwrap();
         status.is_some()
     });
-    assert!(!home.join("linger-stopped").exists());
-    fs::write(home.join("linger-stop"), []).unwrap();
-    await_event(|| home.join("linger-stopped").is_file());
+    assert!(!profile.join("linger-stopped").exists());
+    fs::write(profile.join("linger-stop"), []).unwrap();
+    await_event(|| profile.join("linger-stopped").is_file());
     assert_eq!(status.unwrap().code(), Some(23));
     println!("Windows ordinary CLI Play used its exact copied game and returned its status, not the wrapper's");
 }
