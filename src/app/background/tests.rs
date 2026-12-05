@@ -448,6 +448,66 @@ fn an_asked_for_update_waits_for_the_game_record_and_each_write_then_installs_wi
     );
 }
 
+/// The game recorded and an asked-for update there: `block` holds it back until the player acts, so the window comes back to let them.
+fn an_update_waiting_on_the_player_brings_the_window_back(block: impl FnOnce(&mut Launcher)) {
+    let (mut app, launcher) = windowless_app();
+    launcher.update(&mut app, |l, _| {
+        l.starting_client = None;
+        l.restart_for_launcher_update = true;
+        l.self_update = SelfUpdate::Ready(downloading());
+        block(l);
+    });
+    tick_installing(&mut app, &launcher);
+    assert_eq!(app.windows().len(), 1, "the window is back to ask");
+    assert!(!windowless(&mut app));
+    assert!(!quitting(&mut app));
+    assert!(INSTALLS.lock().unwrap().is_empty());
+    assert!(!marked(), "with its window up it takes no requests");
+}
+
+#[test]
+fn settings_that_didnt_save_bring_the_window_back_for_an_asked_for_update() {
+    if scratch_child("settings_that_didnt_save_bring_the_window_back_for_an_asked_for_update")
+        .is_none()
+    {
+        return;
+    }
+    an_update_waiting_on_the_player_brings_the_window_back(|l| {
+        l.settings_save_error = Some("disk full".into());
+    });
+}
+
+#[test]
+fn a_stopped_profile_deletion_brings_the_window_back_for_an_asked_for_update_and_a_running_one_doesnt(
+) {
+    if scratch_child("a_stopped_profile_deletion_brings_the_window_back_for_an_asked_for_update_and_a_running_one_doesnt").is_none() {
+        return;
+    }
+    let (mut app, launcher) = windowless_app();
+    launcher.update(&mut app, |l, _| {
+        l.starting_client = None;
+        l.restart_for_launcher_update = true;
+        l.self_update = SelfUpdate::Ready(downloading());
+        l.ui.sheets.profile_action = Some(profile_delete::Action::Deleting("fixture".into()));
+    });
+    tick_installing(&mut app, &launcher);
+    assert!(
+        windowless(&mut app),
+        "a deletion under way ends alone: it waits without the window"
+    );
+    assert!(INSTALLS.lock().unwrap().is_empty());
+    drop(app);
+    an_update_waiting_on_the_player_brings_the_window_back(|l| {
+        l.ui.sheets.profile_action = Some(profile_delete::Action::Problem {
+            heading: "Couldn't delete".into(),
+            message: None,
+            error: "busy".into(),
+            details: false,
+            recovery: None,
+        });
+    });
+}
+
 #[test]
 fn a_window_closed_while_play_waits_on_a_sign_in_keeps_that_play() {
     if scratch_child("a_window_closed_while_play_waits_on_a_sign_in_keeps_that_play").is_none() {

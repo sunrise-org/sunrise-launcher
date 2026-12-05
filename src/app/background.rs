@@ -90,9 +90,14 @@ impl Launcher {
             || (self.restart_for_launcher_update
                 && match self.self_update {
                     SelfUpdate::Downloading(..) | SelfUpdate::Discarding => true,
-                    SelfUpdate::Ready(_) => self.launcher_update_wait().is_some(),
+                    SelfUpdate::Ready(_) => self.update_work_wait().is_some(),
                     _ => false,
                 })
+    }
+
+    /// Whether the player asked for an update that's there, to go in as the launcher quits.
+    fn update_armed(&self) -> bool {
+        self.restart_for_launcher_update && matches!(self.self_update, SelfUpdate::Ready(_))
     }
 
     /// Whether this launcher runs without its window.
@@ -141,7 +146,10 @@ impl Launcher {
         if ask || hand_over::has_pending(&data, own_id()) {
             cx.defer(move |cx| reopen(launcher, !ask, cx));
         } else if !self.keeps_running() {
-            if hand_over::retire(&data, own_id()) {
+            if self.update_waits_on_player() && self.update_armed() {
+                // The player's answer lets the update in: the window comes back to ask, and closing it then quits.
+                cx.defer(move |cx| reopen(launcher, false, cx));
+            } else if hand_over::retire(&data, own_id()) {
                 cx.defer(move |cx| {
                     launcher.update(cx, |l, cx| l.quit_windowless(allowed, install, cx))
                 });
