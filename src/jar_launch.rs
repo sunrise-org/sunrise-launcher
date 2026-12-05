@@ -1,10 +1,11 @@
 //! The GUI bridge: preparation off the UI thread, one consent for the complete missing set.
-use gpui::{AppContext, Context, PromptLevel, WindowId};
+use gpui::{AppContext, Context, PromptLevel};
 use std::{
     collections::VecDeque,
     path::PathBuf,
     process::Command,
     sync::mpsc::{self, Sender},
+    time::Duration,
 };
 use sunrise_launcher::{
     backend::Msg,
@@ -56,13 +57,16 @@ pub fn with_consent<T>(tx: &Sender<Msg>, prepare: impl FnOnce(Permission<'_>) ->
     prepare(Permission::Ask(&ask))
 }
 
-/// Jar download questions waiting for the player, from Play and from a hosted server's start,
-/// asked one at a time: GPUI keeps one prompt per window, and a second would cancel the first.
+/// How long a question whose prompt went without an answer waits before it's shown again.
+const ASK_AGAIN: Duration = Duration::from_secs(2);
+
+/// Jar download questions from Play and a hosted server's start, asked one at a time: GPUI keeps one prompt per window.
 #[derive(Default)]
 pub(crate) struct Consents {
     waiting: VecDeque<(Vec<JarRef>, Sender<bool>)>,
-    /// The window the first question is shown in, while it is.
-    shown_in: Option<WindowId>,
+    /// The number of the showing of the first question under way: only its own prompt answers it.
+    shown: Option<u64>,
+    showings: u64,
 }
 
 impl Consents {
@@ -73,8 +77,7 @@ impl Consents {
 }
 
 impl crate::Launcher {
-    /// A worker's question, asked in its turn. Without a window it waits for one
-    /// (`app::background` brings the window back for it).
+    /// A worker's question, asked in its turn. Without a window it waits for one (`app::background` brings it back).
     pub(crate) fn ask_consent(
         &mut self,
         jars: Vec<JarRef>,
@@ -87,15 +90,14 @@ impl crate::Launcher {
 
     /// Shows the first waiting question, unless one is showing or there's no window.
     pub(crate) fn show_consent(&mut self, cx: &mut Context<Self>) {
-        if self.consents.shown_in.is_some() {
+        if self.consents.shown.is_some() {
             return;
         }
         let Some((jars, _)) = self.consents.waiting.front() else {
             return;
         };
         let (message, detail) = describe(jars);
-        let window = self.window;
-        let Ok(answer) = cx.update_window(window, |_, window, cx| {
+        let Ok(answer) = cx.update_window(self.window, |_, window, cx| {
             window.prompt(
                 PromptLevel::Warning,
                 &message,
@@ -106,34 +108,35 @@ impl crate::Launcher {
         }) else {
             return;
         };
-        let shown = window.window_id();
-        self.consents.shown_in = Some(shown);
+        self.consents.showings += 1;
+        let showing = self.consents.showings;
+        self.consents.shown = Some(showing);
         cx.spawn(async move |this, cx| {
             let answer = answer.await.ok();
             let _ = this.update(cx, |launcher, cx| {
-                launcher.consent_answered(shown, answer, cx)
+                launcher.consent_answered(showing, answer, cx)
             });
         })
         .detach();
     }
 
-    fn consent_answered(&mut self, shown: WindowId, answer: Option<usize>, cx: &mut Context<Self>) {
-        self.consents.shown_in = None;
-        let still_open = cx
-            .windows()
-            .iter()
-            .any(|window| window.window_id() == shown);
-        let reply = match answer {
-            Some(button) => Some(button == 1),
-            // Dismissed in a window that's still there: declined.
-            None if still_open => Some(false),
-            // Its window closed first: kept, and asked again in the next window.
-            None => None,
+    /// The prompt of `showing` ended: with the player's choice, or without one, and then it's asked again.
+    fn consent_answered(&mut self, showing: u64, answer: Option<usize>, cx: &mut Context<Self>) {
+        if self.consents.shown != Some(showing) {
+            return;
+        }
+        self.consents.shown = None;
+        let Some(button) = answer else {
+            // Lost, not declined: its window closed, another prompt took its place, or the system's dialog failed.
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(ASK_AGAIN).await;
+                let _ = this.update(cx, |launcher, cx| launcher.show_consent(cx));
+            })
+            .detach();
+            return;
         };
-        if let Some(yes) = reply {
-            if let Some((_, waiting)) = self.consents.waiting.pop_front() {
-                let _ = waiting.send(yes);
-            }
+        if let Some((_, waiting)) = self.consents.waiting.pop_front() {
+            let _ = waiting.send(button == 1);
         }
         self.show_consent(cx);
     }

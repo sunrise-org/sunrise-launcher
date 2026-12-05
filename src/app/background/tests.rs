@@ -516,6 +516,45 @@ fn a_window_closed_while_a_game_needs_the_launcher_keeps_it_until_the_game_is_re
 }
 
 #[test]
+fn a_jar_question_whose_prompt_is_lost_is_asked_again_not_declined() {
+    if scratch_child("a_jar_question_whose_prompt_is_lost_is_asked_again_not_declined").is_none() {
+        return;
+    }
+    let (mut app, window, launcher) = launcher_app();
+    // Drawn in the window, as on Linux, where a window holds one prompt and a second takes its place.
+    app.update(|cx| cx.set_prompt_builder(gpui::fallback_prompt_renderer));
+    let (play, play_answer) = std::sync::mpsc::channel();
+    launcher.update(&mut app, |l, cx| l.ask_consent(Vec::new(), play, cx));
+    app.run_until_parked();
+    let showing = |app: &mut gpui::TestAppContext| {
+        window
+            .update(app, |_, window, _| window.has_active_prompt())
+            .unwrap()
+    };
+    assert!(showing(&mut app));
+    // Another prompt replaces it in the still-open window: the player chose nothing, so Play still waits.
+    let _replaced = window
+        .update(&mut app, |_, window, cx| {
+            window.prompt(gpui::PromptLevel::Info, "other", None, &["OK"], cx)
+        })
+        .unwrap();
+    app.run_until_parked();
+    assert_eq!(
+        play_answer.try_recv(),
+        Err(std::sync::mpsc::TryRecvError::Empty)
+    );
+    assert!(launcher.read_with(&app, |l, _| l.consents.waiting()));
+    // Asked again shortly; this time the player answers.
+    app.update(|cx| cx.reset_prompt_builder());
+    tick(&mut app);
+    assert!(app.has_pending_prompt(), "asked again");
+    app.simulate_prompt_answer("Download jars");
+    app.run_until_parked();
+    assert_eq!(play_answer.try_recv(), Ok(true));
+    assert!(launcher.read_with(&app, |l, _| !l.consents.waiting()));
+}
+
+#[test]
 fn a_window_closed_with_no_game_quits() {
     if scratch_child("a_window_closed_with_no_game_quits").is_none() {
         return;
