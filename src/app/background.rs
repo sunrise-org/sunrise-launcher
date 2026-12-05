@@ -10,6 +10,8 @@ use std::time::{Duration, Instant};
 struct Main {
     launcher: Entity<Launcher>,
     windowless: bool,
+    /// It has run without its window, so a second start may know its ID: from then on it answers requests, window up or not.
+    answers: bool,
     /// Quit (Cmd+Q, the menu) is under way: windows closing now don't keep the launcher.
     quitting: bool,
 }
@@ -106,12 +108,13 @@ impl Launcher {
             // A Play waiting on a sign-in under way: it plays once that's done.
             || (self.ui.after_sign_in.is_some()
                 && !matches!(self.sign_in_state, None | Some(SignInState::Done(_))))
-            // An update the player asked for, still downloading: it goes in once it's there.
+            // An update the player asked for: it goes in once it's there and nothing it would interrupt runs (`restart_launcher_if_ready`).
             || (self.restart_for_launcher_update
-                && matches!(
-                    self.self_update,
-                    SelfUpdate::Downloading(..) | SelfUpdate::Discarding
-                ))
+                && match self.self_update {
+                    SelfUpdate::Downloading(..) | SelfUpdate::Discarding => true,
+                    SelfUpdate::Ready(_) => self.launcher_update_wait().is_some(),
+                    _ => false,
+                })
     }
 
     /// Whether this launcher runs without its window.
@@ -140,13 +143,25 @@ impl Launcher {
         }
     }
 
-    /// Each tick without a window: show it again when asked, or quit once nothing needs the launcher.
-    pub(crate) fn tick_windowless(&mut self, cx: &mut Context<Self>) {
-        if !is_windowless(cx) {
+    /// Each tick: answer second starts' requests, at once with the window up; without it, show it again when asked, or quit once nothing needs the launcher.
+    pub(crate) fn tick_background(&mut self, cx: &mut Context<Self>) {
+        let Some(windowless) = cx
+            .try_global::<Main>()
+            .filter(|main| main.answers)
+            .map(|main| main.windowless)
+        else {
             return;
-        }
+        };
         let data = backend::data_dir();
         let requests = claim_requests(&data, own_id());
+        if !windowless {
+            // A start that found the marker before this window came back.
+            if !requests.is_empty() {
+                answer(&data, &requests);
+                cx.activate(true);
+            }
+            return;
+        }
         let ask = (self.background.ask_player || self.consents.waiting())
             && self
                 .background
@@ -166,25 +181,21 @@ impl Launcher {
         }
         // Requests published before the marker went are claimed now; a start after that opens its own launcher.
         let requests = retire(&data, own_id());
-        if !requests.is_empty() {
+        if requests.is_empty() {
+            cx.defer(crate::shut_down);
+        } else {
             cx.defer(move |cx| reopen(launcher, requests, cx));
-            return;
         }
-        let install = self.restart_for_launcher_update;
-        cx.defer(move |cx| {
-            if install {
-                sunrise_launcher::update_handoff::install_without_restart();
-            }
-            crate::shut_down(cx);
-        });
     }
 }
 
-/// The launcher a window was opened for: from then on, closing the window doesn't drop it.
+/// The launcher a window was opened for: from then on, closing the window doesn't drop it. A window opened again keeps answering requests.
 pub(crate) fn remember(launcher: Entity<Launcher>, cx: &mut App) {
+    let answers = cx.try_global::<Main>().is_some_and(|main| main.answers);
     cx.set_global(Main {
         launcher,
         windowless: false,
+        answers,
         quitting: false,
     });
 }
@@ -204,7 +215,9 @@ pub(crate) fn closed(cx: &mut App) {
     if !launcher.read(cx).keeps_running() {
         return crate::shut_down(cx);
     }
-    cx.global_mut::<Main>().windowless = true;
+    let main = cx.global_mut::<Main>();
+    main.windowless = true;
+    main.answers = true;
     mark();
 }
 
@@ -246,7 +259,7 @@ pub(crate) fn reopen_kept(cx: &mut App) {
     reopen(launcher, Vec::new(), cx);
 }
 
-/// Opens a window for `launcher`, then answers `requests` and any published before its marker went. A window that doesn't open leaves it windowless.
+/// Opens a window for `launcher`, then answers `requests` and those already published; later ones are answered by [`Launcher::tick_background`]. A window that doesn't open leaves it windowless.
 fn reopen(launcher: Entity<Launcher>, mut requests: Vec<String>, cx: &mut App) {
     if let Err(error) = super::window::open(cx, Some(launcher.clone())) {
         sunrise_launcher::elog!("Could not open the launcher's window again: {error}");
@@ -271,7 +284,7 @@ fn reopen(launcher: Entity<Launcher>, mut requests: Vec<String>, cx: &mut App) {
     });
 }
 
-/// The launcher with ID `id` stops being windowless: its marker goes first, then it claims the requests published before that.
+/// The launcher with ID `id` stops being windowless: its marker goes first, so no new start asks it, then it claims the requests published before that.
 fn retire(data: &Path, id: &str) -> Vec<String> {
     let _ = std::fs::remove_file(marker_in(data, id));
     claim_requests(data, id)
@@ -355,7 +368,7 @@ fn hand_over_in(
             let _ = std::fs::remove_file(marker_in(data, &owner));
             continue;
         }
-        if ask_to_show(data, &owner, token, waits, pause) {
+        if ask_to_show(data, &owner, token, || alive(pid), waits, pause) {
             return true;
         }
     }
@@ -363,11 +376,12 @@ fn hand_over_in(
 }
 
 /// Publishes this start's request to launcher `owner` and waits for its answer: true once its window is up.
-/// Withdrawing the request settles a race with the launcher leaving: either this start takes it back, or the launcher claimed it and answers.
+/// The launcher answers its requests until it ends, window up or not; withdrawing the request settles a race with its end: this start takes it back, or the launcher claimed it first.
 fn ask_to_show(
     data: &Path,
     owner: &str,
     token: &str,
+    alive: impl Fn() -> bool,
     waits: Waits,
     pause: &mut impl FnMut(),
 ) -> bool {
@@ -392,15 +406,12 @@ fn ask_to_show(
             claimed_at = Some(poll);
             continue;
         }
-        let left = !marker_in(data, owner).exists();
-        if !left && poll < waits.take {
+        if alive() && poll < waits.take {
             continue;
         }
         if std::fs::remove_file(&request).is_ok() {
-            if !left {
-                // Never claimed: the launcher hangs, or its process ID now belongs to another program.
-                let _ = std::fs::remove_file(marker_in(data, owner));
-            }
+            // Never claimed: the launcher ended, hangs, or its process ID now belongs to another program.
+            let _ = std::fs::remove_file(marker_in(data, owner));
             return false;
         }
         claimed_at = Some(poll);

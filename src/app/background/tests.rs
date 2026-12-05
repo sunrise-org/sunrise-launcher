@@ -150,44 +150,86 @@ fn a_claimed_request_without_a_window_is_no_hand_over_and_a_late_answer_is_the_l
     assert_eq!(leftover_requests(data.path()), [other]);
 }
 
-/// What a start and the launcher leaving (to quit, or to open its window from the Dock) end with, when the launcher removes its marker before poll `gone` and claims before poll `claims`.
-fn race(gone: Option<u32>, claims: Option<u32>) {
+/// The launcher's steps between a start's polls: `None` is before the start published its request, after it found the marker.
+type Step = Option<u32>;
+
+fn steps() -> [Step; 5] {
+    [None, Some(0), Some(1), Some(2), Some(3)]
+}
+
+/// A start racing the launcher, which runs `launcher` at each step and says whether it's still alive: the start's answer, and the requests the launcher claimed.
+fn race(
+    mut launcher: impl FnMut(Step, &Path) -> Vec<String>,
+    ended: &std::cell::Cell<bool>,
+) -> (bool, usize) {
     let data = with_marker();
-    let marker = marker_in(data.path(), OWNER);
-    let mut claimed = Vec::new();
-    let mut launcher = |poll: Option<u32>| {
-        if poll == gone {
-            std::fs::remove_file(&marker).unwrap();
-        }
-        if poll == claims {
-            claimed = claim_requests(data.path(), OWNER);
-            answer(data.path(), &claimed);
-        }
-    };
-    // `None`: before this start published its request, after it found the marker.
-    launcher(None);
-    let mut pause = stepped(|poll| launcher(Some(poll)));
-    let handed_over = ask_to_show(data.path(), OWNER, "mine", PLENTY, &mut pause);
-    drop(pause);
-    let case = format!("marker gone at {gone:?}, claimed at {claims:?}");
-    assert_eq!(
-        handed_over,
-        claimed.len() == 1,
-        "{case}: answered exactly when claimed"
+    let mut claimed = launcher(None, data.path()).len();
+    let mut pause = stepped(|poll| claimed += launcher(Some(poll), data.path()).len());
+    let handed_over = ask_to_show(
+        data.path(),
+        OWNER,
+        "mine",
+        || !ended.get(),
+        PLENTY,
+        &mut pause,
     );
-    assert!(claimed.len() <= 1, "{case}");
+    drop(pause);
     assert!(
         leftover_requests(data.path()).is_empty(),
-        "{case}: nothing stranded"
+        "nothing stranded"
     );
+    (handed_over, claimed)
 }
 
 #[test]
-fn a_launcher_leaving_never_strands_a_request() {
-    let steps = || [None, Some(0), Some(1), Some(2), Some(3)];
-    for gone in steps() {
-        for claims in steps().into_iter().filter(|claims| *claims >= gone) {
-            race(gone, claims);
+fn a_launcher_whose_window_came_back_still_answers_a_start_that_found_its_marker() {
+    // Its window came back (a request, a question, the Dock) at `leaves`, removing its marker; its pump claims from `claims` on.
+    for leaves in steps() {
+        for claims in steps().into_iter().filter(|claims| *claims >= leaves) {
+            let ended = std::cell::Cell::new(false);
+            let launcher = |step: Step, data: &Path| {
+                if step == leaves {
+                    std::fs::remove_file(marker_in(data, OWNER)).unwrap();
+                }
+                // Its pump claims on every tick from then on.
+                if step < claims {
+                    return Vec::new();
+                }
+                let claimed = claim_requests(data, OWNER);
+                answer(data, &claimed);
+                claimed
+            };
+            let case = format!("left at {leaves:?}, claimed at {claims:?}");
+            assert_eq!(race(launcher, &ended), (true, 1), "{case}");
+        }
+    }
+}
+
+#[test]
+fn a_launcher_quitting_never_strands_a_request() {
+    // Its last scan (the marker first, then the claim) at `leaves`: a request found makes it open its window instead; otherwise it ends at `ends`.
+    for leaves in steps() {
+        for ends in steps().into_iter().filter(|ends| *ends >= leaves) {
+            let (ended, reopened) = (std::cell::Cell::new(false), std::cell::Cell::new(false));
+            let launcher = |step: Step, data: &Path| {
+                let mut claimed = Vec::new();
+                if step == leaves {
+                    claimed = retire(data, OWNER);
+                    answer(data, &claimed);
+                    reopened.set(!claimed.is_empty());
+                }
+                if step == ends && !reopened.get() {
+                    ended.set(true);
+                }
+                claimed
+            };
+            let case = format!("last scan at {leaves:?}, ended at {ends:?}");
+            let (handed_over, claimed) = race(launcher, &ended);
+            assert_eq!(
+                handed_over,
+                claimed == 1,
+                "{case}: answered exactly when claimed"
+            );
         }
     }
 }
@@ -449,6 +491,11 @@ fn a_window_closed_while_a_game_needs_the_launcher_keeps_it_until_the_game_is_re
     assert!(leftover_requests(&backend::data_dir())
         .iter()
         .all(|name| name.ends_with(SHOWN)));
+    // With its window up, a start that found the marker before it went is still answered: the pump goes on claiming.
+    let answer = request_window("token-3");
+    tick(&mut app);
+    assert!(answer.exists(), "answered with the window up");
+    assert_eq!(app.windows().len(), 1);
 
     // Closed again, two jar questions arrive (Play and a hosted server's start): the window comes back to ask them, one at a time.
     close(&mut app);
@@ -477,6 +524,12 @@ fn a_window_closed_while_a_game_needs_the_launcher_keeps_it_until_the_game_is_re
     app.run_until_parked();
     assert_eq!(server_answer.try_recv(), Ok(false));
     assert!(launcher.read_with(&app, |l, _| !l.consents.waiting()));
+    let answer = request_window("token-4");
+    tick(&mut app);
+    assert!(
+        answer.exists(),
+        "answered in the window the questions brought back"
+    );
 
     // Closed again; the game ends but its play is still being recorded: still kept.
     close(&mut app);
@@ -497,11 +550,34 @@ fn a_window_closed_while_a_game_needs_the_launcher_keeps_it_until_the_game_is_re
     tick(&mut app);
     assert!(windowless(&mut app), "waits for the asked-for update");
 
-    // Downloaded: the launcher quits as the closed window asked, removing its own files and leaving another's.
+    // Downloaded, but a skin save and a hosted server's write are under way: the update gate visible launchers use holds the install back.
     let data = backend::data_dir();
     publish(&marker_in(&data, OWNER), "").unwrap();
-    launcher.update(&mut app, |l, _| l.self_update = SelfUpdate::Idle);
-    tick(&mut app);
+    let install = |app: &mut gpui::TestAppContext| {
+        launcher.update(app, |l, cx| l.restart_launcher_if_ready(true, cx));
+    };
+    launcher.update(&mut app, |l, _| {
+        l.self_update = SelfUpdate::Ready(downloading());
+        l.skins.disk_writes_for_test(1);
+        l.servers.busy_for_test(Some("Saving".into()));
+    });
+    for writing in ["skins", "server"] {
+        install(&mut app);
+        tick(&mut app);
+        assert!(windowless(&mut app), "waits on the {writing} write");
+        assert!(launcher.read_with(&app, |l, _| l.restart_for_launcher_update));
+        launcher.update(&mut app, |l, _| match writing {
+            "skins" => l.skins.disk_writes_for_test(0),
+            _ => l.servers.busy_for_test(None),
+        });
+    }
+
+    // Written: the gate opens and the launcher installs (without a new launcher) and quits, removing its own files and leaving another's.
+    install(&mut app);
+    assert!(
+        launcher.read_with(&app, |l, _| !l.restart_for_launcher_update),
+        "through the gate"
+    );
     assert!(
         marker_in(&data, OWNER).exists(),
         "another launcher's marker stays"

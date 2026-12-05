@@ -47,25 +47,13 @@ pub fn forget() {
     }
 }
 
-/// Update was pressed: starts the installer for the staged update with a restart (true; the
-/// caller quits right after), or reports that none is staged (false: the file in place already is
-/// the new launcher, another window or `sunrise-launcher update` put it there).
-pub fn start_now() -> Result<bool, String> {
+/// Update was pressed: starts the installer for the staged update (true; the caller quits right after), or reports that none is staged (false: the file in place already is the new launcher).
+/// With `restart` the installer starts the new launcher; without (the window closed while a game ran), nobody asked for a window.
+pub fn start_now(restart: bool) -> Result<bool, String> {
     let staged = PENDING.lock().unwrap_or_else(|e| e.into_inner()).take();
     match staged {
-        Some(staged) => hand_over(&staged, true).map(|()| true),
+        Some(staged) => hand_over(&staged, restart).map(|()| true),
         None => Ok(false),
-    }
-}
-
-/// The player asked for the staged update and then closed the window while a game ran: installs it as the launcher quits, without starting the new launcher (nobody asked for a window).
-/// A failure is logged; the next start checks again.
-pub fn install_without_restart() {
-    let staged = PENDING.lock().unwrap_or_else(|e| e.into_inner()).take();
-    if let Some(staged) = staged {
-        if let Err(error) = hand_over(&staged, false) {
-            crate::elog!("Could not install the launcher update on quit: {error}");
-        }
     }
 }
 
