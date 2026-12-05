@@ -216,6 +216,83 @@ fn a_request_pending_as_the_launcher_would_quit_brings_the_window_back_instead()
     assert!(hand_over::files_of(&backend::data_dir(), own_id()).is_empty());
 }
 
+/// The start's wait running out while the window opens: it revokes its committed request, and opens its own launcher.
+fn revoke(request: &hand_over::Request) {
+    let waits = Waits { take: 0, show: 0 };
+    let outcome = hand_over::wait(&backend::data_dir(), request, waits, &mut || {});
+    assert_eq!(outcome, hand_over::Outcome::Declined);
+}
+
+#[test]
+fn a_window_opened_only_for_requests_their_starts_revoked_closes_and_an_asked_for_update_then_goes_in(
+) {
+    if scratch_child("a_window_opened_only_for_requests_their_starts_revoked_closes_and_an_asked_for_update_then_goes_in").is_none() {
+        return;
+    }
+    let (mut app, launcher) = windowless_app();
+    // The game has gone and an update the player asked for is ready, as a start asks for the window.
+    launcher.update(&mut app, |l, _| {
+        l.starting_client = None;
+        l.restart_for_launcher_update = true;
+        l.self_update = SelfUpdate::Ready(downloading());
+    });
+    let request = ask_for_window("t").unwrap();
+    app.update(|cx| {
+        reopen_with(
+            launcher.clone(),
+            true,
+            |cx, launcher| {
+                revoke(&request);
+                crate::app::window::open(cx, launcher)
+            },
+            cx,
+        )
+    });
+    app.run_until_parked();
+    assert!(app.windows().is_empty(), "one window: the start's own");
+    assert!(
+        !quitting(&mut app),
+        "the close neither quits nor drops the update"
+    );
+    assert!(windowless(&mut app));
+    assert!(marked(), "it takes requests again");
+    assert!(!request.left(&backend::data_dir()));
+    // Its tick quits, installing the update without a restart.
+    tick_installing(&mut app, &launcher);
+    assert_eq!(*INSTALLS.lock().unwrap(), [false]);
+    assert!(quitting(&mut app));
+}
+
+#[test]
+fn a_window_that_doesnt_open_declines_its_requests_and_tries_again_later() {
+    if scratch_child("a_window_that_doesnt_open_declines_its_requests_and_tries_again_later")
+        .is_none()
+    {
+        return;
+    }
+    let (mut app, launcher) = windowless_app();
+    let request = ask_for_window("t").unwrap();
+    app.update(|cx| {
+        reopen_with(
+            launcher.clone(),
+            true,
+            |_, _| Err(std::io::Error::other("no display").into()),
+            cx,
+        )
+    });
+    app.run_until_parked();
+    assert!(
+        !request.left(&backend::data_dir()),
+        "declined: its start opens its own launcher at once"
+    );
+    assert!(windowless(&mut app));
+    assert!(marked(), "still taking requests");
+    assert!(
+        launcher.read_with(&app, |l, _| l.background.retry_at.is_some()),
+        "tried again later"
+    );
+}
+
 #[test]
 fn jar_questions_bring_the_window_back_one_at_a_time() {
     if scratch_child("jar_questions_bring_the_window_back_one_at_a_time").is_none() {

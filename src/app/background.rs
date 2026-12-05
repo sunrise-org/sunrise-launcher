@@ -228,9 +228,19 @@ pub(crate) fn reopen_kept(cx: &mut App) {
 
 /// Opens a window for `launcher`, committed first to the pending requests, answered once it's up; if only they asked (`requests_only`) and all were revoked, it closes again.
 fn reopen(launcher: Entity<Launcher>, requests_only: bool, cx: &mut App) {
+    reopen_with(launcher, requests_only, super::window::open, cx);
+}
+
+/// [`reopen`], opening the window with `open`.
+fn reopen_with(
+    launcher: Entity<Launcher>,
+    requests_only: bool,
+    open: impl FnOnce(&mut App, Option<Entity<Launcher>>) -> gpui::Result<()>,
+    cx: &mut App,
+) {
     let data = backend::data_dir();
     let committed = hand_over::commit(&data, own_id());
-    if let Err(error) = super::window::open(cx, Some(launcher.clone())) {
+    if let Err(error) = open(cx, Some(launcher.clone())) {
         sunrise_launcher::elog!("Could not open the launcher's window again: {error}");
         // Still windowless: those starts open their own launchers, and a question is asked at the next try.
         hand_over::decline(&data, &committed);
@@ -240,11 +250,12 @@ fn reopen(launcher: Entity<Launcher>, requests_only: bool, cx: &mut App) {
         });
         return;
     }
-    if cx.has_global::<Main>() {
-        cx.global_mut::<Main>().windowless = false;
-    }
     if hand_over::answer(&data, &committed) == 0 && requests_only {
-        // Each start opened its own launcher; this one goes back to running without a window.
+        // Each start opened its own launcher: back to running without a window (so the close doesn't quit), and its tick decides whether to quit, installing an asked-for update.
+        if cx.has_global::<Main>() {
+            cx.global_mut::<Main>().windowless = true;
+        }
+        mark();
         return close_windows(cx);
     }
     cx.activate(true);

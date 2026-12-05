@@ -176,6 +176,14 @@ impl Request {
     pub(super) fn answered(&self, data: &Path) -> bool {
         self.path(data, SHOWN).exists()
     }
+
+    /// Whether any of its files is left, in whatever state.
+    #[cfg(test)]
+    pub(super) fn left(&self, data: &Path) -> bool {
+        ["", COMMITTED, SHOWN]
+            .iter()
+            .any(|state| self.path(data, state).exists())
+    }
 }
 
 /// Under the lock: publishes a request with `token` to the first running owner not in `skip`, removing the marker of each owner whose process has ended.
