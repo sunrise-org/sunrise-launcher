@@ -91,6 +91,12 @@ impl Servers {
         self.busy.is_some() || self.creating || self.applying.is_some() || !self.queued.is_empty()
     }
 
+    /// The hosting action under way, as a test sets it.
+    #[cfg(test)]
+    pub(crate) fn busy_for_test(&mut self, doing: Option<String>) {
+        self.busy = doing;
+    }
+
     /// The hosting job under way, for the status strip: what it does, and its last log line.
     pub(crate) fn job(&self) -> Option<(String, Option<String>)> {
         let what = match &self.busy {

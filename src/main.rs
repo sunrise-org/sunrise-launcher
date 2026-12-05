@@ -295,6 +295,12 @@ struct Launcher {
     /// The toast last drawn (`toast`), by its number.
     toast_seen: Option<(u64, bool)>,
     root_focus: FocusHandle,
+    /// The window it draws in: a new one when the window closed while a game ran and the player opened the launcher again (`app::background`).
+    window: gpui::AnyWindowHandle,
+    /// What waits for the window while the launcher runs without one.
+    background: app::background::Held,
+    /// Jar download questions, asked one at a time.
+    consents: jar_launch::Consents,
     /// Microsoft accounts (accounts.json), the sign-in under way and what it last showed.
     accounts: Accounts,
     auth_status: HashMap<String, account::session::Status>,
@@ -408,9 +414,10 @@ actions!(sunrise_launcher, [Quit, CloseWindow]);
 /// What closing the last window does: stop the servers this launcher started, send the telemetry,
 /// exit. A game that is running keeps running. Cmd+Q goes through here too.
 fn shut_down(cx: &mut App) {
-    if profile_delete::defer_shutdown(cx) {
+    if profile_delete::defer_quit(cx) {
         return;
     }
+    app::background::quitting(cx);
     servers_page::stop_on_quit();
     telemetry::send_before_exit();
     sunrise_launcher::update_handoff::forget();
