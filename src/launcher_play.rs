@@ -137,12 +137,13 @@ impl Launcher {
         }
         // The GPU is the same for every profile: the default profile's setting and the crashed run's.
         // The default profile takes no change while its files move.
-        let home = sunrise_launcher::instances::writable_default_home().ok();
-        let mut homes: Vec<_> = home.iter().cloned().collect();
+        let home = sunrise_launcher::instances::claim_default_home().ok();
+        let default = home.as_ref().map(|home| home.path.clone());
+        let mut homes: Vec<_> = default.iter().cloned().collect();
         homes.extend(
             self.client_home
                 .clone()
-                .filter(|h| Some(h) != home.as_ref()),
+                .filter(|h| Some(h) != default.as_ref()),
         );
         let mut switched = false;
         for home in homes {

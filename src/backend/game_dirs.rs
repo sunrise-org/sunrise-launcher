@@ -34,7 +34,7 @@ pub fn no_ai() -> bool {
 
 /// Turns No AI on or off for the launcher and the game.
 pub fn set_no_ai(on: bool) -> Result<(), String> {
-    let home = crate::instances::writable_default_home()?;
+    let home = crate::instances::claim_default_home()?;
     crate::no_ai::set(&home, on).map_err(|e| {
         crate::i18n::trf(
             "Could not save No AI: {error}",

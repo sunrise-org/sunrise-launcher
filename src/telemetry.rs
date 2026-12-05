@@ -129,9 +129,10 @@ pub fn home() -> PathBuf {
     found.unwrap_or(&homes[0]).clone()
 }
 
-/// [`home`] for keeping, sending or deleting reports: refused while its files move.
-fn writable_home() -> Result<PathBuf, crate::instances::MoveRefused> {
-    crate::instances::writable_default_home()
+/// [`home`] for keeping, sending or deleting reports, held while they are written: refused
+/// while its files move.
+fn writable_home() -> Result<crate::instances::DefaultHome, crate::instances::MoveRefused> {
+    crate::instances::claim_default_home()
 }
 
 pub fn consent() -> Consent {

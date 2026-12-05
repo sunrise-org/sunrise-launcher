@@ -35,12 +35,14 @@ pub use create::*;
 use default_home::is_default_name;
 pub(crate) use default_home::{admits, arrange_default_home, keep_followed_paths};
 pub use default_home::{
-    default_folder_to_open, default_home, default_home_in, default_home_refusal, default_homes,
-    default_homes_in, migrate_default_home, writable_default_home, writable_default_home_in,
-    MoveRefused,
+    claim_default_home, default_folder_to_open, default_home, default_home_in,
+    default_home_refusal, default_homes, default_homes_in, migrate_default_home,
+    writable_default_home, writable_default_home_in, DefaultHome, MoveRefused,
 };
 #[cfg(test)]
-use default_home::{default_folder_to_open_in, fail_at, finished, migrate_default_home_in};
+use default_home::{
+    claim_default_home_in, default_folder_to_open_in, fail_at, finished, migrate_default_home_in,
+};
 pub use delete::*;
 pub use deletion_recovery::{interrupted_deletions, InterruptedDeletion};
 pub use edit::*;

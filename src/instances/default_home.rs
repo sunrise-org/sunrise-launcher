@@ -113,6 +113,43 @@ pub fn writable_default_home_in(game_home: &Path) -> Result<PathBuf, MoveRefused
     Ok(home)
 }
 
+/// The default profile's folder held for a write outside a profile's admission (a setting, a
+/// report): while it is still the game folder, no move starts until this is dropped.
+pub struct DefaultHome {
+    pub path: PathBuf,
+    _gate: Option<NameGate>,
+}
+
+impl std::ops::Deref for DefaultHome {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        &self.path
+    }
+}
+
+/// [`claim_default_home_in`] by the default game home.
+pub fn claim_default_home() -> Result<DefaultHome, MoveRefused> {
+    claim_default_home_in(&backend::game_home())
+}
+
+/// [`writable_default_home_in`], held. The move takes the profile folder's gate before it lists
+/// what moves and keeps it until the move is recorded: a write into the game folder under it is
+/// either moved with the rest or made after the move, never left behind there.
+pub(crate) fn claim_default_home_in(game_home: &Path) -> Result<DefaultHome, MoveRefused> {
+    let path = writable_default_home_in(game_home)?;
+    if path != game_home {
+        return Ok(DefaultHome { path, _gate: None });
+    }
+    let gate = lifecycle::gate_path(game_home, OWN, DEFAULT.as_ref())
+        .and_then(|gate| NameGate::open(&gate))
+        .map_err(MoveRefused::Profile)?;
+    Ok(DefaultHome {
+        path: writable_default_home_in(game_home)?,
+        _gate: Some(gate),
+    })
+}
+
 /// The default profile's folder, made if it is missing, for the player to open.
 pub fn default_folder_to_open() -> Result<PathBuf, MoveRefused> {
     default_folder_to_open_in(&backend::game_home())

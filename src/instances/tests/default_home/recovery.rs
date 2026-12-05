@@ -295,3 +295,27 @@ fn while_the_move_is_unfinished_a_profile_follows_the_answers_from_either_folder
         "fov:90\n"
     );
 }
+
+#[test]
+fn a_setting_written_into_the_game_folder_holds_the_move_off_until_it_is_written() {
+    let temp = tempfile::tempdir().unwrap();
+    let (game, data) = folders(&temp);
+    put(&game.join("options.txt"), "fov:90\n");
+    let home = claim_default_home_in(&game).unwrap();
+    assert_eq!(home.path, game);
+    // Another start can't move the files while the setting goes into the game folder.
+    assert!(matches!(
+        migrate(&game, &data),
+        Err(MoveRefused::Profile(_))
+    ));
+    crate::no_ai::set(&home, true).unwrap();
+    drop(home);
+
+    migrate(&game, &data).unwrap();
+    assert!(crate::no_ai::is_on(&home_of(&game)));
+    assert!(!game.join("sunrise-extras.txt").exists());
+    // After the move nothing is held: the game may be playing in the profile's folder.
+    let home = claim_default_home_in(&game).unwrap();
+    assert_eq!(home.path, home_of(&game));
+    assert!(migrate(&game, &data).unwrap().is_empty());
+}
