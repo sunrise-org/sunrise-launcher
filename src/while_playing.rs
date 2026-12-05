@@ -2,22 +2,11 @@
 //! (macOS), and come back to the front when the game closes, with how the run ended.
 use super::*;
 use backend::WhilePlaying;
-use gpui::AnyWindowHandle;
 
+#[derive(Default)]
 pub(super) struct Aside {
-    /// The launcher's window.
-    window: AnyWindowHandle,
     /// What the window did when the game started, to undo when it closes.
     stepped: Option<WhilePlaying>,
-}
-
-impl Aside {
-    pub(super) fn new(window: AnyWindowHandle) -> Self {
-        Aside {
-            window,
-            stepped: None,
-        }
-    }
 }
 
 impl Launcher {
@@ -32,7 +21,7 @@ impl Launcher {
         if how == WhilePlaying::Stay {
             return;
         }
-        let window = self.aside.window;
+        let window = self.window;
         self.aside.stepped = Some(how);
         cx.defer(move |cx| match how {
             WhilePlaying::Hide => cx.hide(),
@@ -47,7 +36,7 @@ impl Launcher {
         if self.aside.stepped.take().is_none() {
             return;
         }
-        let window = self.aside.window;
+        let window = self.window;
         cx.defer(move |cx| {
             cx.activate(true);
             let _ = window.update(cx, |_, window, _| window.activate_window());

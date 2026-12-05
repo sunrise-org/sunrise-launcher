@@ -340,6 +340,12 @@ impl SkinsPages {
             || self.current.saving.is_some()
             || self.parked.values().any(|page| page.saving.is_some())
     }
+
+    /// Saved skins being written, as a test sets them.
+    #[cfg(test)]
+    pub(crate) fn disk_writes_for_test(&mut self, writes: usize) {
+        self.disk_writes = writes;
+    }
 }
 
 impl Skins {

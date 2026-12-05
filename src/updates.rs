@@ -299,8 +299,14 @@ impl Launcher {
     }
 
     pub(super) fn launcher_update_wait(&self) -> Option<Wait> {
+        self.update_work_wait()
+            .or_else(|| self.update_waits_on_player().then_some(Wait::Work))
+    }
+
+    /// What holds an update back on its own and ends without the player: a game, a Play, writes on disk.
+    pub(super) fn update_work_wait(&self) -> Option<Wait> {
         Wait::for_activity(
-            self.client.is_some() || self.starting_client.is_some() || self.starting_pack.is_some(),
+            self.game_needs_launcher(),
             self.importing_build,
             &self.servers,
             self.launch_busy()
@@ -312,13 +318,8 @@ impl Launcher {
                 || !self.removing.is_empty()
                 || matches!(
                     self.ui.sheets.profile_action,
-                    Some(
-                        profile_delete::Action::Deleting(_)
-                            | profile_delete::Action::Problem { .. }
-                            | profile_delete::Action::Interrupted(_)
-                    )
+                    Some(profile_delete::Action::Deleting(_))
                 )
-                || self.settings_save_error.is_some()
                 || self.ui.settings.storage_busy()
                 || self.finishing_game > 0
                 || !self.auth_busy.is_empty()
@@ -326,6 +327,17 @@ impl Launcher {
                     && !matches!(self.sign_in_state, Some(SignInState::Done(_))))
                 || self.skins.writing(),
         )
+    }
+
+    /// What holds an update back until the player acts on it: settings that didn't save, a profile deletion that stopped.
+    pub(super) fn update_waits_on_player(&self) -> bool {
+        self.settings_save_error.is_some()
+            || matches!(
+                self.ui.sheets.profile_action,
+                Some(
+                    profile_delete::Action::Problem { .. } | profile_delete::Action::Interrupted(_)
+                )
+            )
     }
 
     pub(super) fn request_launcher_update(&mut self) {
@@ -398,10 +410,13 @@ impl Launcher {
         }
     }
 
-    /// Only the player's update action arms a restart. Closing the window still drops the stage.
+    /// Only the player's update action arms a restart, once nothing it would interrupt runs. Without a window, or with one back only to finish the player's close, it goes in as the launcher quits (`app::background`).
     pub(super) fn restart_launcher_if_ready(&mut self, cx: &mut Context<Self>) {
+        if self.windowless(cx) || self.finishes_close(cx) {
+            return;
+        }
         self.try_restart_launcher(backend::self_update_allowed(), cx, |cx| {
-            if update_handoff::start_now()? {
+            if update_handoff::start_now(true)? {
                 servers_page::keep_running_through_update();
                 shut_down(cx);
                 Ok(())

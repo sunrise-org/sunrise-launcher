@@ -105,96 +105,70 @@ fn run_launcher() {
         if let Some(code) = cli::run() {
             std::process::exit(code);
         }
+        // A launcher of this data folder still running without its window, for a game it started, shows that window instead: the game's Stop button and log are there.
+        if location_error.is_none()
+            && !perf::Bench::wanted()
+            && crate::app::background::hand_over_to_windowless()
+        {
+            std::process::exit(0);
+        }
     }
     // The GPU's texture limit, which caps the pictures made from disk (`picture_cache`).
     sunrise_launcher::pictures::probe_gpu_limit();
-    gpui_platform::application()
-        .with_assets(blocks::Assets)
-        // `move`: the closure owns `setup_window`; `run` wants it to outlive this frame.
-        .run(move |cx: &mut App| {
-            cx.text_system()
-                .add_fonts(vec![
-                    Cow::Borrowed(include_bytes!("../assets/fonts/Figtree-Regular.ttf")),
-                    Cow::Borrowed(include_bytes!("../assets/fonts/Figtree-Medium.ttf")),
-                    Cow::Borrowed(include_bytes!("../assets/fonts/Figtree-SemiBold.ttf")),
-                    Cow::Borrowed(include_bytes!("../assets/fonts/Figtree-Bold.ttf")),
-                    Cow::Borrowed(sunrise_launcher_theme::fonts::GEIST_MONO),
-                    Cow::Borrowed(sunrise_launcher_theme::fonts::BRICOLAGE_REGULAR),
-                    Cow::Borrowed(sunrise_launcher_theme::fonts::BRICOLAGE_MEDIUM),
-                    Cow::Borrowed(sunrise_launcher_theme::fonts::BRICOLAGE_SEMIBOLD),
-                    Cow::Borrowed(sunrise_launcher_theme::fonts::BRICOLAGE_BOLD),
-                    Cow::Borrowed(sunrise_launcher_theme::fonts::BRICOLAGE_DISPLAY_BOLD),
-                    Cow::Borrowed(sunrise_launcher_theme::fonts::BRICOLAGE_DISPLAY_SEMIBOLD),
-                    Cow::Borrowed(sunrise_launcher_theme::fonts::BRICOLAGE_HEADING_SEMIBOLD),
-                    Cow::Borrowed(sunrise_launcher_theme::fonts::GEIST_REGULAR),
-                    Cow::Borrowed(sunrise_launcher_theme::fonts::GEIST_MEDIUM),
-                    Cow::Borrowed(sunrise_launcher_theme::fonts::GEIST_SEMIBOLD),
-                ])
-                .expect("bundled fonts");
-            cx.bind_keys(key_bindings());
-            cx.on_action(|_: &Quit, cx| shut_down(cx));
-            // AppKit's Dock Quit can reach this without the cancellable window-close hook.
-            // The profile mover records its recovery location before touching the profile.
-            cx.on_app_quit(|_| {
-                sunrise_launcher::process::owned::stop_all();
-                async {}
-            })
-            .detach();
-            // The key press is being handled inside the window, so the window can only be
-            // removed once that update has finished.
-            cx.on_action(|_: &CloseWindow, cx| {
-                if profile_delete::defer_shutdown(cx) {
-                    return;
-                }
-                cx.defer(|cx| {
-                    for window in cx.windows() {
-                        let _ = window.update(cx, |_, window, _| window.remove_window());
-                    }
-                })
-            });
-            cx.set_menus(menus());
-            // The setup exe (and `sunrise-launcher.exe uninstall`) opens its own window instead.
-            #[cfg(windows)]
-            if let Some(mode) = setup_window {
-                setup_page::open(mode, cx);
+    let app = gpui_platform::application().with_assets(blocks::Assets);
+    // The Dock icon of a launcher running without its window (macOS): the window again.
+    app.on_reopen(crate::app::background::reopen_kept);
+    // `move`: the closure owns `setup_window`; `run` wants it to outlive this frame.
+    app.run(move |cx: &mut App| {
+        cx.text_system()
+            .add_fonts(vec![
+                Cow::Borrowed(include_bytes!("../assets/fonts/Figtree-Regular.ttf")),
+                Cow::Borrowed(include_bytes!("../assets/fonts/Figtree-Medium.ttf")),
+                Cow::Borrowed(include_bytes!("../assets/fonts/Figtree-SemiBold.ttf")),
+                Cow::Borrowed(include_bytes!("../assets/fonts/Figtree-Bold.ttf")),
+                Cow::Borrowed(sunrise_launcher_theme::fonts::GEIST_MONO),
+                Cow::Borrowed(sunrise_launcher_theme::fonts::BRICOLAGE_REGULAR),
+                Cow::Borrowed(sunrise_launcher_theme::fonts::BRICOLAGE_MEDIUM),
+                Cow::Borrowed(sunrise_launcher_theme::fonts::BRICOLAGE_SEMIBOLD),
+                Cow::Borrowed(sunrise_launcher_theme::fonts::BRICOLAGE_BOLD),
+                Cow::Borrowed(sunrise_launcher_theme::fonts::BRICOLAGE_DISPLAY_BOLD),
+                Cow::Borrowed(sunrise_launcher_theme::fonts::BRICOLAGE_DISPLAY_SEMIBOLD),
+                Cow::Borrowed(sunrise_launcher_theme::fonts::BRICOLAGE_HEADING_SEMIBOLD),
+                Cow::Borrowed(sunrise_launcher_theme::fonts::GEIST_REGULAR),
+                Cow::Borrowed(sunrise_launcher_theme::fonts::GEIST_MEDIUM),
+                Cow::Borrowed(sunrise_launcher_theme::fonts::GEIST_SEMIBOLD),
+            ])
+            .expect("bundled fonts");
+        cx.bind_keys(key_bindings());
+        cx.on_action(|_: &Quit, cx| shut_down(cx));
+        // AppKit's Dock Quit can reach this without the cancellable window-close hook. The profile mover records its recovery location before touching the profile.
+        cx.on_app_quit(|_| {
+            sunrise_launcher::process::owned::stop_all();
+            crate::app::background::forget_own_files();
+            async {}
+        })
+        .detach();
+        // The key press is being handled inside the window, so the window can only be removed once that update has finished.
+        cx.on_action(|_: &CloseWindow, cx| {
+            if profile_delete::defer_shutdown(cx) {
                 return;
             }
-            #[cfg(not(windows))]
-            let _ = setup_window;
-            let extent = size(px(1280.), px(800.));
-            let bounds = Bounds::centered(None, extent, cx);
-            cx.open_window(
-                WindowOptions {
-                    window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    window_min_size: Some(size(px(800.), px(600.))),
-                    titlebar: Some(titlebar::options()),
-                    #[cfg(target_os = "linux")]
-                    window_decorations: Some(gpui::WindowDecorations::Client),
-                    app_id: Some(identity::APP_ID.into()),
-                    // GPUI draws a window without focus at most every 33 ms to save energy. A
-                    // benchmark's window often starts without it (KDE keeps focus from windows
-                    // a background process opens), and it measures drawing, not that limit.
-                    inactive_frame_interval: if perf::Bench::wanted() {
-                        None
-                    } else {
-                        WindowOptions::default().inactive_frame_interval
-                    },
-                    // GPUI also draws at most every 33 ms under the system's power-saver profile,
-                    // which a 60 Hz panel rounds up to every third refresh: ~21 fps, so every
-                    // animation (a picture growing out of its tile most of all) stuttered. The
-                    // window only draws while something moves, so a transition at the display's
-                    // rate costs little; what moves for as long as it is shown (a shuttle, a
-                    // pulse, rain) holds itself back instead (`motion::endless`).
-                    low_power_frame_interval: None,
-                    ..Default::default()
-                },
-                |window, cx| {
-                    window.on_window_should_close(cx, |_, cx| !profile_delete::defer_shutdown(cx));
-                    cx.new(|cx| crate::window_root::Shell::new(window, cx))
-                },
-            )
-            .expect("window");
-            cx.on_window_closed(|cx, _| shut_down(cx)).detach();
-            cx.activate(true);
+            cx.defer(crate::app::background::close_windows)
         });
+        cx.set_menus(menus());
+        // The setup exe (and `sunrise-launcher.exe uninstall`) opens its own window instead.
+        #[cfg(windows)]
+        if let Some(mode) = setup_window {
+            setup_page::open(mode, cx);
+            return;
+        }
+        #[cfg(not(windows))]
+        let _ = setup_window;
+        // The launcher decides when it quits: a window closed while a game still needs it leaves it running without one. GPUI would otherwise quit with the last window (not on macOS).
+        cx.set_quit_mode(gpui::QuitMode::Explicit);
+        crate::app::window::open(cx, None).expect("window");
+        cx.on_window_closed(|cx, _| crate::app::background::closed(cx))
+            .detach();
+        cx.activate(true);
+    });
 }
