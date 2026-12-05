@@ -517,6 +517,9 @@ pub(crate) fn move_new_entry_at(
 
 /// Flushes the entries of a folder already open.
 pub(crate) fn sync_open_dir(dir: &cap_std::fs::Dir) -> io::Result<()> {
+    // A handle opened without following links can be `O_PATH`, which can't be flushed itself.
+    #[cfg(not(windows))]
+    let dir = dir.open(".")?;
     #[cfg(not(windows))]
     loop {
         use std::os::fd::AsRawFd;
