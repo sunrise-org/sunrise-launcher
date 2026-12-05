@@ -1,13 +1,24 @@
 use super::*;
 
-/// Another launcher's process ID, as the tests' markers name it.
+/// Another launcher's process ID and generation, as the tests' markers name them.
 const OTHER: u32 = 4_000_000;
+const GENERATION: &str = "gen-a";
 
 /// A scratch data folder with launcher `OTHER`'s marker in it.
 fn with_marker() -> tempfile::TempDir {
     let data = tempfile::tempdir().unwrap();
-    std::fs::write(marker_in(data.path(), OTHER), "").unwrap();
+    publish(&marker_in(data.path(), OTHER), GENERATION).unwrap();
     data
+}
+
+/// The request files left in `data`, answers and part files included.
+fn leftover_requests(data: &Path) -> Vec<String> {
+    std::fs::read_dir(data)
+        .unwrap()
+        .flatten()
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| name.starts_with(SHOW))
+        .collect()
 }
 
 const NO_WAIT: (Duration, Duration) = (Duration::ZERO, Duration::ZERO);
@@ -25,7 +36,7 @@ fn a_marker_of_an_ended_launcher_is_cleaned_up() {
     let data = with_marker();
     assert!(!hand_over_in(data.path(), "t", |_| false, NO_WAIT));
     assert!(!marker_in(data.path(), OTHER).exists());
-    assert!(!request_in(data.path(), OTHER).exists());
+    assert!(leftover_requests(data.path()).is_empty());
 }
 
 #[test]
@@ -34,7 +45,7 @@ fn a_request_nobody_takes_is_withdrawn() {
     let waits = (Duration::from_millis(60), Duration::ZERO);
     assert!(!hand_over_in(data.path(), "t", |_| true, waits));
     assert!(
-        !request_in(data.path(), OTHER).exists(),
+        leftover_requests(data.path()).is_empty(),
         "the request is taken back"
     );
     assert!(
@@ -43,33 +54,31 @@ fn a_request_nobody_takes_is_withdrawn() {
     );
 }
 
-/// Launcher `pid`'s side: takes its request, then answers it as `answer` says.
-fn launcher_side(
-    data: PathBuf,
-    pid: u32,
-    answer: impl Fn(String) -> Option<String> + Send + 'static,
-) {
+/// Launcher `OTHER`'s side: claims requests to it, `count` of them, answering each if `answer`.
+fn launcher_side(data: PathBuf, count: usize, answer: bool) -> std::thread::JoinHandle<usize> {
     std::thread::spawn(move || {
-        let until = Instant::now() + Duration::from_secs(5);
-        while Instant::now() < until {
-            if let Some(token) = take_request(&data, pid) {
-                if let Some(reply) = answer(token) {
-                    std::fs::write(answer_in(&data, pid), reply).unwrap();
+        let (until, mut claimed) = (Instant::now() + Duration::from_secs(5), 0);
+        while claimed < count && Instant::now() < until {
+            for request in claim_requests(&data, OTHER, GENERATION) {
+                claimed += 1;
+                if answer {
+                    publish(&data.join(format!("{request}{SHOWN}")), "").unwrap();
                 }
-                return;
             }
             std::thread::sleep(Duration::from_millis(10));
         }
-    });
+        claimed
+    })
 }
 
 #[test]
 fn a_start_ends_once_the_window_it_asked_for_is_up() {
     let data = with_marker();
-    launcher_side(data.path().to_owned(), OTHER, Some);
+    let side = launcher_side(data.path().to_owned(), 1, true);
     assert!(hand_over_in(data.path(), "mine", |_| true, LONG));
+    assert_eq!(side.join().unwrap(), 1);
     assert!(
-        !answer_in(data.path(), OTHER).exists(),
+        leftover_requests(data.path()).is_empty(),
         "the answer is cleared"
     );
 }
@@ -78,26 +87,47 @@ fn a_start_ends_once_the_window_it_asked_for_is_up() {
 fn a_taken_request_without_a_window_is_no_hand_over() {
     // The launcher took the request and then quit, or its window didn't open: no answer comes.
     let data = with_marker();
-    launcher_side(data.path().to_owned(), OTHER, |_| None);
+    let side = launcher_side(data.path().to_owned(), 1, false);
     assert!(!hand_over_in(data.path(), "mine", |_| true, SHORT));
+    assert_eq!(side.join().unwrap(), 1);
+    assert!(leftover_requests(data.path()).is_empty());
 }
 
 #[test]
-fn another_starts_answer_is_not_this_ones() {
+fn starts_at_the_same_time_each_get_their_own_answer() {
     let data = with_marker();
-    launcher_side(data.path().to_owned(), OTHER, |_| Some("theirs".into()));
-    assert!(!hand_over_in(data.path(), "mine", |_| true, SHORT));
+    let side = launcher_side(data.path().to_owned(), 2, true);
+    let starts: Vec<_> = ["first", "second"]
+        .map(|token| {
+            let data = data.path().to_owned();
+            std::thread::spawn(move || hand_over_in(&data, token, |_| true, LONG))
+        })
+        .into_iter()
+        .collect();
+    for start in starts {
+        assert!(start.join().unwrap());
+    }
+    assert_eq!(side.join().unwrap(), 2);
+    assert!(leftover_requests(data.path()).is_empty());
 }
 
 #[test]
-fn each_windowless_launcher_has_its_own_marker_and_requests() {
+fn a_request_is_only_its_own_launchers_to_claim() {
+    let data = with_marker();
+    // To an earlier launcher that had the same process ID, and one still being written.
+    let earlier = format!("{}old", requests_for(OTHER, "gen-old"));
+    publish(&data.path().join(earlier), "").unwrap();
+    let writing = format!("{}mine{PART}", requests_for(OTHER, GENERATION));
+    std::fs::write(data.path().join(writing), "").unwrap();
+    assert!(claim_requests(data.path(), OTHER, GENERATION).is_empty());
+    assert!(claim_requests(data.path(), OTHER + 1, GENERATION).is_empty());
+}
+
+#[test]
+fn each_windowless_launcher_has_its_own_marker() {
     let data = with_marker();
     let ended = OTHER + 1;
-    std::fs::write(marker_in(data.path(), ended), "").unwrap();
-    // A request for one launcher is never another's to take.
-    std::fs::write(request_in(data.path(), OTHER), "token").unwrap();
-    assert_eq!(take_request(data.path(), ended), None);
-    assert_eq!(take_request(data.path(), OTHER).as_deref(), Some("token"));
+    publish(&marker_in(data.path(), ended), "gen-b").unwrap();
     // Nobody answers: every marker is visited, whatever order the folder lists them in, and the
     // ended one's goes.
     assert!(!hand_over_in(
@@ -109,8 +139,9 @@ fn each_windowless_launcher_has_its_own_marker_and_requests() {
     assert!(!marker_in(data.path(), ended).exists());
     assert!(marker_in(data.path(), OTHER).exists());
     // The live one answers: the start ends.
-    launcher_side(data.path().to_owned(), OTHER, Some);
+    let side = launcher_side(data.path().to_owned(), 1, true);
     assert!(hand_over_in(data.path(), "mine", |pid| pid == OTHER, LONG));
+    assert_eq!(side.join().unwrap(), 1);
 }
 
 /// This module's path in the test binary, without the crate's name.
@@ -210,14 +241,14 @@ fn a_window_closed_while_a_game_needs_the_launcher_keeps_it_until_the_game_is_re
 
     // A second start asks for the window: the same launcher draws in a new one, then answers.
     let (data, me) = (backend::data_dir(), std::process::id());
-    std::fs::write(request_in(&data, me), "token-1").unwrap();
+    let request = format!("{}token-1", requests_for(me, generation()));
+    publish(&data.join(&request), "").unwrap();
     tick(&mut app);
     assert!(!app.update(|cx| is_windowless(cx)));
     assert!(!marker().exists());
-    assert_eq!(
-        std::fs::read_to_string(answer_in(&data, me)).unwrap(),
-        "token-1",
-        "answered only once the window is up"
+    assert!(
+        data.join(format!("{request}{SHOWN}")).exists(),
+        "answered once the window is up"
     );
     let windows = app.windows();
     assert_eq!(windows.len(), 1);
@@ -234,34 +265,37 @@ fn a_window_closed_while_a_game_needs_the_launcher_keeps_it_until_the_game_is_re
         "it follows its new window"
     );
 
-    // Closed again, a jar prompt arrives: it waits for the window, which comes back to ask it.
+    // Closed again, two jar questions arrive (Play and a hosted server's start): they wait for
+    // the window, which comes back to ask them, one at a time.
     close(&mut app);
     assert!(app.update(|cx| is_windowless(cx)));
-    // As the pump reads it: straight from its receiver (a worker's message reaches that through a
-    // thread of its own, which a test's clock doesn't wait for).
-    let (reply, answer) = std::sync::mpsc::channel();
-    let held = launcher.update(&mut app, |l, cx| {
-        l.hold_for_window(
-            Msg::JarConsent {
-                jars: Vec::new(),
-                reply,
-            },
-            cx,
-        )
+    let (play, play_answer) = std::sync::mpsc::channel();
+    let (server, server_answer) = std::sync::mpsc::channel();
+    launcher.update(&mut app, |l, cx| {
+        l.ask_consent(Vec::new(), play, cx);
+        l.ask_consent(Vec::new(), server, cx);
     });
-    assert!(held.is_none(), "the prompt waits for the window");
+    assert!(!app.has_pending_prompt(), "no window to ask in");
     tick(&mut app);
-    assert!(!app.update(|cx| is_windowless(cx)), "back for the question");
-    assert_eq!(app.windows().len(), 1);
     assert!(
-        launcher.read_with(&app, |l, _| l.background.prompts.is_empty()
-            && !l.background.ask_player)
+        !app.update(|cx| is_windowless(cx)),
+        "back for the questions"
     );
-    // Asked in the window: the player's answer reaches the Play that's waiting on it.
+    assert_eq!(app.windows().len(), 1);
+    // Each answer reaches the worker waiting on it, and only then is the next asked.
     assert!(app.has_pending_prompt());
     app.simulate_prompt_answer("Download jars");
     app.run_until_parked();
-    assert_eq!(answer.try_recv(), Ok(true));
+    assert_eq!(play_answer.try_recv(), Ok(true));
+    assert_eq!(
+        server_answer.try_recv(),
+        Err(std::sync::mpsc::TryRecvError::Empty)
+    );
+    assert!(app.has_pending_prompt(), "the second question, in its turn");
+    app.simulate_prompt_answer("Cancel");
+    app.run_until_parked();
+    assert_eq!(server_answer.try_recv(), Ok(false));
+    assert!(launcher.read_with(&app, |l, _| !l.consents.waiting()));
 
     // Closed again; the game ends but its play is still being recorded: still kept.
     close(&mut app);
@@ -289,7 +323,7 @@ fn a_window_closed_while_a_game_needs_the_launcher_keeps_it_until_the_game_is_re
     );
 
     // Downloaded: the launcher quits as the closed window asked, leaving another's marker.
-    std::fs::write(marker_in(&data, OTHER), "").unwrap();
+    publish(&marker_in(&data, OTHER), GENERATION).unwrap();
     launcher.update(&mut app, |l, _| l.self_update = SelfUpdate::Idle);
     tick(&mut app);
     assert!(

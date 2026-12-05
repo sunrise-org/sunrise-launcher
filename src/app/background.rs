@@ -19,25 +19,26 @@ struct Main {
 
 impl gpui::Global for Main {}
 
-/// What waits for the window while the launcher has none.
+/// What brings the window back while the launcher has none.
 #[derive(Default)]
 pub(crate) struct Held {
-    /// Questions that need the window itself to ask them (the jar download prompt).
-    prompts: Vec<Msg>,
-    /// A question arrived: the window comes back to ask it.
+    /// A sheet's question arrived: the window comes back to ask it.
     ask_player: bool,
     /// The window didn't open: when to try again.
     retry_at: Option<Instant>,
 }
 
-/// In the data folder, with a process ID after it: that launcher runs without its window. Each
-/// launcher sharing the folder has its own, and only removes its own.
+/// In the data folder, with a process ID after it: that launcher runs without its window. It holds
+/// the launcher's generation, which tells it from a later process given the same ID. Each launcher
+/// sharing the folder has its own, and only removes its own.
 const MARKER: &str = "launcher-windowless-";
-/// In the data folder, with the windowless launcher's process ID after it: a second start's
-/// request that it show its window, holding the start's token.
+/// In the data folder, followed by the windowless launcher's process ID, its generation and the
+/// second start's own token: that start's request that it show its window. One file per request.
 const SHOW: &str = "launcher-show-window-";
-/// After a request's name: the launcher's answer, the token, once its window is up.
+/// After a request's name: the launcher's answer, once its window is up.
 const SHOWN: &str = ".done";
+/// After a file's name while it's written: renamed into place whole, never read half written.
+const PART: &str = ".part";
 /// How long a second start waits for its request to be taken.
 const TAKE_WAIT: Duration = Duration::from_secs(3);
 /// How long it waits, once the request is taken, for the window to be up.
@@ -49,17 +50,39 @@ fn marker_in(data: &Path, pid: u32) -> PathBuf {
     data.join(format!("{MARKER}{pid}"))
 }
 
-fn request_in(data: &Path, pid: u32) -> PathBuf {
-    data.join(format!("{SHOW}{pid}"))
-}
-
-fn answer_in(data: &Path, pid: u32) -> PathBuf {
-    data.join(format!("{SHOW}{pid}{SHOWN}"))
+/// The start of the request files' names for launcher `pid` of `generation`.
+fn requests_for(pid: u32, generation: &str) -> String {
+    format!("{SHOW}{pid}-{generation}-")
 }
 
 /// This launcher's marker.
 fn marker() -> PathBuf {
     marker_in(&backend::data_dir(), std::process::id())
+}
+
+/// A name unique to this process: its ID and when it asked.
+fn unique() -> String {
+    format!(
+        "{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_nanos())
+    )
+}
+
+/// This launcher process's generation.
+fn generation() -> &'static str {
+    static GENERATION: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    GENERATION.get_or_init(unique)
+}
+
+/// Writes `path` whole, through a part file renamed into place.
+fn publish(path: &Path, contents: &str) -> std::io::Result<()> {
+    let mut part = path.as_os_str().to_owned();
+    part.push(PART);
+    std::fs::write(&part, contents)?;
+    std::fs::rename(&part, path)
 }
 
 impl Launcher {
@@ -76,20 +99,13 @@ impl Launcher {
         self.game_needs_launcher()
             || self.launch_busy()
             || self.finishing_game > 0
-            || !self.background.prompts.is_empty()
+            || self.consents.waiting()
             // An update the player asked for, still downloading: it goes in once it's there.
             || (self.restart_for_launcher_update
                 && matches!(
                     self.self_update,
                     SelfUpdate::Downloading(..) | SelfUpdate::Discarding
                 ))
-    }
-
-    /// A question to ask in the window (the jar prompt), kept until the window is back to ask
-    /// it: it arrived while windowless, or its window closed before the player answered.
-    pub(crate) fn hold_prompt(&mut self, prompt: Msg) {
-        self.background.prompts.push(prompt);
-        self.background.ask_player = true;
     }
 
     /// Whether this launcher runs without its window.
@@ -102,26 +118,20 @@ impl Launcher {
         cx.defer(close_windows);
     }
 
-    /// A message while windowless: a question for the player brings the window back. The jar
-    /// prompt is asked in the window, so it waits for it; a sheet's question is kept as usual.
-    pub(crate) fn hold_for_window(&mut self, msg: Msg, cx: &App) -> Option<Msg> {
-        if !is_windowless(cx) {
-            return Some(msg);
-        }
-        match msg {
-            Msg::JarConsent { .. } => {
-                self.hold_prompt(msg);
-                None
-            }
-            Msg::ConfirmUnreviewed(..)
-            | Msg::SwitchQuestion(..)
-            | Msg::ProviderSwitchQuestion(..)
-            | Msg::ProviderChoice(..)
-            | Msg::PublisherChangeQuestion(..) => {
-                self.background.ask_player = true;
-                Some(msg)
-            }
-            msg => Some(msg),
+    /// A message while windowless: a sheet's question for the player brings the window back. (A
+    /// jar question waits in `consents`, which brings it back too.)
+    pub(crate) fn note_question(&mut self, msg: &Msg, cx: &App) {
+        if is_windowless(cx)
+            && matches!(
+                msg,
+                Msg::ConfirmUnreviewed(..)
+                    | Msg::SwitchQuestion(..)
+                    | Msg::ProviderSwitchQuestion(..)
+                    | Msg::ProviderChoice(..)
+                    | Msg::PublisherChangeQuestion(..)
+            )
+        {
+            self.background.ask_player = true;
         }
     }
 
@@ -131,15 +141,15 @@ impl Launcher {
         if !is_windowless(cx) {
             return;
         }
-        let request = take_request(&backend::data_dir(), std::process::id());
-        let ask = self.background.ask_player
+        let requests = claim_requests(&backend::data_dir(), std::process::id(), generation());
+        let ask = (self.background.ask_player || self.consents.waiting())
             && self
                 .background
                 .retry_at
                 .is_none_or(|at| Instant::now() >= at);
-        if request.is_some() || ask {
+        if !requests.is_empty() || ask {
             let launcher = cx.entity();
-            cx.defer(move |cx| reopen(launcher, request, cx));
+            cx.defer(move |cx| reopen(launcher, requests, cx));
         } else if !self.keeps_running() {
             let install = self.restart_for_launcher_update;
             cx.defer(move |cx| {
@@ -179,7 +189,7 @@ pub(crate) fn closed(cx: &mut App) {
     }
     cx.global_mut::<Main>().windowless = true;
     // Without the marker a second start opens a launcher of its own, as before: still usable.
-    if let Err(error) = std::fs::write(marker(), std::process::id().to_string()) {
+    if let Err(error) = publish(&marker(), generation()) {
         sunrise_launcher::elog!("Could not mark the launcher as running without a window: {error}");
     }
 }
@@ -199,6 +209,11 @@ pub(crate) fn quitting(cx: &mut App) {
         main.quitting = true;
         main.windowless = false;
     }
+    forget_marker();
+}
+
+/// This launcher's marker goes: it quits (also by a way that skips [`quitting`], the Dock's Quit).
+pub(crate) fn forget_marker() {
     let _ = std::fs::remove_file(marker());
 }
 
@@ -213,12 +228,12 @@ pub(crate) fn reopen_kept(cx: &mut App) {
         return;
     }
     let launcher = cx.global::<Main>().launcher.clone();
-    reopen(launcher, None, cx);
+    reopen(launcher, Vec::new(), cx);
 }
 
-/// Opens a window for `launcher`, then answers `request` (a second start's token). A window that
-/// doesn't open leaves the launcher as it was; the second start then opens its own.
-fn reopen(launcher: Entity<Launcher>, request: Option<String>, cx: &mut App) {
+/// Opens a window for `launcher`, then answers `requests` (second starts' request files). A
+/// window that doesn't open leaves the launcher as it was; those starts then open their own.
+fn reopen(launcher: Entity<Launcher>, requests: Vec<String>, cx: &mut App) {
     if let Err(error) = super::window::open(cx, Some(launcher.clone())) {
         sunrise_launcher::elog!("Could not open the launcher's window again: {error}");
         // A question stays held, asked again at the next try.
@@ -230,44 +245,41 @@ fn reopen(launcher: Entity<Launcher>, request: Option<String>, cx: &mut App) {
     if cx.has_global::<Main>() {
         cx.global_mut::<Main>().windowless = false;
     }
-    let _ = std::fs::remove_file(marker());
-    if let Some(token) = request {
-        let _ = std::fs::write(answer_in(&backend::data_dir(), std::process::id()), token);
+    forget_marker();
+    let data = backend::data_dir();
+    for request in requests {
+        let _ = publish(&data.join(format!("{request}{SHOWN}")), "");
     }
     cx.activate(true);
-    // Asked here, in the window just opened: sent back through the pump's channel, a prompt could
-    // arrive after the window closed again and be held once more.
     launcher.update(cx, |launcher, cx| {
         launcher.background.ask_player = false;
         launcher.background.retry_at = None;
-        for prompt in std::mem::take(&mut launcher.background.prompts) {
-            launcher.on_session_message(prompt, launcher.window, cx);
-        }
+        launcher.show_consent(cx);
     });
 }
 
-/// A second start's request to the launcher `pid`, taken: its token.
-fn take_request(data: &Path, pid: u32) -> Option<String> {
-    let request = request_in(data, pid);
-    let token = std::fs::read_to_string(&request).ok()?;
-    std::fs::remove_file(&request).ok()?;
-    Some(token)
+/// The second starts' requests to launcher `pid` of `generation`, claimed: their file names. A
+/// request is claimed by removing it, so each is answered once, and never another's.
+fn claim_requests(data: &Path, pid: u32, generation: &str) -> Vec<String> {
+    let Ok(entries) = std::fs::read_dir(data) else {
+        return Vec::new();
+    };
+    let prefix = requests_for(pid, generation);
+    entries
+        .flatten()
+        .filter_map(|entry| entry.file_name().into_string().ok())
+        .filter(|name| name.starts_with(&prefix) && !name.ends_with(SHOWN) && !name.ends_with(PART))
+        .filter(|name| std::fs::remove_file(data.join(name)).is_ok())
+        .collect()
 }
 
 /// At a start, before any window: a launcher of this data folder running without its window is
 /// asked to show it, and this start ends once that window is up. False when there is none, or
 /// none answers in time (then this start opens its own launcher).
 pub(crate) fn hand_over_to_windowless() -> bool {
-    let token = format!(
-        "{}-{}",
-        std::process::id(),
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map_or(0, |since| since.as_nanos())
-    );
     hand_over_in(
         &backend::data_dir(),
-        &token,
+        &unique(),
         backend::process_alive,
         (TAKE_WAIT, SHOW_WAIT),
     )
@@ -303,46 +315,42 @@ fn hand_over_in(
             let _ = std::fs::remove_file(marker_in(data, pid));
             continue;
         }
-        if ask_to_show(data, pid, token, waits) {
+        let Ok(generation) = std::fs::read_to_string(marker_in(data, pid)) else {
+            continue;
+        };
+        let request = format!("{}{token}", requests_for(pid, &generation));
+        if ask_to_show(data, &request, waits) {
             return true;
         }
     }
     false
 }
 
-/// Asks the windowless launcher `pid` to show its window: true once it says the window is up.
-fn ask_to_show(
-    data: &Path,
-    pid: u32,
-    token: &str,
-    (take_wait, show_wait): (Duration, Duration),
-) -> bool {
-    let (request, answer) = (request_in(data, pid), answer_in(data, pid));
-    if std::fs::write(&request, token).is_err() {
+/// Publishes `request` and waits for its answer: true once the launcher says its window is up.
+fn ask_to_show(data: &Path, request: &str, (take_wait, show_wait): (Duration, Duration)) -> bool {
+    let (asked, answer) = (data.join(request), data.join(format!("{request}{SHOWN}")));
+    if publish(&asked, "").is_err() {
         return false;
     }
     let started = Instant::now();
     loop {
-        if std::fs::read_to_string(&answer).is_ok_and(|said| said == token) {
-            let _ = std::fs::remove_file(&answer);
+        if std::fs::remove_file(&answer).is_ok() {
             return true;
         }
-        let taken = !request.exists();
-        if started.elapsed()
-            > if taken {
-                take_wait + show_wait
-            } else {
-                take_wait
-            }
-        {
+        let taken = !asked.exists();
+        let wait = if taken {
+            take_wait + show_wait
+        } else {
+            take_wait
+        };
+        if started.elapsed() > wait {
             break;
         }
         std::thread::sleep(Duration::from_millis(40));
     }
-    // No answer: take the request back, unless another start's replaced it.
-    if std::fs::read_to_string(&request).is_ok_and(|left| left == token) {
-        let _ = std::fs::remove_file(&request);
-    }
+    // No answer: the request is this start's alone, so it goes, with an answer that came late.
+    let _ = std::fs::remove_file(&asked);
+    let _ = std::fs::remove_file(&answer);
     false
 }
 

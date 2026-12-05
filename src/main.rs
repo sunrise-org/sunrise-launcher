@@ -300,6 +300,8 @@ struct Launcher {
     window: gpui::AnyWindowHandle,
     /// What waits for the window while the launcher runs without one.
     background: app::background::Held,
+    /// Jar download questions, asked one at a time.
+    consents: jar_launch::Consents,
     /// Microsoft accounts (accounts.json), the sign-in under way and what it last showed.
     accounts: Accounts,
     auth_status: HashMap<String, account::session::Status>,

@@ -215,6 +215,7 @@ impl Launcher {
             launch: None,
             window: window.window_handle(),
             background: Default::default(),
+            consents: Default::default(),
             aside: Default::default(),
             side_servers: sunrise_launcher::servers::list(),
             scale: window.scale_factor(),
@@ -467,6 +468,8 @@ impl Launcher {
     pub(crate) fn attach_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.window = window.window_handle();
         (self._appearance, self._activation) = Self::watch_window(window, cx);
+        #[cfg(feature = "frame-stats")]
+        perf::frame_overlay(window);
         titlebar::apply_appearance(window, self.settings.appearance);
         self.theme = self.settings_theme(window);
         self.scale = window.scale_factor();
