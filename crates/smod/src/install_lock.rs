@@ -21,14 +21,12 @@ struct LockState {
 struct Registry {
     locks: Mutex<HashMap<PathBuf, LockState>>,
     condvar: Condvar,
-    /// Homes no mutation may start in while their refusal holds, and why.
+    /// Homes whose mutations a check refuses, asked once the home's lock is held.
     refused: Mutex<HashMap<PathBuf, Refusal>>,
 }
 
-struct Refusal {
-    reason: String,
-    holds: Box<dyn Fn() -> bool + Send>,
-}
+/// Why a mutation can't change the home now, if it can't.
+type Refusal = Box<dyn Fn() -> Option<String> + Send>;
 
 static REGISTRY: OnceLock<Registry> = OnceLock::new();
 
@@ -78,36 +76,30 @@ impl Drop for HomeLockGuard {
     }
 }
 
-/// Refuses every later mutation in `home` in this process, with `reason` as the error, for as
-/// long as `holds` says so: another process may settle what the refusal waits for.
+/// Refuses each later mutation in `home` in this process that `refusal` gives a reason for, asked
+/// once the lock is held: another process may have changed what the home is while it waited.
 pub fn refuse_home(
     home: &Path,
-    reason: String,
-    holds: impl Fn() -> bool + Send + 'static,
+    refusal: impl Fn() -> Option<String> + Send + 'static,
 ) -> io::Result<()> {
     let path = normalize_home(home)?;
-    let reg = registry();
-    let holds = Box::new(holds);
-    reg.refused
+    registry()
+        .refused
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .insert(path, Refusal { reason, holds });
+        .insert(path, Box::new(refusal));
     Ok(())
+}
+
+fn refusal(path: &Path) -> Option<String> {
+    let refused = registry().refused.lock().unwrap_or_else(|e| e.into_inner());
+    refused.get(path).and_then(|refusal| refusal())
 }
 
 fn acquire(home: &Path, blocking: bool) -> io::Result<Option<HomeLockGuard>> {
     let path = normalize_home(home)?;
     let current_tid = std::thread::current().id();
     let reg = registry();
-    {
-        let mut refused = reg.refused.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some(refusal) = refused.get(&path) {
-            if (refusal.holds)() {
-                return Err(io::Error::other(refusal.reason.clone()));
-            }
-            refused.remove(&path);
-        }
-    }
     let mut locks = reg.locks.lock().unwrap_or_else(|e| e.into_inner());
     loop {
         match locks.get_mut(&path) {
@@ -163,7 +155,10 @@ fn acquire(home: &Path, blocking: bool) -> io::Result<Option<HomeLockGuard>> {
         .get_mut(&guard.path)
         .expect("the guard reserves this home")
         .file = Some(file);
-    Ok(Some(guard))
+    match refusal(&guard.path) {
+        Some(reason) => Err(io::Error::other(reason)),
+        None => Ok(Some(guard)),
+    }
 }
 
 /// Acquires exclusive mutation access, waiting for other threads or processes.

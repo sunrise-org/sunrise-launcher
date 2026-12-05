@@ -155,11 +155,14 @@ fn a_refused_home_takes_no_mutation_and_others_still_do() {
     let refused = scratch("refused");
     let other = scratch("not-refused");
     let moving = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
-    let holds = {
+    let refusal = {
         let moving = moving.clone();
-        move || moving.load(std::sync::atomic::Ordering::SeqCst)
+        move || {
+            let moving = moving.load(std::sync::atomic::Ordering::SeqCst);
+            moving.then(|| "files are moving".to_owned())
+        }
     };
-    super::refuse_home(&refused, "files are moving".into(), holds).unwrap();
+    super::refuse_home(&refused, refusal).unwrap();
     let error = lock_home(&refused).err().expect("refused");
     assert_eq!(error.to_string(), "files are moving");
     assert!(try_lock_home(&refused).is_none());
@@ -168,4 +171,27 @@ fn a_refused_home_takes_no_mutation_and_others_still_do() {
     // Another process finished what the refusal waited for.
     moving.store(false, std::sync::atomic::Ordering::SeqCst);
     drop(lock_home(&refused).unwrap());
+}
+
+#[test]
+fn a_refusal_is_asked_once_the_lock_another_holder_kept_is_free() {
+    let home = scratch("moved-while-waiting");
+    let moved = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let refusal = {
+        let moved = moved.clone();
+        move || {
+            let moved = moved.load(std::sync::atomic::Ordering::SeqCst);
+            moved.then(|| "the profile moved".to_owned())
+        }
+    };
+    super::refuse_home(&home, refusal).unwrap();
+    // Another holder changes what the home is while this one waits for its lock.
+    let holder = lock_home(&home).unwrap();
+    let waiter = {
+        let home = home.clone();
+        std::thread::spawn(move || lock_home(&home).err().map(|e| e.to_string()))
+    };
+    moved.store(true, std::sync::atomic::Ordering::SeqCst);
+    drop(holder);
+    assert_eq!(waiter.join().unwrap().as_deref(), Some("the profile moved"));
 }

@@ -177,12 +177,14 @@ pub(crate) fn admits(game: &Path, home: &Path) -> Result<(), MoveRefused> {
     Ok(())
 }
 
-/// Whether nothing has used `game_home` yet: it is missing, or holds only the move's marks.
+/// Whether nothing has used `game_home` yet: it is missing, or holds only the move's marks and gates.
 pub(super) fn untouched(game_home: &Path) -> bool {
     match fs::read_dir(game_home) {
         Ok(entries) => entries
             .map(|entry| entry.map(|entry| entry.file_name()))
-            .all(|name| name.is_ok_and(|name| name == MOVED || name == GATE)),
+            .all(|name| {
+                name.is_ok_and(|name| [MOVED, GATE, GATES].iter().any(|ours| name == *ours))
+            }),
         Err(e) => e.kind() == std::io::ErrorKind::NotFound,
     }
 }
@@ -315,17 +317,15 @@ pub fn migrate_default_home() {
     if let Some(refusal) = &refusal {
         crate::elog!("{refusal}");
     }
-    // A move left unfinished: the mod tools take no change in either folder from now on.
-    if moving(&game) {
-        for home in default_homes_in(&game) {
-            let game = game.clone();
-            if let Err(error) = sunrise_launcher_smod::install_lock::refuse_home(
-                &home,
-                MoveRefused::Unfinished.to_string(),
-                move || moving(&game),
-            ) {
-                crate::elog!("{}: {error}", home.display());
-            }
+    // The mod tools ask admission once they hold a folder: another process may move it meanwhile.
+    for home in [game.clone(), game.join(OWN).join(DEFAULT)] {
+        if !home.is_dir() {
+            continue;
+        }
+        let (game, at) = (game.clone(), home.clone());
+        let refusal = move || admits(&game, &at).err().map(|refused| refused.to_string());
+        if let Err(error) = sunrise_launcher_smod::install_lock::refuse_home(&home, refusal) {
+            crate::elog!("{}: {error}", home.display());
         }
     }
     *REFUSED

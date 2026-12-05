@@ -100,6 +100,10 @@ fn finish_empty(root: &Path, kept: &[PathBuf]) -> Result<bool, MoveRefused> {
         return Ok(false);
     }
     let _gate = NameGate::open(&root.join(GATE)).map_err(MoveRefused::Profile)?;
+    // Alone, as the move takes it: a writer still in the game folder may add what moves.
+    let _home_gate = lifecycle::gate_path(root, OWN, DEFAULT.as_ref())
+        .and_then(|gate| NameGate::open(&gate))
+        .map_err(MoveRefused::Profile)?;
     if !empty(root)? {
         return Ok(false);
     }

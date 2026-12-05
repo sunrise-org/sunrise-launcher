@@ -347,3 +347,22 @@ fn writers_share_the_game_folder_and_only_the_move_shuts_them_out() {
     migrate(&game, &data).unwrap();
     assert!(crate::no_ai::is_on(&home_of(&game)));
 }
+
+#[test]
+fn a_writer_in_the_game_folder_holds_off_recording_a_move_with_nothing_to_move() {
+    let temp = tempfile::tempdir().unwrap();
+    let (game, _) = folders(&temp);
+    // The launcher's own folder inside the game folder: the move leaves it, a writer can't tell.
+    let data = game.join("launcher");
+    put(&data.join("settings.json"), "{}");
+    let writer = claim_default_home_in(&game).unwrap();
+    assert_eq!(writer.path, game);
+    assert!(matches!(
+        migrate(&game, &data),
+        Err(MoveRefused::Profile(_))
+    ));
+    assert!(!game.join(MOVED).exists());
+    drop(writer);
+    assert!(migrate(&game, &data).unwrap().is_empty());
+    assert!(game.join(MOVED).is_file());
+}

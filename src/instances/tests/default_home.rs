@@ -50,9 +50,11 @@ fn a_new_game_folder_starts_with_the_default_profile_beside_the_others() {
     let (game, data) = folders(&temp);
     assert_eq!(default_home_in(&game), game.join("instances/sunrise"));
     assert_eq!(migrate(&game, &data).unwrap(), Vec::<PathBuf>::new());
-    // Only the mark (and the gate it was written under) is there: the profile's folder appears
-    // when something first uses it, and the first-profile choice still sees an unused launcher.
-    assert_eq!(names(&game), [MOVED, ".install-txn.lock"]);
+    // Only the mark and the gates it was written under; the first-profile choice still sees an unused launcher.
+    assert_eq!(
+        names(&game),
+        [MOVED, ".install-txn.lock", ".launcher-instance-gates"]
+    );
     initialize_default_in(&game, &data).unwrap();
     let all = list_in(&game, &data);
     assert_eq!(all.len(), 1);
