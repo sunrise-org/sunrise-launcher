@@ -149,8 +149,10 @@ The opening, then Play ([clip](docs/opening.webm)):
 - **Instances**: separate game folders, each with its own worlds, options and packs. Each is
   `instances/<name>/` in the game's folder: the first one, "Sunrise", is `instances/sunrise/`. An
   earlier launcher kept Sunrise's worlds and options in the game's folder itself; they are moved
-  into `instances/sunrise/` once, when the launcher starts with no game running, and nothing
-  already there is replaced. A game started without the launcher does not look in
+  into `instances/sunrise/` once, when the launcher starts with no game running (none it started,
+  and none with one of those worlds open), and nothing already there is replaced. A move that
+  stops partway is undone, or, if it can't be, finished at the next start; until then Sunrise
+  takes no change (Play, mods, No AI). A game started without the launcher does not look in
   `instances/sunrise/`, so it no longer sees those worlds: start it with `SUNRISE_HOME` set to
   that folder to play them. Registry modpacks are instances too, in their own folders as before; new
   ones start empty but for the player's options and name, or as a copy of another instance (never its
@@ -553,10 +555,12 @@ run time overrides it (empty at run time = disabled). How it works: [docs/micros
 
 ## Logs and crash reports
 
-The game writes its log to `logs/latest.log` in the folder of the instance it plays:
-`instances/<name>/` in the game folder (`SUNRISE_HOME`, else `~/.local/share/sunrise`,
-`~/Library/Application Support/sunrise` or `%APPDATA%\sunrise`), which for the first instance,
-"Sunrise", is `instances/sunrise/`. It
+The game writes its log to `logs/latest.log` in the folder of the instance it plays. In the game
+folder (`SUNRISE_HOME`, else `sunrise/game` in `~/.local/share`, `~/Library/Application Support`
+or `%APPDATA%`) that is `instances/<name>/` for an instance you made and `instances/sunrise/` for
+the first one, "Sunrise"; a registry modpack plays in `sunrise-packs/<id>/home/` and an imported
+one in `ports/<pack>/home/`. A game started without the launcher writes into the folder its
+`SUNRISE_HOME` names, which is not Sunrise's folder unless you set it so. It
 archives the previous one at start as `logs/<date>-<n>.log.gz`, as Minecraft does. When it
 crashes it writes `crash-reports/crash-<date>_<time>-client.txt` beside them. When a game the
 launcher started crashes, the Play page says so, with buttons to open or copy the report, open the
