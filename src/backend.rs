@@ -64,6 +64,7 @@ pub use release_notes::{markdown_to_text, notes_summary};
 pub use releases::*;
 pub use runtime::*;
 pub use self_update::*;
+pub(crate) use settings_file::update_saved_fields;
 pub use settings_file::{
     allow_native_files, allow_native_files_in, allowed_native_files, allowed_native_files_in,
 };

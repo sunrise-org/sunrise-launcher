@@ -124,6 +124,27 @@ impl Settings {
     }
 }
 
+/// Changes saved settings fields in one fenced write; `edit` says whether it changed any. A
+/// file that is missing or not JSON holds nothing to change, but one that can't be read fails.
+pub(crate) fn update_saved_fields(
+    data: &Path,
+    edit: impl FnOnce(&mut Map<String, Value>) -> bool,
+) -> Result<(), String> {
+    let file = SettingsFence::open(data)?;
+    let bytes = match fs::read(&file.path) {
+        Ok(bytes) => bytes,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()),
+        Err(e) => return Err(format!("{}: {e}", file.path.display())),
+    };
+    let Ok(mut fields) = serde_json::from_slice::<Map<String, Value>>(&bytes) else {
+        return Ok(());
+    };
+    if edit(&mut fields) {
+        file.write(&fields)?;
+    }
+    Ok(())
+}
+
 /// The SHA-256 of each native package file this computer builds without asking: a registry
 /// release whose signed index entry and attestation matched it, or a file the player confirmed
 /// the unreviewed-code warning for. It lives in the launcher's data folder, never in a game
