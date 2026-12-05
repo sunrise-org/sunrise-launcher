@@ -40,7 +40,7 @@ pub use default_home::{
     MoveRefused,
 };
 #[cfg(test)]
-use default_home::{default_folder_to_open_in, fail_at, migrate_default_home_in};
+use default_home::{default_folder_to_open_in, fail_at, finished, migrate_default_home_in};
 pub use delete::*;
 pub use deletion_recovery::{interrupted_deletions, InterruptedDeletion};
 pub use edit::*;

@@ -131,8 +131,11 @@ fn a_move_stopped_before_its_mark_finishes_without_following_the_saved_paths_twi
         followed
     );
     closed(&game, &data);
+    // What a process that started now keeps refusing with, until the move is done.
+    assert!(!finished(&game));
 
     assert!(migrate(&game, &data).unwrap().is_empty());
+    assert!(finished(&game));
     assert!(game.join(MOVED).is_file());
     assert!(!game.join(MOVING).exists());
     assert_eq!(

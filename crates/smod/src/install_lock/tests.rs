@@ -154,9 +154,18 @@ fn symlinked_homes_share_the_reentrant_lock() {
 fn a_refused_home_takes_no_mutation_and_others_still_do() {
     let refused = scratch("refused");
     let other = scratch("not-refused");
-    super::refuse_home(&refused, "files are moving".into()).unwrap();
+    let moving = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true));
+    let holds = {
+        let moving = moving.clone();
+        move || moving.load(std::sync::atomic::Ordering::SeqCst)
+    };
+    super::refuse_home(&refused, "files are moving".into(), holds).unwrap();
     let error = lock_home(&refused).err().expect("refused");
     assert_eq!(error.to_string(), "files are moving");
     assert!(try_lock_home(&refused).is_none());
     drop(lock_home(&other).unwrap());
+
+    // Another process finished what the refusal waited for.
+    moving.store(false, std::sync::atomic::Ordering::SeqCst);
+    drop(lock_home(&refused).unwrap());
 }

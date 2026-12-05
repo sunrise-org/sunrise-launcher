@@ -283,9 +283,11 @@ pub fn migrate_default_home() {
     // A move left unfinished: the mod tools take no change in either folder from now on.
     if moving(&game) {
         for home in default_homes_in(&game) {
+            let game = game.clone();
             if let Err(error) = sunrise_launcher_smod::install_lock::refuse_home(
                 &home,
                 MoveRefused::Unfinished.to_string(),
+                move || moving(&game),
             ) {
                 crate::elog!("{}: {error}", home.display());
             }
@@ -296,10 +298,19 @@ pub fn migrate_default_home() {
         .unwrap_or_else(|poisoned| poisoned.into_inner()) = refusal;
 }
 
-/// What [`migrate_default_home`] refused with when this process started, if it did.
+/// What [`migrate_default_home`] refused with when this process started, unless another process
+/// has finished the move since.
 pub fn default_home_refusal() -> Option<String> {
-    REFUSED
+    let mut refused = REFUSED
         .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner())
-        .clone()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    if refused.is_some() && finished(&backend::game_home()) {
+        *refused = None;
+    }
+    refused.clone()
+}
+
+/// Whether the move into `instances/sunrise` is recorded as done.
+pub(super) fn finished(game_home: &Path) -> bool {
+    fs::symlink_metadata(game_home.join(MOVED)).is_ok() && !moving(game_home)
 }

@@ -50,7 +50,7 @@ pub(crate) fn migrate_default_home_in(
         let path = path.to_owned();
         move |e| MoveRefused::Io(path, e)
     };
-    if fs::symlink_metadata(game_home.join(MOVED)).is_ok() && !moving(game_home) {
+    if finished(game_home) {
         preflight::check_layout(game_home)?;
         return Ok(Vec::new());
     }
