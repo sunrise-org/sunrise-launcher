@@ -295,8 +295,7 @@ struct Launcher {
     /// The toast last drawn (`toast`), by its number.
     toast_seen: Option<(u64, bool)>,
     root_focus: FocusHandle,
-    /// The window it draws in: a new one when the window closed while a game ran and the player
-    /// opened the launcher again (`app::background`).
+    /// The window it draws in: a new one when the window closed while a game ran and the player opened the launcher again (`app::background`).
     window: gpui::AnyWindowHandle,
     /// What waits for the window while the launcher runs without one.
     background: app::background::Held,

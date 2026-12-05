@@ -398,7 +398,7 @@ impl Launcher {
         }
     }
 
-    /// Only the player's update action arms a restart. Closing the window still drops the stage.
+    /// Only the player's update action arms a restart. A window closed while the launcher stays (a game runs) installs it as the launcher quits; quitting otherwise drops the stage.
     pub(super) fn restart_launcher_if_ready(&mut self, cx: &mut Context<Self>) {
         // Without a window the update goes in as the launcher quits.
         if self.windowless(cx) {

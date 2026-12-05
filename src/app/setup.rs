@@ -21,8 +21,7 @@ impl Launcher {
         });
         #[cfg(feature = "frame-stats")]
         perf::frame_overlay(window);
-        // The pump: on its tick, or at once when a worker says something (`wake.rs`). It reads
-        // the window each time: a launcher kept while a game ran may be drawing in a new one.
+        // The pump: on its tick, or at once when a worker says something (`wake.rs`). It reads the window each time: a launcher kept while a game ran may be drawing in a new one.
         cx.spawn(async move |this, cx| loop {
             let tick = cx.background_executor().timer(wake::TICK);
             futures_util::future::select(std::pin::pin!(tick), std::pin::pin!(wake::woken())).await;
@@ -442,8 +441,7 @@ impl Launcher {
 impl Launcher {
     /// What the launcher follows on its window: focus, light or dark, and coming back to it.
     fn watch_window(window: &mut Window, cx: &mut Context<Self>) -> (Subscription, Subscription) {
-        // A press on something that then leaves the page (a row that opens its page, a tab)
-        // would leave the keyboard on nothing, and Tab dead until the next click.
+        // A press on something that then leaves the page (a row that opens its page, a tab) would leave the keyboard on nothing, and Tab dead until the next click.
         cx.on_focus_lost(window, |this, window, cx| {
             window.focus(&this.root_focus, cx)
         })
@@ -452,8 +450,7 @@ impl Launcher {
             this.theme = this.settings_theme(window);
             cx.notify();
         });
-        // Coming back to the window, the profiles are read again: `sunrise-launcher
-        // instance rename` and the other commands change `instances.json` behind it.
+        // Coming back to the window, the profiles are read again: `sunrise-launcher instance rename` and the other commands change `instances.json` behind it.
         let activation = cx.observe_window_activation(window, |this, window, cx| {
             if window.is_window_active() {
                 this.refresh_instances_list();
@@ -463,8 +460,7 @@ impl Launcher {
         (appearance, activation)
     }
 
-    /// A new window for a launcher kept while a game ran (`background`): it follows this
-    /// one now, in the look this one shows.
+    /// A new window for a launcher kept while a game ran (`background`): it follows this one now, in the look this one shows.
     pub(crate) fn attach_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.window = window.window_handle();
         (self._appearance, self._activation) = Self::watch_window(window, cx);

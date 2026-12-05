@@ -58,9 +58,8 @@ pub fn start_now() -> Result<bool, String> {
     }
 }
 
-/// The player asked for the staged update and then closed the window while a game ran: installs it
-/// as the launcher quits, without starting the new launcher (nobody asked for a window). A failure
-/// is logged; the next start checks again.
+/// The player asked for the staged update and then closed the window while a game ran: installs it as the launcher quits, without starting the new launcher (nobody asked for a window).
+/// A failure is logged; the next start checks again.
 pub fn install_without_restart() {
     let staged = PENDING.lock().unwrap_or_else(|e| e.into_inner()).take();
     if let Some(staged) = staged {

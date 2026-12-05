@@ -1,8 +1,7 @@
 //! Opening the launcher's window.
 use super::*;
 
-/// The launcher's window: a new launcher's, or one for `launcher`, kept running without its window
-/// while a game it started ran (`background`).
+/// The launcher's window: a new launcher's, or one for `launcher`, kept running without its window while a game it started ran (`background`).
 pub(crate) fn open(cx: &mut App, launcher: Option<gpui::Entity<Launcher>>) -> gpui::Result<()> {
     let extent = size(px(1280.), px(800.));
     let bounds = Bounds::centered(None, extent, cx);
@@ -14,20 +13,15 @@ pub(crate) fn open(cx: &mut App, launcher: Option<gpui::Entity<Launcher>>) -> gp
             #[cfg(target_os = "linux")]
             window_decorations: Some(gpui::WindowDecorations::Client),
             app_id: Some(identity::APP_ID.into()),
-            // GPUI draws a window without focus at most every 33 ms to save energy. A
-            // benchmark's window often starts without it (KDE keeps focus from windows
-            // a background process opens), and it measures drawing, not that limit.
+            // GPUI draws a window without focus at most every 33 ms to save energy.
+            // A benchmark's window often starts without it (KDE keeps focus from windows a background process opens), and it measures drawing, not that limit.
             inactive_frame_interval: if perf::Bench::wanted() {
                 None
             } else {
                 WindowOptions::default().inactive_frame_interval
             },
-            // GPUI also draws at most every 33 ms under the system's power-saver profile,
-            // which a 60 Hz panel rounds up to every third refresh: ~21 fps, so every
-            // animation (a picture growing out of its tile most of all) stuttered. The
-            // window only draws while something moves, so a transition at the display's
-            // rate costs little; what moves for as long as it is shown (a shuttle, a
-            // pulse, rain) holds itself back instead (`motion::endless`).
+            // GPUI also draws at most every 33 ms under the system's power-saver profile, which a 60 Hz panel rounds up to every third refresh: ~21 fps, so every animation (a picture growing out of its tile most of all) stuttered.
+            // The window only draws while something moves, so a transition at the display's rate costs little; what moves for as long as it is shown (a shuttle, a pulse, rain) holds itself back instead (`motion::endless`).
             low_power_frame_interval: None,
             ..Default::default()
         },

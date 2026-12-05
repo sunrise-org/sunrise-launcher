@@ -105,8 +105,7 @@ fn run_launcher() {
         if let Some(code) = cli::run() {
             std::process::exit(code);
         }
-        // A launcher of this data folder still running without its window, for a game it
-        // started, shows that window instead: the game's Stop button and log are there.
+        // A launcher of this data folder still running without its window, for a game it started, shows that window instead: the game's Stop button and log are there.
         if location_error.is_none()
             && !perf::Bench::wanted()
             && crate::app::background::hand_over_to_windowless()
@@ -142,16 +141,14 @@ fn run_launcher() {
             .expect("bundled fonts");
         cx.bind_keys(key_bindings());
         cx.on_action(|_: &Quit, cx| shut_down(cx));
-        // AppKit's Dock Quit can reach this without the cancellable window-close hook.
-        // The profile mover records its recovery location before touching the profile.
+        // AppKit's Dock Quit can reach this without the cancellable window-close hook. The profile mover records its recovery location before touching the profile.
         cx.on_app_quit(|_| {
             sunrise_launcher::process::owned::stop_all();
             crate::app::background::forget_own_files();
             async {}
         })
         .detach();
-        // The key press is being handled inside the window, so the window can only be
-        // removed once that update has finished.
+        // The key press is being handled inside the window, so the window can only be removed once that update has finished.
         cx.on_action(|_: &CloseWindow, cx| {
             if profile_delete::defer_shutdown(cx) {
                 return;
@@ -167,8 +164,7 @@ fn run_launcher() {
         }
         #[cfg(not(windows))]
         let _ = setup_window;
-        // The launcher decides when it quits: a window closed while a game still needs it leaves
-        // it running without one. GPUI would otherwise quit with the last window (not on macOS).
+        // The launcher decides when it quits: a window closed while a game still needs it leaves it running without one. GPUI would otherwise quit with the last window (not on macOS).
         cx.set_quit_mode(gpui::QuitMode::Explicit);
         crate::app::window::open(cx, None).expect("window");
         cx.on_window_closed(|cx, _| crate::app::background::closed(cx))
