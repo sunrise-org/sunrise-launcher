@@ -189,11 +189,18 @@ fn a_start_racing_an_owner_that_would_quit_is_answered_exactly_when_it_got_in_fi
     for round in 0..200 {
         let (data, _alive) = with_owner(OWNER);
         let go = Arc::new(Barrier::new(2));
+        // A start that got in waits for the owner's decision before it looks, so its polls can't crowd the owner out of the lock.
+        let (decided, decision) = std::sync::mpsc::channel();
         let start = {
             let (data, go) = (data.path().to_owned(), go.clone());
             std::thread::spawn(move || {
                 go.wait();
-                hand_over_in(&data, "t", PLENTY, &mut || {})
+                let mut pause = stepped(|poll| {
+                    if poll == 0 {
+                        decision.recv().unwrap();
+                    }
+                });
+                hand_over_in(&data, "t", PLENTY, &mut pause)
             })
         };
         go.wait();
@@ -202,6 +209,8 @@ fn a_start_racing_an_owner_that_would_quit_is_answered_exactly_when_it_got_in_fi
         if !retired {
             assert_eq!(show_window(data.path(), OWNER), 1, "round {round}");
         }
+        // A start that found no marker has already ended, and its end of the channel with it.
+        let _ = decided.send(());
         assert_eq!(start.join().unwrap(), !retired, "round {round}");
         assert!(
             requests_left(data.path()).is_empty(),

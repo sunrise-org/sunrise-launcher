@@ -66,15 +66,12 @@ fn requests_in(data: &Path, owner: &str, state: &str) -> Vec<String> {
 
 /// Whether `owner`'s process still runs: its alive file is locked. A process given its process ID later doesn't hold that lock.
 fn owner_alive(data: &Path, owner: &str) -> bool {
-    let Ok(file) = File::open(alive_file(data, owner)) else {
+    // Writable: on NFS and CIFS an exclusive lock is an fcntl lock, which needs a file open for writing.
+    let Ok(file) = OpenOptions::new().write(true).open(alive_file(data, owner)) else {
         return false;
     };
-    match file.try_lock() {
-        Ok(()) => false,
-        Err(fs::TryLockError::WouldBlock) => true,
-        // Unsure: counted as running, so its marker isn't taken from it.
-        Err(fs::TryLockError::Error(_)) => true,
-    }
+    // An error isn't a running owner either: one can only mark itself where this lock works ([`mark`]).
+    matches!(file.try_lock(), Err(fs::TryLockError::WouldBlock))
 }
 
 /// Marks owner `owner` as taking requests; `alive` keeps its alive file locked from the first mark until the process ends.
