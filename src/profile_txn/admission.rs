@@ -34,13 +34,9 @@ impl NameGate {
         Self::try_open(gate, false)?.ok_or_else(profile_in_use)
     }
 
-    /// A claim any number of shared holders take together; `None` while an exclusive one holds it.
-    pub(crate) fn try_open_shared(gate: &Path) -> Result<Option<Self>, String> {
-        Self::try_open(gate, true)
-    }
-
-    /// `None` means the gate is held, not that the profile is missing or invalid.
-    fn try_open(gate: &Path, shared: bool) -> Result<Option<Self>, String> {
+    /// `None` means the gate is held, not that the profile is missing or invalid. Any number of
+    /// `shared` holders take it together; one that isn't keeps everyone else out.
+    pub(crate) fn try_open(gate: &Path, shared: bool) -> Result<Option<Self>, String> {
         match fs::symlink_metadata(gate) {
             Ok(meta) if regular(&meta) && meta.is_file() => (),
             Err(e) if e.kind() == io::ErrorKind::NotFound => (),

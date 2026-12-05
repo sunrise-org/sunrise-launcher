@@ -138,7 +138,7 @@ pub(crate) fn claim_default_home_in(game_home: &Path) -> Result<DefaultHome, Mov
         return Ok(DefaultHome { path, _gate: None });
     }
     let gate = lifecycle::gate_path(game_home, OWN, DEFAULT.as_ref())
-        .and_then(|gate| NameGate::try_open_shared(&gate))
+        .and_then(|gate| NameGate::try_open(&gate, true))
         .map_err(MoveRefused::Profile)?
         .ok_or(MoveRefused::Unfinished)?;
     Ok(DefaultHome {
