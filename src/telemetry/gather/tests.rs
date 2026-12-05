@@ -73,3 +73,26 @@ fn delete_my_data_clears_every_own_profiles_queue() {
     clear_profiles(main).unwrap();
     assert!(outbox::pending(&own).is_empty());
 }
+
+#[test]
+fn the_default_profiles_own_folder_gathers_and_clears_every_sibling_profile() {
+    let scratch = tempfile::tempdir().unwrap();
+    let game = scratch.path();
+    let main = game.join("instances").join("sunrise");
+    let own = game.join("instances").join("cabin");
+    let pack = crate::browser::sunrise::pack::home(&game.join("sunrise-packs").join("cozy"));
+    for home in [&main, &own, &pack] {
+        std::fs::create_dir_all(home).unwrap();
+        allow(home, Choices::ALL);
+    }
+    assert!(outbox::push(&own, &crash()).unwrap());
+    assert!(outbox::push(&pack, &crash()).unwrap());
+    gather_into(&main, &profile_homes(game));
+    assert_eq!(outbox::pending(&main).len(), 2);
+
+    assert!(outbox::push(&own, &bug()).unwrap());
+    assert!(outbox::push(&pack, &bug()).unwrap());
+    clear_profiles(game).unwrap();
+    assert!(outbox::pending(&own).is_empty());
+    assert!(outbox::pending(&pack).is_empty());
+}

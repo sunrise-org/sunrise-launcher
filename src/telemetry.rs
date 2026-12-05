@@ -155,7 +155,7 @@ pub fn answer(choices: Choices) -> Result<Consent, String> {
 pub fn preview() -> (String, String) {
     gather();
     let home = home();
-    let waiting = outbox::retain_allowed(&home).len();
+    let waiting = outbox::allowed(&home).len();
     if waiting > 0 {
         let what = if waiting == 1 {
             crate::i18n::tr("1 item waiting to be sent, exactly as they will leave (compressed):")
@@ -239,7 +239,7 @@ pub fn delete_my_data() -> Result<String, String> {
     let home = writable_home()?;
     let mut consent = Consent::load(&home);
     outbox::clear(&home).map_err(|e| e.to_string())?;
-    gather::clear_profiles(&home).map_err(|e| e.to_string())?;
+    gather::clear_profiles(&backend::game_home()).map_err(|e| e.to_string())?;
     let remote = match sunrise_launcher_telemetry::endpoint() {
         _ if consent.install_id.is_empty() => crate::i18n::tr("Nothing was ever sent from here."),
         None => crate::i18n::tr(
@@ -386,7 +386,7 @@ pub fn status_json() -> serde_json::Value {
         "answered": consent.answered,
         "choices": consent.choices,
         "install_id": consent.install_id,
-        "waiting": outbox::pending(&home()).len(),
+        "waiting": outbox::waiting(&home()).len(),
         "server": sunrise_launcher_telemetry::endpoint(),
         "ping": PING,
     })
