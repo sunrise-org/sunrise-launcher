@@ -1,9 +1,6 @@
-//! The launcher without a window while a game it started runs. Closing the window then keeps the
-//! launcher going, as Prism Launcher does, so the game keeps its Stop button, its log and its
-//! renewed sign-in: a launcher that quit can't reach the game again. Opening the launcher again (a
-//! second start, or the Dock on macOS) brings the window back, and so does a question only the
-//! player can answer; once the game has ended and its play is recorded, the launcher quits as the
-//! closed window asked, installing an update the player asked for.
+//! The launcher without a window while a game it started runs, as Prism Launcher does: the game keeps its Stop button, log and renewed sign-in.
+//! A second start (or the Dock on macOS) brings the window back, and so does a question only the player can answer.
+//! Once the game has ended and its play is recorded, the launcher quits as the closed window asked, installing an update the player asked for.
 use super::*;
 use gpui::Entity;
 use std::path::{Path, PathBuf};
@@ -28,36 +25,38 @@ pub(crate) struct Held {
     retry_at: Option<Instant>,
 }
 
-/// In the data folder, with a process ID after it: that launcher runs without its window. It holds
-/// the launcher's generation, which tells it from a later process given the same ID. Each launcher
-/// sharing the folder has its own, and only removes its own.
+/// In the data folder, followed by a launcher's ID (see [`own_id`]): that launcher runs without its window.
 const MARKER: &str = "launcher-windowless-";
-/// In the data folder, followed by the windowless launcher's process ID, its generation and the
-/// second start's own token: that start's request that it show its window. One file per request.
+/// In the data folder, followed by the windowless launcher's ID and a second start's token: that start's request for the window.
 const SHOW: &str = "launcher-show-window-";
 /// After a request's name: the launcher's answer, once its window is up.
 const SHOWN: &str = ".done";
 /// After a file's name while it's written: renamed into place whole, never read half written.
 const PART: &str = ".part";
-/// How long a second start waits for its request to be taken.
-const TAKE_WAIT: Duration = Duration::from_secs(3);
-/// How long it waits, once the request is taken, for the window to be up.
-const SHOW_WAIT: Duration = Duration::from_secs(10);
+/// How often a second start looks for its answer.
+const POLL: Duration = Duration::from_millis(40);
+/// A second start's waits: 3 s for its request to be claimed, then 10 s for the window to be up.
+const WAITS: Waits = Waits {
+    take: 75,
+    show: 250,
+};
 /// How long a launcher whose window didn't open waits before trying again.
 const RETRY_WAIT: Duration = Duration::from_secs(5);
 
-fn marker_in(data: &Path, pid: u32) -> PathBuf {
-    data.join(format!("{MARKER}{pid}"))
+/// A second start's waits, in polls: for its request to be claimed, then for the window to be up.
+#[derive(Clone, Copy)]
+struct Waits {
+    take: u32,
+    show: u32,
 }
 
-/// The start of the request files' names for launcher `pid` of `generation`.
-fn requests_for(pid: u32, generation: &str) -> String {
-    format!("{SHOW}{pid}-{generation}-")
+fn marker_in(data: &Path, id: &str) -> PathBuf {
+    data.join(format!("{MARKER}{id}"))
 }
 
-/// This launcher's marker.
-fn marker() -> PathBuf {
-    marker_in(&backend::data_dir(), std::process::id())
+/// The start of the request files' names for the launcher with ID `id`.
+fn requests_for(id: &str) -> String {
+    format!("{SHOW}{id}-")
 }
 
 /// A name unique to this process: its ID and when it asked.
@@ -71,10 +70,10 @@ fn unique() -> String {
     )
 }
 
-/// This launcher process's generation.
-fn generation() -> &'static str {
-    static GENERATION: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    GENERATION.get_or_init(unique)
+/// This launcher's ID in file names: its process ID and when it started, so a later process given the same ID is told apart.
+fn own_id() -> &'static str {
+    static ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    ID.get_or_init(unique)
 }
 
 /// Writes `path` whole, through a part file renamed into place.
@@ -85,16 +84,20 @@ fn publish(path: &Path, contents: &str) -> std::io::Result<()> {
     std::fs::rename(&part, path)
 }
 
+/// Marks this launcher as running without its window; without the marker a second start opens a launcher of its own, still usable.
+fn mark() {
+    if let Err(error) = publish(&marker_in(&backend::data_dir(), own_id()), "") {
+        sunrise_launcher::elog!("Could not mark the launcher as running without a window: {error}");
+    }
+}
+
 impl Launcher {
-    /// Whether the game this launcher started, or is starting, needs it running: it sees the
-    /// game end, keeps its log and renews its sign-in, and a quit would stop a launch being
-    /// prepared.
+    /// Whether the game this launcher started, or is starting, needs it running: it sees the game end, keeps its log and renews its sign-in.
     pub(crate) fn game_needs_launcher(&self) -> bool {
         self.client.is_some() || self.starting_client.is_some() || self.starting_pack.is_some()
     }
 
-    /// Whether closing the window leaves this launcher running: a game needs it, a Play is under
-    /// way or waiting on a build, or a game that ended is still being recorded.
+    /// Whether closing the window leaves this launcher running: a game needs it, a Play is under way or waiting, or a game that ended is still being recorded.
     fn keeps_running(&self) -> bool {
         self.game_needs_launcher()
             || self.launch_busy()
@@ -118,8 +121,7 @@ impl Launcher {
         cx.defer(close_windows);
     }
 
-    /// A message while windowless: a sheet's question for the player brings the window back. (A
-    /// jar question waits in `consents`, which brings it back too.)
+    /// A message while windowless: a sheet's question brings the window back (a jar question waits in `consents`, which does too).
     pub(crate) fn note_question(&mut self, msg: &Msg, cx: &App) {
         if is_windowless(cx)
             && matches!(
@@ -135,30 +137,43 @@ impl Launcher {
         }
     }
 
-    /// Each tick without a window: show it again when asked, or quit once nothing needs the
-    /// launcher. The update the player asked for goes in then, without a new window.
+    /// Each tick without a window: show it again when asked, or quit once nothing needs the launcher.
     pub(crate) fn tick_windowless(&mut self, cx: &mut Context<Self>) {
         if !is_windowless(cx) {
             return;
         }
-        let requests = claim_requests(&backend::data_dir(), std::process::id(), generation());
+        let data = backend::data_dir();
+        let requests = claim_requests(&data, own_id());
         let ask = (self.background.ask_player || self.consents.waiting())
             && self
                 .background
                 .retry_at
                 .is_none_or(|at| Instant::now() >= at);
+        let launcher = cx.entity();
         if !requests.is_empty() || ask {
-            let launcher = cx.entity();
             cx.defer(move |cx| reopen(launcher, requests, cx));
-        } else if !self.keeps_running() {
-            let install = self.restart_for_launcher_update;
-            cx.defer(move |cx| {
-                if install {
-                    sunrise_launcher::update_handoff::install_without_restart();
-                }
-                crate::shut_down(cx);
-            });
+            return;
         }
+        if self.keeps_running() {
+            // A start that found this launcher unresponsive took its marker away.
+            if !marker_in(&data, own_id()).exists() {
+                mark();
+            }
+            return;
+        }
+        // Requests published before the marker went are claimed now; a start after that opens its own launcher.
+        let requests = retire(&data, own_id());
+        if !requests.is_empty() {
+            cx.defer(move |cx| reopen(launcher, requests, cx));
+            return;
+        }
+        let install = self.restart_for_launcher_update;
+        cx.defer(move |cx| {
+            if install {
+                sunrise_launcher::update_handoff::install_without_restart();
+            }
+            crate::shut_down(cx);
+        });
     }
 }
 
@@ -171,8 +186,7 @@ pub(crate) fn remember(launcher: Entity<Launcher>, cx: &mut App) {
     });
 }
 
-/// The launcher's window closed, whichever way (its X, the title bar's, Close Window): it quits,
-/// unless something still needs it running, and then it stays without a window.
+/// The launcher's window closed, whichever way (its X, the title bar's, Close Window): it quits, unless something still needs it running.
 pub(crate) fn closed(cx: &mut App) {
     if !cx.windows().is_empty() {
         return;
@@ -188,33 +202,31 @@ pub(crate) fn closed(cx: &mut App) {
         return crate::shut_down(cx);
     }
     cx.global_mut::<Main>().windowless = true;
-    // Without the marker a second start opens a launcher of its own, as before: still usable.
-    if let Err(error) = publish(&marker(), generation()) {
-        sunrise_launcher::elog!("Could not mark the launcher as running without a window: {error}");
-    }
+    mark();
 }
 
-/// Closes the launcher's window, as its X would: for a close the player asked for while a profile
-/// was being deleted.
+/// Closes the launcher's window, as its X would: for a close the player asked for while a profile was being deleted.
 pub(crate) fn close_windows(cx: &mut App) {
     for window in cx.windows() {
         let _ = window.update(cx, |_, window, _| window.remove_window());
     }
 }
 
-/// Quit is under way: the windows it closes don't keep the launcher, and no marker stays.
+/// Quit is under way: the windows it closes don't keep the launcher, and none of its files stay.
 pub(crate) fn quitting(cx: &mut App) {
     if cx.has_global::<Main>() {
         let main = cx.global_mut::<Main>();
         main.quitting = true;
         main.windowless = false;
     }
-    forget_marker();
+    forget_own_files();
 }
 
-/// This launcher's marker goes: it quits (also by a way that skips [`quitting`], the Dock's Quit).
-pub(crate) fn forget_marker() {
-    let _ = std::fs::remove_file(marker());
+/// This launcher's files go as it quits (also by the Dock's Quit, which skips [`quitting`]): its marker, and answers no start took.
+pub(crate) fn forget_own_files() {
+    let data = backend::data_dir();
+    let _ = std::fs::remove_file(marker_in(&data, own_id()));
+    forget_answers(&data, own_id());
 }
 
 /// Whether a launcher is running without its window.
@@ -231,12 +243,12 @@ pub(crate) fn reopen_kept(cx: &mut App) {
     reopen(launcher, Vec::new(), cx);
 }
 
-/// Opens a window for `launcher`, then answers `requests` (second starts' request files). A
-/// window that doesn't open leaves the launcher as it was; those starts then open their own.
-fn reopen(launcher: Entity<Launcher>, requests: Vec<String>, cx: &mut App) {
+/// Opens a window for `launcher`, then answers `requests` and any published before its marker went. A window that doesn't open leaves it windowless.
+fn reopen(launcher: Entity<Launcher>, mut requests: Vec<String>, cx: &mut App) {
     if let Err(error) = super::window::open(cx, Some(launcher.clone())) {
         sunrise_launcher::elog!("Could not open the launcher's window again: {error}");
-        // A question stays held, asked again at the next try.
+        // Still windowless (claimed requests go unanswered, and those starts open their own): marked again, and a question is asked at the next try.
+        mark();
         launcher.update(cx, |launcher, _| {
             launcher.background.retry_at = Some(Instant::now() + RETRY_WAIT);
         });
@@ -245,11 +257,9 @@ fn reopen(launcher: Entity<Launcher>, requests: Vec<String>, cx: &mut App) {
     if cx.has_global::<Main>() {
         cx.global_mut::<Main>().windowless = false;
     }
-    forget_marker();
     let data = backend::data_dir();
-    for request in requests {
-        let _ = publish(&data.join(format!("{request}{SHOWN}")), "");
-    }
+    requests.extend(retire(&data, own_id()));
+    answer(&data, &requests);
     cx.activate(true);
     launcher.update(cx, |launcher, cx| {
         launcher.background.ask_player = false;
@@ -258,13 +268,18 @@ fn reopen(launcher: Entity<Launcher>, requests: Vec<String>, cx: &mut App) {
     });
 }
 
-/// The second starts' requests to launcher `pid` of `generation`, claimed: their file names. A
-/// request is claimed by removing it, so each is answered once, and never another's.
-fn claim_requests(data: &Path, pid: u32, generation: &str) -> Vec<String> {
+/// The launcher with ID `id` stops being windowless: its marker goes first, then it claims the requests published before that.
+fn retire(data: &Path, id: &str) -> Vec<String> {
+    let _ = std::fs::remove_file(marker_in(data, id));
+    claim_requests(data, id)
+}
+
+/// The requests to launcher `id`, claimed by removing them: each is claimed once, or withdrawn by its start, never both.
+fn claim_requests(data: &Path, id: &str) -> Vec<String> {
     let Ok(entries) = std::fs::read_dir(data) else {
         return Vec::new();
     };
-    let prefix = requests_for(pid, generation);
+    let prefix = requests_for(id);
     entries
         .flatten()
         .filter_map(|entry| entry.file_name().into_string().ok())
@@ -273,84 +288,121 @@ fn claim_requests(data: &Path, pid: u32, generation: &str) -> Vec<String> {
         .collect()
 }
 
-/// At a start, before any window: a launcher of this data folder running without its window is
-/// asked to show it, and this start ends once that window is up. False when there is none, or
-/// none answers in time (then this start opens its own launcher).
+/// Tells the starts behind `requests` that the window is up.
+fn answer(data: &Path, requests: &[String]) {
+    for request in requests {
+        let _ = publish(&data.join(format!("{request}{SHOWN}")), "");
+    }
+}
+
+/// Removes launcher `id`'s answers still there: written after their start gave up. Only the launcher that wrote them does.
+fn forget_answers(data: &Path, id: &str) {
+    let Ok(entries) = std::fs::read_dir(data) else {
+        return;
+    };
+    let prefix = requests_for(id);
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        if name
+            .to_str()
+            .is_some_and(|name| name.starts_with(&prefix) && name.ends_with(SHOWN))
+        {
+            let _ = std::fs::remove_file(entry.path());
+        }
+    }
+}
+
+/// At a start, before any window: a launcher of this data folder without its window is asked to show it, and this start ends once it's up.
+/// False when there is none, or none answers in time: then this start opens its own launcher.
 pub(crate) fn hand_over_to_windowless() -> bool {
     hand_over_in(
         &backend::data_dir(),
         &unique(),
         backend::process_alive,
-        (TAKE_WAIT, SHOW_WAIT),
+        WAITS,
+        &mut || std::thread::sleep(POLL),
     )
 }
 
-/// `waits`: for a request to be taken, then for the window to be up.
+/// `pause` runs before each look for the answer.
 fn hand_over_in(
     data: &Path,
     token: &str,
     alive: impl Fn(u32) -> bool,
-    waits: (Duration, Duration),
+    waits: Waits,
+    pause: &mut impl FnMut(),
 ) -> bool {
     let Ok(entries) = std::fs::read_dir(data) else {
         return false;
     };
-    let pids: Vec<u32> = entries
+    let owners: Vec<String> = entries
         .flatten()
-        .filter_map(|entry| {
-            entry
-                .file_name()
-                .to_str()?
-                .strip_prefix(MARKER)?
-                .parse()
-                .ok()
-        })
+        .filter_map(|entry| Some(entry.file_name().to_str()?.strip_prefix(MARKER)?.to_owned()))
+        .filter(|id| !id.ends_with(PART))
         .collect();
-    for pid in pids {
+    for owner in owners {
+        let Some(pid) = owner.split_once('-').and_then(|(pid, _)| pid.parse().ok()) else {
+            continue;
+        };
         if pid == std::process::id() {
             continue;
         }
         if !alive(pid) {
-            // Left by a launcher that ended without cleaning up (a crash, a kill).
-            let _ = std::fs::remove_file(marker_in(data, pid));
+            // Left by a launcher that ended without cleaning up (a crash, a kill); the ID names that launcher only, not a later one with its process ID.
+            let _ = std::fs::remove_file(marker_in(data, &owner));
             continue;
         }
-        let Ok(generation) = std::fs::read_to_string(marker_in(data, pid)) else {
-            continue;
-        };
-        let request = format!("{}{token}", requests_for(pid, &generation));
-        if ask_to_show(data, &request, waits) {
+        if ask_to_show(data, &owner, token, waits, pause) {
             return true;
         }
     }
     false
 }
 
-/// Publishes `request` and waits for its answer: true once the launcher says its window is up.
-fn ask_to_show(data: &Path, request: &str, (take_wait, show_wait): (Duration, Duration)) -> bool {
-    let (asked, answer) = (data.join(request), data.join(format!("{request}{SHOWN}")));
-    if publish(&asked, "").is_err() {
+/// Publishes this start's request to launcher `owner` and waits for its answer: true once its window is up.
+/// Withdrawing the request settles a race with the launcher leaving: either this start takes it back, or the launcher claimed it and answers.
+fn ask_to_show(
+    data: &Path,
+    owner: &str,
+    token: &str,
+    waits: Waits,
+    pause: &mut impl FnMut(),
+) -> bool {
+    let request = data.join(format!("{}{token}", requests_for(owner)));
+    let answer = data.join(format!("{}{token}{SHOWN}", requests_for(owner)));
+    if publish(&request, "").is_err() {
         return false;
     }
-    let started = Instant::now();
-    loop {
+    let mut claimed_at = None;
+    for poll in 0..=waits.take + waits.show {
+        pause();
         if std::fs::remove_file(&answer).is_ok() {
             return true;
         }
-        let taken = !asked.exists();
-        let wait = if taken {
-            take_wait + show_wait
-        } else {
-            take_wait
-        };
-        if started.elapsed() > wait {
-            break;
+        if let Some(at) = claimed_at {
+            if poll - at >= waits.show {
+                break;
+            }
+            continue;
         }
-        std::thread::sleep(Duration::from_millis(40));
+        if !request.exists() {
+            claimed_at = Some(poll);
+            continue;
+        }
+        let left = !marker_in(data, owner).exists();
+        if !left && poll < waits.take {
+            continue;
+        }
+        if std::fs::remove_file(&request).is_ok() {
+            if !left {
+                // Never claimed: the launcher hangs, or its process ID now belongs to another program.
+                let _ = std::fs::remove_file(marker_in(data, owner));
+            }
+            return false;
+        }
+        claimed_at = Some(poll);
     }
-    // No answer: the request is this start's alone, so it goes, with an answer that came late.
-    let _ = std::fs::remove_file(&asked);
-    let _ = std::fs::remove_file(&answer);
+    // Claimed, but its window didn't come up in time. A late answer is the launcher's to clean up.
     false
 }
 

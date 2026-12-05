@@ -146,7 +146,7 @@ fn run_launcher() {
         // The profile mover records its recovery location before touching the profile.
         cx.on_app_quit(|_| {
             sunrise_launcher::process::owned::stop_all();
-            crate::app::background::forget_marker();
+            crate::app::background::forget_own_files();
             async {}
         })
         .detach();
