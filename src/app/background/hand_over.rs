@@ -120,8 +120,7 @@ pub(super) fn commit(data: &Path, owner: &str) -> Vec<String> {
     move_requests(data, requests_in(data, owner, ""), "", COMMITTED)
 }
 
-/// The owner's window is up: answers the `committed` requests their starts haven't revoked and those that came meanwhile, then stops taking requests, and says how many it answered.
-/// With none answered and only requests having asked for the window (`requests_only`), it keeps taking them: it goes back to running without the window.
+/// The owner's window is up: answers the `committed` requests not revoked and those that came meanwhile, and says how many; with none answered and `requests_only`, it goes back to running windowless.
 pub(super) fn settle(
     data: &Path,
     owner: &str,

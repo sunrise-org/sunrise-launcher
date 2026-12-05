@@ -137,16 +137,16 @@ impl Launcher {
             return;
         }
         let data = backend::data_dir();
-        let ask = (self.background.ask_player || self.consents.waiting())
-            && self
-                .background
-                .retry_at
-                .is_none_or(|at| Instant::now() >= at);
+        let may_retry = self
+            .background
+            .retry_at
+            .is_none_or(|at| Instant::now() >= at);
+        let ask = (self.background.ask_player || self.consents.waiting()) && may_retry;
         let launcher = cx.entity();
         if ask || hand_over::has_pending(&data, own_id()) {
             cx.defer(move |cx| reopen(launcher, !ask, cx));
         } else if !self.keeps_running() {
-            if self.update_waits_on_player() && self.update_armed() {
+            if self.update_waits_on_player() && self.update_armed() && may_retry {
                 // The player's answer lets the update in: the window comes back to ask, and closing it then quits.
                 cx.defer(move |cx| reopen(launcher, false, cx));
             } else if hand_over::retire(&data, own_id()) {
