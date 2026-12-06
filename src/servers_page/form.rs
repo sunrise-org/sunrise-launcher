@@ -72,10 +72,6 @@ impl Launcher {
                         .text_size(px(13.))
                         .font_weight(FontWeight::MEDIUM)
                 })
-                // The friend field sits in its chip, on the chip's fill.
-                .when(matches!(f, Field::Players), |d| {
-                    d.h_full().px(px(14.)).bg(gpui::transparent_black())
-                })
                 // The server's command line: the field is the line's middle, on its fill, in mono.
                 .when(f == Field::Command, |d| {
                     d.h_full()
@@ -153,16 +149,19 @@ impl Launcher {
                         this.save_instance(cx)
                     }
                     Key::Enter => this.field_enter(f),
-                    // The hosted server's message and port save as they are typed, as every
+                    // The hosted server's name, message and port save as they are typed, as every
                     // other setting does.
-                    Key::Edited if matches!(f, Field::Motd | Field::Port) => this.save_as_typed(f),
+                    Key::Edited if matches!(f, Field::ServerName | Field::Motd | Field::Port) => {
+                        this.save_as_typed(f)
+                    }
                     Key::Escape if f == Field::NewGroup => this.close_new_group(),
                     Key::Escape => {
-                        this.servers.confirm_delete = false;
-                        if this.servers.create.is_some() {
-                            this.servers.create = None;
-                            this.servers.problem = None;
+                        // As Escape outside a field: the Create dialog's question or a
+                        // profile's worlds step back first, then the dialog closes.
+                        if this.ui.page == crate::frame::Page::Hosting {
+                            this.hosting_escape();
                         }
+                        this.servers.confirm_delete = false;
                         if this.ui.sheet == Some(crate::sheets::Sheet::LaunchOptions) {
                             this.close_sheet();
                         }
@@ -181,9 +180,7 @@ impl Launcher {
 
     pub(super) fn field_enter(&mut self, f: Field) {
         match f {
-            // The glass dialog's friend field adds the name typed.
-            Field::Players if self.theme.glass => self.add_create_friend(),
-            Field::Name | Field::Seed | Field::Players => self.create_server(),
+            Field::Name | Field::Seed => self.create_server(),
             Field::Command => {
                 let line = self.servers.text(Field::Command).take();
                 let line = line.trim().trim_start_matches('/').to_string();
@@ -210,7 +207,10 @@ impl Launcher {
             | Field::InstanceGroup
             | Field::ImportSearch
             | Field::DeleteServer
-            | Field::AccentHex => {}
+            | Field::AccentHex
+            | Field::ServerName
+            | Field::WorldSearch
+            | Field::ResetSeed => {}
             Field::PreLaunch | Field::Wrapper | Field::LaunchEnv | Field::PostExit => {
                 self.save_launch()
             }
@@ -229,6 +229,7 @@ impl Launcher {
                 }
             }
             Field::Port => self.save_port(),
+            Field::ServerName => self.rename_as_typed(),
             _ => {}
         }
     }
@@ -245,22 +246,30 @@ impl Launcher {
         }
     }
 
+    /// The name typed on Players goes on the list open there: the whitelist, the operators or
+    /// the bans. `sunrise-server` edits the running server, or its files while it is stopped.
     pub(super) fn add_player(&mut self) {
+        let Some(dir) = self.servers.open.clone() else {
+            return;
+        };
         let name = self.servers.value(Field::AddPlayer).trim().to_string();
-        let valid = (3..=16).contains(&name.len())
-            && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
-        if !valid {
-            self.servers.invalid = Some((
-                Field::AddPlayer,
-                "A Minecraft name has 3 to 16 letters, digits or underscores.",
-            ));
+        let tab = self.servers.players.tab;
+        let refused = if !super::dialog::valid_name(&name) {
+            Some(crate::i18n::tr_key(
+                "Minecraft names are 3 to 16 letters, digits or _.",
+            ))
+        } else if tab.lists(&dir, &name) {
+            Some(crate::i18n::tr_key("Already on the list."))
+        } else {
+            None
+        };
+        if let Some(why) = refused {
+            self.servers.invalid = Some((Field::AddPlayer, why));
             return;
         }
         self.servers.text(Field::AddPlayer).set(String::new());
-        self.server_command(
-            &trf("Letting {name} in", &[("name", &name)]),
-            vec!["whitelist".into(), "add".into(), name],
-        );
+        let (label, args) = tab.add(name);
+        self.server_command(label, args);
     }
 
     /// A player's face, from the default skin their UUID picks (the server knows no other).

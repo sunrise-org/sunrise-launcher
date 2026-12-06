@@ -122,7 +122,6 @@ impl Launcher {
             .px(px(SHELF_PAD))
             .pt(px(4.))
             .pb(px(24.))
-            .children(self.look_notices(cx))
             .child(self.skin_shelf(uuid, worn, skin, cx))
             .child(self.cape_shelf(cape, cx))
             .children(self.default_skins_group(uuid, skin, slim, cx))
@@ -153,7 +152,7 @@ impl Launcher {
                         "Sign in with the Microsoft account that owns Minecraft: Java Edition to choose its skin and cape.",
                     ),
                     Some(
-                        secondary("skins-sign-in", tr("Sign in with Microsoft"))
+                        crate::microsoft::microsoft_button("skins-sign-in", tr("Sign in with Microsoft"), self.theme.dark)
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                 this.sign_in_to_play();
                                 cx.notify();
@@ -327,9 +326,11 @@ impl Launcher {
             )
     }
 
-    /// What the last Save and the saved skins being written say, above the shelves: the progress
-    /// of writing, each line the Save said, and the question after the Trash refused a skin.
-    fn look_notices(&self, cx: &mut Context<Self>) -> Option<Div> {
+    /// What the last Save and the saved skins being written say, in the dock over the page's
+    /// foot (`frame::dock`): the progress of writing, each line the Save said, and the question
+    /// after the Trash refused a skin. Above the shelves they came and went with each Save and
+    /// moved the shelves.
+    pub(crate) fn look_notices(&self, cx: &mut Context<Self>) -> Option<Div> {
         let writing = (self.skins.disk_writes > 0)
             .then(|| progress(tr("Updating your saved skins…"), None, None));
         let ask = self.delete_ask(cx);
@@ -338,7 +339,6 @@ impl Launcher {
         }
         Some(
             div()
-                .pt(px(16.))
                 .flex()
                 .flex_col()
                 .gap(px(8.))

@@ -116,12 +116,18 @@ impl Launcher {
                     .flex()
                     .items_center()
                     .gap(px(8.))
-                    .child(div().flex_1().min_w_0().truncate().child(line))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .child(crate::selectable::selectable(line)),
+                    )
                     .children(meta.map(|meta| {
                         div()
                             .flex_none()
                             .text_color(rgb(palette().muted))
-                            .child(meta)
+                            .child(crate::selectable::selectable(meta))
                     })),
             )
             .child(crate::widgets::feedback::progress_bar(job.fraction))

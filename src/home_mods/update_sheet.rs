@@ -26,26 +26,8 @@ impl Launcher {
         let check = &self.mods_state.update_check;
         let mine = check.is_for(scope);
         if mine && check.is_checking() {
-            let ink = Hsla::from(gpui::rgb(crate::paint::palette().text));
-            let icon = crate::widgets::icons::line("refresh", 18., ink);
-            let spinning = if crate::motion::still() {
-                icon.into_any_element()
-            } else {
-                icon.with_animation(
-                    "home-mods-check-spin",
-                    crate::motion::endless(
-                        gpui::Animation::new(Duration::from_millis(900)).repeat(),
-                    ),
-                    |icon, t| {
-                        icon.with_transformation(gpui::Transformation::rotate(gpui::radians(
-                            t * std::f32::consts::TAU,
-                        )))
-                    },
-                )
-                .into_any_element()
-            };
-            return icon_only(id, look.disabled(true))
-                .child(spinning)
+            // The ring turns in the icon's place; it takes no click meanwhile.
+            return icon_only(id, look.icon("refresh").working(true))
                 .tooltip(crate::widgets::tooltip::tip(tr("Checking…")));
         }
         if check.is_checking() {

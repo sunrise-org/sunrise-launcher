@@ -46,17 +46,6 @@ pub(crate) fn scrolls(key: &'static str) -> gpui::ScrollHandle {
     })
 }
 
-/// The handle the last frame drew the page called `key` with, if it drew that page. Read
-/// between frames: unlike [`scrolls`], it doesn't keep the page's handle for the next one.
-pub(crate) fn drawn_scroll(key: &'static str) -> Option<gpui::ScrollHandle> {
-    SCROLLS.with_borrow(|s| {
-        s.live
-            .iter()
-            .find(|(live, _)| *live == key)
-            .map(|(_, handle)| handle.clone())
-    })
-}
-
 /// Where the frame being drawn has so far put the focused control, for a list that keeps the
 /// row it is in built (`cull`).
 pub(crate) fn focused_bounds() -> Option<Bounds<gpui::Pixels>> {

@@ -66,12 +66,7 @@ impl Launcher {
                 cx.notify();
             },
         ));
-        let header = div()
-            .flex()
-            .flex_col()
-            .gap(px(14.))
-            .child(back)
-            .children(self.strip(cx));
+        let header = div().flex().flex_col().gap(px(14.)).child(back);
         let found = state.collection.as_ref().and_then(|open| {
             let catalogue = state.catalogue.as_ref()?;
             let collection = catalogue

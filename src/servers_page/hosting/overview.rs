@@ -1,8 +1,89 @@
-//! The server page's Overview: its facts as flat rows (the address to share, the players, the
-//! tick rate, tick time and memory), who is online now, sharing it over Tailscale, and its
-//! console.
-use super::widgets::*;
+//! The server page's Overview: the address to share (`status.rs`), who is online now
+//! (`overview/players.rs`) and the server's facts (version, world, uptime, tick rate and memory).
+//! The console is its own section (`console.rs`).
 use super::*;
+
+mod players;
+
+/// How wide the name column of the Server card is.
+const FACT_NAME_W: f32 = 96.;
+
+/// One of the Overview's cards: its title, with `aside` at the right of it (the players' count),
+/// over what the caller adds.
+pub(super) fn pane(title: impl Into<SharedString>, aside: Option<String>) -> Div {
+    let p = palette();
+    div()
+        .flex()
+        .flex_col()
+        .min_w_0()
+        .px(px(18.))
+        .pt(px(4.))
+        .pb(px(14.))
+        .rounded(tokens::r(tokens::R_PANEL))
+        .border_1()
+        .border_color(palette().rule())
+        .bg(palette().card())
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .justify_between()
+                .h(px(46.))
+                .child(
+                    div()
+                        .text_size(px(tokens::LEAD))
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child(crate::selectable::selectable(title.into())),
+                )
+                .children(aside.map(|aside| {
+                    div()
+                        .text_size(px(tokens::LABEL))
+                        .text_color(rgb(p.muted))
+                        .child(crate::selectable::selectable(aside))
+                })),
+        )
+}
+
+/// A text link in a line of the Overview, which runs `action` and redraws.
+pub(super) fn text_link(
+    id: &'static str,
+    text: impl Into<SharedString>,
+    cx: &mut Context<Launcher>,
+    action: impl Fn(&mut Launcher) + 'static,
+) -> Stateful<Div> {
+    crate::widgets::button::link(id, text)
+        .text_size(px(tokens::LABEL))
+        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+            action(this);
+            cx.notify();
+        }))
+}
+
+/// One fact of the Server card: its name in the muted column, its value beside it.
+fn server_fact(name: &'static str, value: String) -> Div {
+    let p = palette();
+    div()
+        .flex()
+        .items_center()
+        .gap(px(12.))
+        .min_h(px(42.))
+        .border_t_1()
+        .border_color(rgb(p.divider))
+        .text_size(px(tokens::LABEL))
+        .child(
+            div()
+                .flex_none()
+                .w(px(FACT_NAME_W))
+                .text_color(rgb(p.muted))
+                .child(crate::selectable::selectable(tr(name))),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(crate::selectable::selectable(value)),
+        )
+}
 
 impl Launcher {
     pub(super) fn host_overview(
@@ -11,28 +92,57 @@ impl Launcher {
         status: &Status,
         cx: &mut Context<Self>,
     ) -> Div {
-        let name_width = if self.host_compact() { 140. } else { 200. };
         let (listener, saved) = self.servers.share_address(status);
-        let (mut facts, notes) = self.host_address_rows(listener, saved, status, name_width, cx);
+        let address = self.host_address_card(listener, saved, status, cx);
+        // Tailscale's own panel stands under the addresses: how to set it up, or once it runs,
+        // inviting a friend and who on the tailnet may reach the server (its address is the
+        // card's own row, not the panel's).
+        let tailscale = listener
+            .is_some_and(|address| !address.ip().is_loopback())
+            .then(|| self.hosting_share(listener, cx));
+        let players = self.host_players_online(dir, status, cx);
+        let server = self.host_server_card(dir, status, cx);
+        let compact = self.host_compact();
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(16.))
+            .children(address)
+            .children(tailscale)
+            .child(
+                div()
+                    .flex()
+                    .gap(px(16.))
+                    .map(|d| match compact {
+                        true => d.flex_col(),
+                        false => d.items_start(),
+                    })
+                    .child(players.when(!compact, |d| d.flex_grow(1.6).flex_basis(px(0.))))
+                    .child(server.when(!compact, |d| d.flex_grow(1.).flex_basis(px(0.)))),
+            )
+    }
+
+    /// "Server": the build it runs, its world, and while it runs its uptime, tick rate, tick
+    /// time and memory (a dash while it is stopped).
+    fn host_server_card(&mut self, dir: &Path, status: &Status, cx: &mut Context<Self>) -> Div {
         let on = status.running();
         let dash = || "–".to_string();
-        let players = if on {
-            trf(
-                "{online} of {max}",
-                &[
-                    (
-                        "online",
-                        &crate::join::group_digits(status.players.len() as u64),
-                    ),
-                    (
-                        "max",
-                        &crate::join::group_digits(status.max_players.unwrap_or(0)),
-                    ),
-                ],
-            )
-        } else {
-            dash()
-        };
+        let version = status
+            .release
+            .clone()
+            .or_else(|| {
+                self.servers
+                    .update
+                    .as_ref()
+                    .and_then(|u| u["installed"].as_str().map(str::to_string))
+            })
+            .or_else(servers::runtime_release)
+            .map_or_else(dash, |release| crate::sheets::build_name(&release));
+        // Named as the World section names it; its folder until the world's files are read.
+        let world = self
+            .host_world_name(dir, cx)
+            .unwrap_or_else(|| self.host_world_folder(dir).0);
+        let up = status.uptime.filter(|_| on).map_or_else(dash, uptime);
         let tps = status
             .tps
             .filter(|_| on)
@@ -46,53 +156,26 @@ impl Launcher {
                 &[("value", &format!("{:.1}", b as f64 / 1e9))],
             )
         });
-        for (name, value) in [
-            (crate::i18n::tr_key("Players"), players),
-            (crate::i18n::tr_key("TPS of 20"), tps),
+        let facts = [
+            (crate::i18n::tr_key("Version"), version),
+            (crate::i18n::tr_key("World"), world),
+            (crate::i18n::tr_key("Uptime"), up),
+            (crate::i18n::tr_key("TPS"), tps),
             (crate::i18n::tr_key("Tick time"), tick),
             (crate::i18n::tr_key("Memory"), memory),
-        ] {
-            facts.push(fact(tr(name), value, name_width));
-        }
-        let online = self.host_online_now(dir, status);
-        let sharing = self.hosting_share(listener, cx);
-        let console = self.host_console(on, cx);
-        div()
-            .flex()
-            .flex_col()
-            .children(facts)
-            .child(notes)
-            .child(sub_head(tr("Online now")))
-            .child(online)
-            .child(div().pt(px(24.)).child(sharing))
-            .child(div().pt(px(6.)).child(console))
+        ];
+        pane(tr("Server"), None)
+            .pb(px(4.))
+            .children(facts.map(|(name, value)| server_fact(name, value)))
     }
 
-    /// Who is playing now: each player's face, name, and whether they are an operator and their
-    /// ping, on hairline rows. Kicking, banning and operators are on Players.
-    fn host_online_now(&mut self, dir: &Path, status: &Status) -> Div {
-        if status.players.is_empty() {
-            return flat_note(tr(if status.running() {
-                "Nobody is playing right now."
-            } else {
-                "The server is stopped."
-            }));
+    /// The world's folder as `server.toml` names it, and whether the server has made it yet.
+    fn host_world_folder(&self, dir: &Path) -> (String, bool) {
+        let mut folder = self.servers.shown("world", "name");
+        if folder.trim().is_empty() {
+            folder = "world".to_string();
         }
-        let ops = servers::names(dir, "ops.json");
-        let mut list = Vec::new();
-        for p in status.players.clone() {
-            let op = ops.iter().any(|o| o.eq_ignore_ascii_case(&p.name));
-            let ping = p
-                .ping
-                .map(|ms| trf("{ms} ms ping", &[("ms", &ms.to_string())]));
-            let about = match (op, ping) {
-                (true, Some(ping)) => Some(trf("Operator · {ping}", &[("ping", &ping)])),
-                (true, None) => Some(tr("Operator").to_string()),
-                (false, ping) => ping,
-            };
-            let face = self.head(&p.uuid, 32.);
-            list.push(Self::host_person(p.name, about, face, div()));
-        }
-        rows(list)
+        let made = dir.join(&folder).is_dir();
+        (folder, made)
     }
 }

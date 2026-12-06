@@ -1,6 +1,6 @@
-//! Hosting's "Friends over the internet" in the new look: Tailscale on this computer, the address
-//! friends type, inviting one of them to this computer, and keeping shared friends to the
-//! server's port. Every action is `internet.rs`'s own; only the drawing is new.
+//! Hosting's "Friends over the internet" in the new look: Tailscale on this computer, inviting a
+//! friend to this computer, and keeping shared friends to the server's port. The address friends
+//! type is the Overview's "Address to share" card's (`servers_page/hosting/status.rs`). Every action is `internet.rs`'s own; only the drawing is new.
 use super::*;
 use crate::paint::palette;
 use crate::settings::hint;
@@ -55,10 +55,11 @@ impl Launcher {
         }
     }
 
-    fn share_copy(&self, id: &'static str, text: String, _cx: &mut Context<Self>) -> Stateful<Div> {
+    /// Copy link, for an invitation's link.
+    fn share_copy(&self, id: &'static str, text: String) -> Stateful<Div> {
         crate::widgets::copies::copy_words(
             id,
-            tr("Copy").into(),
+            tr("Copy link").into(),
             text,
             crate::widgets::button::Look::new(
                 crate::widgets::button::Style::Secondary,
@@ -109,7 +110,9 @@ impl Launcher {
                     .text_size(px(tokens::CAPTION))
                     .font_weight(FontWeight::SEMIBOLD)
                     .text_color(rgb(palette().muted))
-                    .child(tr("Friends over the internet · Tailscale").to_uppercase()),
+                    .child(crate::selectable::selectable(
+                        tr("Friends over the internet · Tailscale").to_uppercase(),
+                    )),
             );
         let check = self.share_button("share-check", tr("Check again"), true, cx, |this, _| {
             this.internet_refresh()
@@ -125,7 +128,7 @@ impl Launcher {
                         "Tailscale lets friends anywhere join without opening your router to the internet. It's free: install it, sign in, then invite them here.",
                     )))
                     .child(actions(
-                        link("share-install", "Install Tailscale", tailscale::install_url()),
+                        link("share-install", crate::i18n::tr_key("Install Tailscale"), tailscale::install_url()),
                         check,
                     ));
             }
@@ -190,50 +193,17 @@ impl Launcher {
             })
             .map(|address| address.port());
         let ip = ip.map(|ip| ip.to_string()).unwrap_or_default();
-        if let Some(port) = port {
-            let address = node.address(port);
-            let typed = tr("Friends type it in Multiplayer, Add Server, once this computer is shared with them and Tailscale runs on theirs.");
-            panel = panel
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap(px(12.))
-                        .child(
-                            div()
-                                .flex_1()
-                                .min_w_0()
-                                .font_family(theme::MONO)
-                                .text_size(px(tokens::HEADING))
-                                // A long name breaks after a dot, never inside a word: a zero-width
-                                // space after each dot is a place it may wrap. Copy takes the plain one.
-                                .child(address.replace('.', ".\u{200B}")),
-                        )
-                        .child(self.share_copy("share-copy", address, cx)),
-                )
-                .child(hint(if node.magic_dns && !ip.is_empty() {
-                    let ip_port = if port == 25565 {
-                        ip.clone()
-                    } else {
-                        format!("{ip}:{port}")
-                    };
-                    trf(
-                        "Or {address}. {typed}",
-                        &[("address", &ip_port), ("typed", typed)],
-                    )
-                } else {
-                    typed.to_string()
-                }));
-        } else {
+        // The Tailscale address itself stands in the "Address to share" card above, with its own
+        // Copy address, so the panel doesn't say it again.
+        if port.is_none() {
             self.internet.confirm_limit = false;
-            panel = panel.child(hint(tr("No game address is available through Tailscale.")));
         }
         panel = panel
             .child(div().h(px(1.)).bg(palette().rule()))
             .child(
                 div()
                     .font_weight(FontWeight::SEMIBOLD)
-                    .child(tr("Invite a friend")),
+                    .child(crate::selectable::selectable(tr("Invite a friend"))),
             )
             .child(self.share_invite(&ip, port, cx))
             .child(hint(tr(
@@ -296,7 +266,12 @@ impl Launcher {
                     this.save_token()
                 })
                 .h(px(tokens::FIELD));
-            let keys = link("share-keys", "Make a token", tailscale::KEYS).h(px(tokens::FIELD));
+            let keys = link(
+                "share-keys",
+                crate::i18n::tr_key("Make a token"),
+                tailscale::KEYS,
+            )
+            .h(px(tokens::FIELD));
             return d
                 .child(
                     div()
@@ -385,9 +360,9 @@ impl Launcher {
                             .text_ellipsis()
                             .font_family(theme::MONO)
                             .text_size(px(12.))
-                            .child(fresh.url.clone()),
+                            .child(crate::selectable::selectable(fresh.url.clone())),
                     )
-                    .child(self.share_copy("share-fresh-copy", fresh.url, cx)),
+                    .child(self.share_copy("share-fresh-copy", fresh.url)),
             );
         }
         match self.internet.invites.clone() {
@@ -438,7 +413,11 @@ impl Launcher {
                                     .flex()
                                     .flex_col()
                                     .gap(px(2.))
-                                    .child(div().font_weight(FontWeight::SEMIBOLD).child(who))
+                                    .child(
+                                        div()
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .child(crate::selectable::selectable(who)),
+                                    )
                                     .child(hint(trf("Made {date}", &[("date", &date)]))),
                             )
                             .child(withdraw),
@@ -564,17 +543,16 @@ impl Launcher {
                         )))
                         .child(crate::code_box::code_box(
                             "share-acl-snippet",
-                            vec![snippet.clone().into()],
+                            vec![snippet.into()],
                             None,
                         ))
                         .child(
                             div()
                                 .flex()
                                 .gap(px(6.))
-                                .child(self.share_copy("share-snippet-copy", snippet, cx))
                                 .child(link(
                                     "share-acls",
-                                    "Open access controls",
+                                    crate::i18n::tr_key("Open access controls"),
                                     tailscale::ACCESS,
                                 )),
                         )

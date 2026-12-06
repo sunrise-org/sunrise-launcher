@@ -4,8 +4,7 @@ use super::*;
 use crate::join::{featured, glides, hidden, section, twin_shown, Featured};
 use crate::widgets::button::{icon_only, Look, Size, Style};
 use crate::widgets::glide::{arrive, glide};
-use gpui::{AnimationExt, Hsla};
-use std::{rc::Rc, sync::Arc, time::Duration};
+use std::{rc::Rc, sync::Arc};
 use sunrise_launcher::server_list::Server;
 
 /// Host a server's icon, beside its label or alone in a narrow tab row.
@@ -122,8 +121,8 @@ impl Launcher {
     }
 
     /// Refresh, an icon beside the search field as Check for updates is on the Mods tab: it asks
-    /// every server again, and its icon turns while an answer is still on its way (still under
-    /// reduced motion).
+    /// every server again, and the working ring turns in its icon's place while an answer is
+    /// still on its way (still under reduced motion).
     pub(super) fn servers_refresh_button(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
         let look = Look::new(Style::Secondary, Size::Medium);
         let asking = self
@@ -132,26 +131,8 @@ impl Launcher {
             .values()
             .any(|reach| *reach == crate::multiplayer_page::Reach::Asking);
         if asking {
-            let ink = Hsla::from(gpui::rgb(crate::paint::palette().text));
-            let icon = crate::widgets::icons::line("refresh", 18., ink);
-            let spinning = if crate::motion::still() {
-                icon.into_any_element()
-            } else {
-                icon.with_animation(
-                    "home-servers-refresh-spin",
-                    crate::motion::endless(
-                        gpui::Animation::new(Duration::from_millis(900)).repeat(),
-                    ),
-                    |icon, t| {
-                        icon.with_transformation(gpui::Transformation::rotate(gpui::radians(
-                            t * std::f32::consts::TAU,
-                        )))
-                    },
-                )
-                .into_any_element()
-            };
-            return icon_only("home-servers-refresh", look.disabled(true))
-                .child(spinning)
+            // The ring turns in the icon's place; it takes no click meanwhile.
+            return icon_only("home-servers-refresh", look.icon("refresh").working(true))
                 .tooltip(crate::widgets::tooltip::tip(tr("Refreshing…")));
         }
         icon_only("home-servers-refresh", look.icon("refresh"))

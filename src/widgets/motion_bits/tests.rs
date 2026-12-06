@@ -1,5 +1,4 @@
 use super::*;
-use crate::widgets::copies::copy_key;
 
 #[test]
 fn a_chevron_turns_only_when_its_menu_opens_or_closes() {
@@ -18,8 +17,8 @@ fn a_chevron_turns_only_when_its_menu_opens_or_closes() {
 }
 
 #[test]
-fn a_copy_is_counted_under_its_text() {
-    assert_eq!(copy_key("copy", "one"), copy_key("copy", "one"));
-    assert_ne!(copy_key("copy", "one"), copy_key("copy", "two"));
-    assert_ne!(copy_key("copy", "one"), copy_key("other", "one"));
+fn the_working_ring_keeps_a_readable_stroke_at_every_size() {
+    assert_eq!(ring_stroke(16.), 2.);
+    assert_eq!(ring_stroke(8.), 1.5);
+    assert_eq!(ring_stroke(40.), 2.5);
 }

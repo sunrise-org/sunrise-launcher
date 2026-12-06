@@ -6,6 +6,7 @@
 //! (its squares, places and colours as they are there), never recoloured or reshaped; see
 //! THIRD_PARTY_NOTICES.md. Square corners, as Microsoft's own: not the launcher's cut plates.
 use super::*;
+use crate::widgets::focus::Reach;
 
 /// The symbol's squares in its 21-pixel box: left, top, colour.
 const SQUARES: [(f32, f32, u32); 4] = [
@@ -32,7 +33,7 @@ pub(super) fn symbol() -> Div {
 }
 
 /// The symbol at `size` pixels square (the glass top bar's button draws it at 16).
-pub(super) fn logo(size: f32) -> Div {
+pub(crate) fn logo(size: f32) -> Div {
     let u = size / 21.;
     div()
         .relative()
@@ -107,4 +108,44 @@ pub(super) fn use_different_account(uri: &str, cx: &mut App) {
         cx.update(|cx| cx.open_url(&uri));
     })
     .detach();
+}
+/// Microsoft's sign-in button at a control's height (Settings › Account, Skins): its four-square logo (the one the
+/// top bar draws, `microsoft::logo`) before `label`, in Microsoft's dark or light colours.
+pub(crate) fn microsoft_button(
+    id: &'static str,
+    label: impl Into<SharedString>,
+    dark: bool,
+) -> Stateful<Div> {
+    let (fill, ink, border) = if dark {
+        (0x2f2f2f, 0xffffff, 0x2f2f2f)
+    } else {
+        (0xffffff, 0x5e5e5e, 0x8c8c8c)
+    };
+    div()
+        .id(id)
+        .reach()
+        .tab_index(0)
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(10.))
+        .h(px(tokens::CONTROL))
+        .px(px(12.))
+        .rounded(tokens::r(tokens::R_CONTROL))
+        .border_1()
+        .border_color(gpui::rgb(border))
+        .bg(gpui::rgb(fill))
+        .text_size(px(tokens::BODY))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(gpui::rgb(ink))
+        .whitespace_nowrap()
+        .cursor_pointer()
+        .hover(|s| s.opacity(0.9))
+        .focus_visible(|s| {
+            s.shadow(crate::widgets::focus::focus_ring(
+                crate::paint::palette().focus,
+            ))
+        })
+        .child(logo(16.))
+        .child(label.into())
 }

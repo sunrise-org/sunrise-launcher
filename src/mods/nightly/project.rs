@@ -285,28 +285,23 @@ impl Launcher {
                     .then(|| retry("nightly-refresh-catalogue", cx)),
             )
             .children(failure_panel);
-        let header = div()
-            .flex()
-            .flex_col()
-            .gap(px(14.))
-            .child(
-                back(if from == Page::Home {
-                    tr("Home")
+        let header = div().flex().flex_col().gap(px(14.)).child(
+            back(if from == Page::Home {
+                tr("Home")
+            } else {
+                tr("Discover")
+            })
+            .on_click(cx.listener(move |this, _, _, cx| {
+                if from == Page::Home {
+                    this.mods_state.nightly.open = None;
+                    this.mods_state.open = None;
+                    this.leave_details_to(from);
                 } else {
-                    tr("Discover")
-                })
-                .on_click(cx.listener(move |this, _, _, cx| {
-                    if from == Page::Home {
-                        this.mods_state.nightly.open = None;
-                        this.mods_state.open = None;
-                        this.leave_details_to(from);
-                    } else {
-                        this.choose_view(from);
-                    }
-                    cx.notify();
-                })),
-            )
-            .children(self.strip(cx));
+                    this.choose_view(from);
+                }
+                cx.notify();
+            })),
+        );
         self.project_layout(
             "project",
             crate::mods::project::Layout {
@@ -368,10 +363,14 @@ impl Launcher {
                         .flex()
                         .justify_end()
                         .gap(px(8.))
-                        .child(crate::widgets::motion_bits::copy_button(
+                        .child(crate::widgets::copies::copy_words(
                             "nightly-log-copy",
-                            tr("Copy log"),
+                            tr("Copy log").into(),
                             log,
+                            crate::widgets::button::Look::new(
+                                crate::widgets::button::Style::Secondary,
+                                crate::widgets::button::Size::Medium,
+                            ),
                         ))
                         .child(
                             secondary("nightly-log-close", tr("Close")).on_click(cx.listener(

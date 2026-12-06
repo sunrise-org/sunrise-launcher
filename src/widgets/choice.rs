@@ -1,6 +1,7 @@
 //! The segmented control: one choice among a few, drawn as one box split into segments. It is as
 //! tall as a button (`tokens::CONTROL`) and sets its words at a button's size, so it sits level
-//! with the buttons beside it.
+//! with the buttons beside it. The chosen segment is filled with a tint of the accent and set in
+//! semibold, so which one is on reads at a glance; given a width, the segments share it.
 use super::focus::{c, Reach};
 use super::*;
 use crate::paint::palette;
@@ -11,6 +12,9 @@ use std::rc::Rc;
 const SEGMENT_MIN_WIDTH: f32 = 72.;
 /// A segment's side padding: a button's.
 const PADDING: f32 = 14.;
+/// How strongly the accent tints the chosen segment: enough to stand out from the hover fill,
+/// light enough that the text on it keeps its contrast.
+const CHOSEN_TINT: f32 = 0.24;
 
 /// Where the arrow key `key` moves a choice from `at` among `len` choices: the one before for
 /// left and up, the one after for right and down, wrapping round. None for any other key, or
@@ -67,6 +71,7 @@ pub(crate) fn choices<P: Copy + PartialEq + 'static>(
             .id(SharedString::from(format!("{id}-{n}")))
             .h_full()
             .min_w(px(SEGMENT_MIN_WIDTH))
+            .flex_grow(1.)
             .px(px(PADDING))
             .flex()
             .items_center()
@@ -78,7 +83,9 @@ pub(crate) fn choices<P: Copy + PartialEq + 'static>(
             .when(n == 0, |d| d.rounded_tl(inner).rounded_bl(inner))
             .when(n == last, |d| d.rounded_tr(inner).rounded_br(inner));
         segment = if on {
-            segment.bg(c(p.selected))
+            segment
+                .bg(c(p.accent).opacity(CHOSEN_TINT))
+                .font_weight(FontWeight::SEMIBOLD)
         } else {
             segment.hover(|s| s.bg(c(palette().hover)))
         };

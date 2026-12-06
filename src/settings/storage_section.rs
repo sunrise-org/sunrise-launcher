@@ -194,7 +194,6 @@ impl Launcher {
             } else {
                 crate::sheets::horizon_import::progress_label(&running.progress)
             };
-            let fraction = crate::sheets::horizon_import::progress_fraction(&running.progress);
             let cancel_disabled = running.cancelling
                 || running.progress.step == sunrise_launcher::carry_over::Step::Finishing;
             let cancel_btn = button(
@@ -210,18 +209,13 @@ impl Launcher {
                     cx.notify();
                 }))
             };
-            return Some(group(vec![div()
-                .flex()
-                .flex_col()
-                .gap(px(8.))
-                .child(row(
-                    tr("Importing from Horizon"),
-                    status,
-                    div().child(cancel_btn),
-                ))
-                .child(crate::widgets::feedback::progress_bar(
-                    fraction.map(|(f, _)| f),
-                ))]));
+            // The same one row as before the import: its bar is the dock's (`status_strip`), so
+            // the rows under it stay where they were as the import starts and ends.
+            return Some(group(vec![row(
+                tr("Importing from Horizon"),
+                status,
+                div().child(cancel_btn),
+            )]));
         }
         let preview = self.ui.sheets.horizon_import.available.as_ref()?;
         let items = crate::sheets::horizon_import::preview_items(preview);

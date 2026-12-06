@@ -94,6 +94,7 @@ pub(crate) fn closes_on_outside_press(id: &str) -> bool {
         "alt-theme-dialog"
             | "host-create"
             | "host-rename-sheet"
+            | "host-world-reset-sheet"
             | "server-form"
             | "new-profile"
             | "group-name-sheet"

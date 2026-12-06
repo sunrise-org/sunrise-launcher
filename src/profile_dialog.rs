@@ -1,7 +1,7 @@
 //! Xmilon's preview and creation form, scoped to Sunrise profiles. Saving uses the same
 //! instance creation/copy transaction as the launcher; the dialog doesn't write game files.
 use super::*;
-use crate::widgets::button::{button, secondary, Look, Size, Style};
+use crate::widgets::button::{button, button_working, secondary, Look, Size, Style};
 use crate::{instances_page::InstanceDialog, paint::palette, servers_page::Field};
 use gpui::rgb;
 use instances::{Channel, Instance};
@@ -526,17 +526,24 @@ impl Launcher {
             })),
         )
         .child(
-            button(
+            // "Saving…" or "Creating…" turns in its place, at its width, while it works.
+            button_working(
                 "new-save",
-                match (editing, busy) {
-                    (true, true) => tr("Saving…"),
-                    (true, false) => tr("Save"),
-                    (false, true) => tr("Creating…"),
-                    (false, false) => tr("Create profile"),
+                if editing {
+                    tr("Save")
+                } else {
+                    tr("Create profile")
                 },
-                Look::new(Style::Primary, Size::Medium).disabled(!ready),
+                if editing {
+                    tr("Saving…")
+                } else {
+                    tr("Creating…")
+                },
+                Look::new(Style::Primary, Size::Medium)
+                    .working(busy)
+                    .disabled(!ready && !busy),
             )
-            .when_some(why_not.filter(|_| !ready), |d, why| {
+            .when_some(why_not.filter(|_| !ready && !busy), |d, why| {
                 d.tooltip(crate::widgets::tooltip::tip(why))
             })
             .when(ready, |d| {

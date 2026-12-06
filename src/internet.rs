@@ -82,6 +82,26 @@ impl Internet {
 }
 
 impl Launcher {
+    /// Whether Tailscale is on and signed in on this computer: None until it has been read.
+    pub(super) fn tailnet_running(&self) -> Option<bool> {
+        self.internet.state.as_ref().map(|state| match state {
+            State::Running(_) => true,
+            State::Missing | State::Off(_) | State::SignedOut { .. } => false,
+        })
+    }
+
+    /// What friends on the tailnet type to reach a server listening at `listener`: this
+    /// computer's MagicDNS name (or its Tailscale IP) and the port. None while Tailscale isn't
+    /// running, or when the server listens on an address Tailscale doesn't reach.
+    pub(super) fn tailnet_address(&self, listener: std::net::SocketAddr) -> Option<String> {
+        let node = self.internet.node()?;
+        let ip = node.ipv4()?.parse::<std::net::IpAddr>().ok()?;
+        let reached = listener.is_ipv4()
+            && !listener.ip().is_loopback()
+            && (listener.ip().is_unspecified() || listener.ip() == ip);
+        reached.then(|| node.address(listener.port()))
+    }
+
     /// What the background sent, and the next look at Tailscale while the panel shows.
     pub(super) fn internet_tick(&mut self, showing: bool) -> bool {
         let mut changed = false;

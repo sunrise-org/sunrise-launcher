@@ -116,8 +116,7 @@ impl Launcher {
                     this.details_go_back();
                     cx.notify();
                 })),
-            )
-            .children(self.strip(cx));
+            );
         let Some(open) = &self.mods_state.packs.open else {
             return project_frame()
                 .child(header)

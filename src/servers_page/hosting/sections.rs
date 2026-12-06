@@ -1,8 +1,7 @@
-//! The server page's sections down its left side (Overview, Players, Settings, Backups) and the
-//! open one's title with its actions, drawn as the profile page's are (`home::tabs`,
-//! `profile_sections` and `section_title`) so the two pages read as one family.
+//! The server page's sections down its left side (Overview, Console, Players, World, Settings,
+//! Backups), drawn as the profile page's are (`home::tabs` and `profile_sections`) so the two
+//! pages read as one family.
 use super::*;
-use crate::widgets::button::{button, Look, Size, Style};
 
 /// As wide as the profile's column of sections.
 const SECTIONS_WIDTH: f32 = 188.;
@@ -35,7 +34,7 @@ impl Launcher {
             let count = match tab {
                 Tab::Players => players,
                 Tab::Backups => backups,
-                Tab::Overview | Tab::Settings => None,
+                Tab::Overview | Tab::Console | Tab::World | Tab::Settings => None,
             };
             let this = cx.entity();
             column = column.child(
@@ -70,76 +69,12 @@ impl Launcher {
                                 this.servers.reset_public_lookup();
                             }
                             this.servers.tab = tab;
-                            this.servers.confirm_restore = None;
+                            this.servers.backup_ask = None;
                             cx.notify();
                         })
                     }),
             );
         }
         column
-    }
-
-    /// The open section's name (17 px, as the profile's), with its actions on the right: on the
-    /// Overview, the server's web panel (while it runs) and its folder.
-    pub(super) fn host_section_head(
-        &mut self,
-        dir: &Path,
-        status: &Status,
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let active = self.servers.tab;
-        let name = TABS
-            .iter()
-            .find(|(tab, _)| *tab == active)
-            .map_or("", |(_, name)| *name);
-        let actions = (active == Tab::Overview).then(|| {
-            let small = |icon: &'static str| Look::new(Style::Secondary, Size::Small).icon(icon);
-            let panel_dir = dir.to_path_buf();
-            let running = status.running();
-            let panel = button(
-                "host-panel",
-                tr("Web panel"),
-                small("link-01").disabled(!running),
-            )
-            .when(running, |b| {
-                b.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    match servers::Api::open(&panel_dir).map(|a| a.panel_link()) {
-                        Some(Ok(url)) => cx.open_url(&url),
-                        Some(Err(e)) => this.servers.problem = Some(Problem::plain(e)),
-                        None => {}
-                    }
-                    cx.notify();
-                }))
-            });
-            let folder = dir.to_path_buf();
-            let open = button("host-folder", tr("Open folder"), small("folder-01"))
-                .on_click(move |_, _, cx| crate::toast::open(cx, &folder));
-            div()
-                .flex_none()
-                .flex()
-                .items_center()
-                .gap(px(8.))
-                .child(panel)
-                .child(open)
-        });
-        div()
-            .flex()
-            .flex_none()
-            .h(px(52.))
-            .items_center()
-            .justify_between()
-            .gap(px(10.))
-            .child(
-                div()
-                    .id("host-section-title")
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .text_size(px(17.))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(palette().text))
-                    .child(crate::selectable::selectable(tr(name))),
-            )
-            .children(actions)
     }
 }

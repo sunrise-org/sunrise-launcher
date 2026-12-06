@@ -10,6 +10,12 @@ pub(super) fn bytes(n: u64) -> String {
     }
 }
 
+/// Whether the backup named `name` was made by hand (Back up now, or `backup` on the command
+/// line) rather than by the schedule or before a change.
+pub(super) fn made_by_hand(name: &str) -> bool {
+    name.trim_end_matches(".zip").ends_with("-manual")
+}
+
 /// A backup's date and kind from its name (`2026-10-19_11-28-57-manual.zip`, UTC), for people.
 pub(super) fn backup_label(b: &Backup) -> (String, String) {
     let stem = b.name.trim_end_matches(".zip");
@@ -23,6 +29,9 @@ pub(super) fn backup_label(b: &Backup) -> (String, String) {
         "auto" => tr("Automatic").to_string(),
         "manual" => tr("Made by hand").to_string(),
         "before-update" => tr("Before an update").to_string(),
+        // The World section's Reset and Replace keep the world they throw away.
+        "before-reset" => tr("Before reset").to_string(),
+        "before-replace" => tr("Before replacing").to_string(),
         // sunrise-server writes the tag with dashes (before-v2026-10-19-10).
         k if k.starts_with("before-v")
             && k[8..].chars().all(|c| c.is_ascii_digit() || c == '-') =>
@@ -48,3 +57,6 @@ pub(super) fn uptime(secs: u64) -> String {
         _ => format!("{} d {} h", secs / 86_400, secs / 3600 % 24),
     }
 }
+
+#[cfg(test)]
+mod tests;

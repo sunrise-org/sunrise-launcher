@@ -1,6 +1,7 @@
-//! The status strip, above the page on every tab: the work under way (`jobs`), each job in the
-//! same row (`list`), and, off Home, what went wrong with Play or waits on it, with its one
-//! action; Home's Play bar says that part itself.
+//! The status strip, in the dock over the page's foot on every tab (`frame::dock`): the work
+//! under way (`jobs`), each job in the same row (`list`), and, off Home, what went wrong with
+//! Play or waits on it, with its one action; Home's Play bar says that part itself. It floats
+//! over the page rather than sitting above it, so starting or stopping work never moves the page.
 //! It is not drawn at all while there is nothing to tell (`launch_state::View::strip`).
 use super::*;
 use crate::launch_state::{Act, Main, StripAct};
@@ -28,7 +29,12 @@ impl Launcher {
                         .rounded_full()
                         .bg(rgb(palette().warning)),
                 )
-                .child(div().flex_1().min_w_0().child(line))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .child(crate::selectable::selectable(line)),
+                )
                 .when(self.play_registry_notices.len() > 1, |d| {
                     d.child(secondary("play-registry-details", tr("Details…")).on_click(
                         cx.listener(|this, _, _, cx| {
@@ -48,8 +54,8 @@ impl Launcher {
         )
     }
 
-    /// The strip, for the frame to place above the page, as wide as it is given: the work under
-    /// way on every page, Home included, then (off Home) what failed or waits on Play.
+    /// The strip, for the dock over the page's foot, as wide as it is given: the work under way
+    /// on every page, Home included, then (off Home) what failed or waits on Play.
     pub(crate) fn status_strip(&mut self, cx: &mut Context<Self>) -> Option<Div> {
         let jobs = self.jobs();
         let said = self.said_strip(!jobs.is_empty(), cx);
@@ -96,7 +102,13 @@ impl Launcher {
                             .rounded_full()
                             .bg(rgb(palette().success)),
                     )
-                    .child(div().flex_1().min_w_0().truncate().child(said))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .child(crate::selectable::selectable(said)),
+                    )
             });
         };
         let held = !view.failed && act == StripAct::Act(Act::Resolve);
@@ -118,11 +130,17 @@ impl Launcher {
         let stopping_install = (act == StripAct::StopInstall && self.registry_install_stopping())
             || (matches!(act, StripAct::Stop(_)) && view.stopping);
         let line = if stopping_install {
-            div().truncate().child(tr("Stopping…")).into_any_element()
+            div()
+                .truncate()
+                .child(crate::selectable::selectable(tr("Stopping…")))
+                .into_any_element()
         } else {
             match self.build_line(cx).filter(|_| view.main == Main::Building) {
                 Some(build) => build.into_any_element(),
-                None => div().truncate().child(says).into_any_element(),
+                None => div()
+                    .truncate()
+                    .child(crate::selectable::selectable(says))
+                    .into_any_element(),
             }
         };
         let mark = if view.failed {
@@ -204,9 +222,9 @@ fn strip() -> Div {
     plate().flex().items_center().gap(px(12.))
 }
 
-/// The plate every strip is drawn on.
+/// The plate every strip is drawn on, lifted off the page it floats over.
 fn plate() -> Div {
-    div()
+    crate::frame::lift(div())
         .flex_none()
         .min_h(px(tokens::ACTION))
         .px(px(14.))

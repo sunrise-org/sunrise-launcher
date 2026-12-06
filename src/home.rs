@@ -284,7 +284,7 @@ impl Launcher {
     /// A world's picture, `side` points square: its own `icon.png` (64 pixels square, as the
     /// game takes it) at a whole multiple of its pixels, so it stays sharp; else `dirt.png` of
     /// the player's own game files; else a plain tile with the map glyph.
-    fn world_icon(&mut self, world: &World, side: f32) -> Div {
+    pub(crate) fn world_icon(&mut self, world: &World, side: f32) -> Div {
         let tile = div()
             .flex_none()
             .size(px(side))

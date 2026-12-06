@@ -143,7 +143,7 @@ impl Launcher {
             .tooltip(crate::widgets::tooltip::tip(tr("Open link")))
             .on_click(move |_, _, cx| cx.open_url(&open));
         let remove = match row.busy {
-            true => icon_only(id("home-logs-unshare"), small("delete-02").disabled(true))
+            true => icon_only(id("home-logs-unshare"), small("delete-02").working(true))
                 .tooltip(crate::widgets::tooltip::tip(tr("Deleting…"))),
             false => {
                 let gone = row.entry.id.clone();

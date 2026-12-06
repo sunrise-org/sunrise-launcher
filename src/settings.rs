@@ -594,6 +594,11 @@ impl Launcher {
             "pack-find" => crate::frame::Page::PackFind,
             "join" => return self.show_saved_servers(),
             "hosting" => crate::frame::Page::Hosting,
+            // `server:<name>:<section>` opens a hosted server on that section.
+            "server" => {
+                let (name, tab) = section.split_once(':').unwrap_or((section, ""));
+                return self.open_server_named(name, tab);
+            }
             "skins" => crate::frame::Page::Skins,
             "settings" => crate::frame::Page::Settings,
             _ => return,

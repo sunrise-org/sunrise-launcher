@@ -3,6 +3,9 @@
 
 use super::*;
 
+pub(super) mod pressed;
+use pressed::{Press, Pressed, Since};
+
 #[derive(Clone)]
 pub(super) struct SettingsBatch {
     pub(super) dir: PathBuf,
@@ -32,11 +35,19 @@ pub(super) struct SettingsOutcome {
 pub(super) enum HostDialog {
     /// The new name's field (its text is `Servers::rename`).
     Rename { dir: PathBuf, focus: FocusHandle },
-    /// The question before the server is moved to the trash.
+    /// The question before the server is moved to the trash, or taken off the list.
     Delete { dir: PathBuf, name: String },
+    /// The Minecraft EULA to accept before the server in `dir` starts: its `eula.txt` says no.
+    Eula { dir: PathBuf },
+    /// The question before the server in `dir`, on its way down, is made to stop.
+    ForceStop { dir: PathBuf },
+    /// The question before the world of the server in `dir` opens without the mods it was saved
+    /// with.
+    OpenWithoutMods { dir: PathBuf },
 }
 
-/// The "…" menu of the server in `dir`, hung from its button (window coordinates).
+/// The "…" menu of the server in `dir`, hung from its button (window coordinates). The open
+/// server's page has the header's menu; the list has each card's.
 pub(super) struct HostMenu {
     pub(super) dir: PathBuf,
     pub(super) button: gpui::Bounds<gpui::Pixels>,
@@ -62,6 +73,14 @@ pub(crate) struct Servers {
     pub(super) job_log: VecDeque<String>,
     /// The server the action under way is on, when the list started it (its card says so).
     pub(super) job_dir: Option<PathBuf>,
+    /// The server a start under way is for, and whether Stop was pressed while it started: the
+    /// start's failure is then what was asked for, not a problem.
+    pub(super) start_stop: Option<(PathBuf, std::sync::Arc<std::sync::atomic::AtomicBool>)>,
+    /// The power button last pressed, until the server shows it heard (see `pressed.rs`).
+    pub(super) pressed: Option<Pressed>,
+    /// What the job under way is about, when its button is one of many (the backup a restore
+    /// or a delete is for): that button works meanwhile.
+    pub(super) job_subject: Option<String>,
     pub(super) menu: Option<HostMenu>,
     pub(super) dialog: Option<HostDialog>,
     pub(super) rename: LineEdit,
@@ -77,7 +96,11 @@ pub(crate) struct Servers {
     /// A result stays with the server even when its page closes.
     pub(super) settings_outcomes: HashMap<PathBuf, SettingsOutcome>,
     pub(super) backups: Vec<Backup>,
-    pub(super) confirm_restore: Option<String>,
+    /// Each section's own state, reset as another server opens.
+    pub(super) console: hosting::ConsoleView,
+    pub(super) players: hosting::PlayersView,
+    pub(super) world: hosting::WorldView,
+    pub(super) backup_ask: Option<hosting::BackupAsk>,
     pub(super) confirm_delete: bool,
     pub(super) service: Option<bool>,
     pub(super) update: Option<Value>,
@@ -168,6 +191,9 @@ impl Servers {
             busy: None,
             job_log: VecDeque::new(),
             job_dir: None,
+            start_stop: None,
+            pressed: None,
+            job_subject: None,
             menu: None,
             dialog: None,
             rename: LineEdit::default(),
@@ -181,7 +207,10 @@ impl Servers {
             applying: None,
             settings_outcomes: HashMap::new(),
             backups: Vec::new(),
-            confirm_restore: None,
+            console: hosting::ConsoleView::default(),
+            players: hosting::PlayersView::default(),
+            world: hosting::WorldView::default(),
+            backup_ask: None,
             confirm_delete: false,
             service: None,
             update: None,
@@ -268,20 +297,28 @@ impl Servers {
             .iter()
             .chain(&self.queued)
             .any(|batch| self.open.as_ref() == Some(&batch.dir) && batch.changes_port());
+        // Where it listens once up, as its settings say.
+        let saved_address = || {
+            if saving_port {
+                return None;
+            }
+            let port = saved?;
+            let bind = match self.setting("server", "bind") {
+                None => "",
+                Some(value) => value.as_str()?,
+            };
+            let ip: std::net::IpAddr = if bind.is_empty() {
+                std::net::Ipv4Addr::UNSPECIFIED.into()
+            } else {
+                bind.parse().ok()?
+            };
+            Some(std::net::SocketAddr::new(ip.to_canonical(), port))
+        };
         let address = match status.phase.as_str() {
             "running" => status.listener,
-            "stopped" if !saving_port => saved.and_then(|port| {
-                let bind = match self.setting("server", "bind") {
-                    None => "",
-                    Some(value) => value.as_str()?,
-                };
-                let ip: std::net::IpAddr = if bind.is_empty() {
-                    std::net::Ipv4Addr::UNSPECIFIED.into()
-                } else {
-                    bind.parse().ok()?
-                };
-                Some(std::net::SocketAddr::new(ip.to_canonical(), port))
-            }),
+            "stopped" => saved_address(),
+            // On its way up or down: the address it is reached at once up.
+            "starting" | "restarting" | "stopping" => status.listener.or_else(saved_address),
             _ => None,
         };
         (address, saved)
@@ -439,6 +476,34 @@ impl Servers {
         true
     }
 
+    /// Whether the job under way is `label`'s, about `subject`.
+    pub(super) fn job_on(&self, label: &str, subject: &str) -> bool {
+        self.busy.as_deref() == Some(label) && self.job_subject.as_deref() == Some(subject)
+    }
+
+    /// Notes `press` on the server in `dir`: its button works until the server shows it heard.
+    pub(super) fn press(&mut self, dir: PathBuf, press: Press) {
+        let status = self.statuses.get(&dir);
+        let problem = self.problem.is_some();
+        self.pressed = Some(Pressed::new(dir, press, status, problem, Instant::now()));
+    }
+
+    /// The power button pressed on the server in `dir` that still works, if any. A press the
+    /// server has answered is let go.
+    pub(super) fn press_on(&mut self, dir: &Path) -> Option<Press> {
+        let pressed = self.pressed.as_ref().filter(|p| p.on(dir))?;
+        let since = Since {
+            status: self.statuses.get(dir),
+            job_running: self.busy.is_some(),
+            problem: self.problem.is_some(),
+        };
+        if pressed.settled(since, Instant::now()) {
+            self.pressed = None;
+            return None;
+        }
+        Some(pressed.press)
+    }
+
     pub(super) fn dismiss_problem(&mut self, settings_for: Option<&Path>) {
         if let Some(dir) = settings_for {
             if let Some(outcome) = self.settings_outcomes.get_mut(dir) {
@@ -478,9 +543,12 @@ impl Launcher {
     }
 
     /// The server's details came back without its settings: its sunrise-server predates
-    /// `config` (and `backups --json`).
+    /// `config` (and `backups --json`). Not when the server programs themselves are missing:
+    /// then nothing could be read, whatever the server's age.
     pub(super) fn older_sunrise(&self) -> bool {
-        self.servers.service.is_some() && self.servers.config.is_none()
+        self.servers.service.is_some()
+            && self.servers.config.is_none()
+            && servers::program().is_some()
     }
 }
 

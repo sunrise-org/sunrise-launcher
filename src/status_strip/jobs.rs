@@ -202,8 +202,12 @@ impl Launcher {
                     None => job,
                 }
             }
-            step => Job::new("start", what)
-                .step(step.map_or(Main::Starting, Main::Step).label().to_string()),
+            // What the game is doing now ("Downloading Java…"), when it says, else its step.
+            step => Job::new("start", what).step(
+                self.play_detail
+                    .clone()
+                    .unwrap_or_else(|| step.map_or(Main::Starting, Main::Step).label().to_string()),
+            ),
         }
     }
 
@@ -390,7 +394,13 @@ impl Launcher {
             });
         }
         if let Some((what, line)) = self.servers.job() {
-            let job = Job::new("server", what).show(JobAct::Go(Page::Hosting));
+            let job = Job::new("server", what);
+            // On Hosting the server is already in front of the player: no way there to offer.
+            let job = if self.ui.page == Page::Hosting {
+                job
+            } else {
+                job.show(JobAct::Go(Page::Hosting))
+            };
             jobs.push(match line {
                 Some(line) => job.step(line),
                 None => job,

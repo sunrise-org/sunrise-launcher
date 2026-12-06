@@ -1,54 +1,44 @@
-//! Where a new server's world comes from. The dialog opens on this choice, three cards (a new
-//! world, a copy of one of the player's worlds, or a world file); the form after it starts with
-//! what was chosen and what it needs: a seed, which world, or which file.
+//! Where a new server's world comes from. The dialog opens on this choice, three cards: a new
+//! world, a copy of one of the player's worlds, or a world file. Each opens its own screen.
 use super::*;
-use crate::sheets::title;
 use crate::widgets::start_card::start_card;
-use gpui::{AnyElement, ElementId};
-
-/// How tall the list of the player's worlds grows before it scrolls.
-const WORLDS_MAX_H: f32 = 232.;
 
 impl Launcher {
     /// The first step: the question and the three ways to start. One of my worlds is left out
     /// when there are none to copy.
     pub(super) fn create_start(&mut self, cx: &mut Context<Self>) -> Div {
-        let has_worlds = self
-            .servers
-            .create
-            .as_ref()
-            .is_some_and(|c| !c.worlds.is_empty());
-        let card = |start: Start, cx: &mut Context<Self>| {
-            let (id, icon, title, line) = match start {
-                Start::New => (
-                    "host-start-new",
-                    "burst",
-                    tr("New world"),
-                    tr("A fresh world from a seed"),
-                ),
-                Start::Copy => (
+        let has_worlds = self.servers.create.as_ref().is_some_and(|c| c.pick.any());
+        let card = |step: Step, cx: &mut Context<Self>| {
+            let (id, icon, title, line) = match step {
+                Step::Mine => (
                     "host-start-copy",
                     "folder-plain",
                     tr("One of my worlds"),
                     tr("A copy; yours stays as it is"),
                 ),
-                Start::Import => (
+                Step::File => (
                     "host-start-file",
                     "tray-upload",
                     tr("A world file"),
                     tr("A .zip, a world or a server folder"),
                 ),
+                Step::New | Step::Start => (
+                    "host-start-new",
+                    "burst",
+                    tr("New world"),
+                    tr("A fresh world from a seed"),
+                ),
             };
             start_card(id, icon, title, line).on_click(cx.listener(
                 move |this, _: &ClickEvent, _, cx| {
-                    this.create_pick_start(start, cx);
+                    this.create_open_step(step);
                     cx.notify();
                 },
             ))
         };
-        let mut cards = div().flex().gap(px(12.)).child(card(Start::New, cx));
+        let mut cards = div().flex().gap(px(12.)).child(card(Step::New, cx));
         if has_worlds {
-            cards = cards.child(card(Start::Copy, cx));
+            cards = cards.child(card(Step::Mine, cx));
         }
         let head = div()
             .flex()
@@ -68,168 +58,27 @@ impl Launcher {
             .flex_col()
             .gap(px(20.))
             .child(head)
-            .child(cards.child(card(Start::Import, cx)))
+            .child(cards.child(card(Step::File, cx)))
     }
 
-    /// Goes on with `start`: a new world or the last played of the player's worlds at once, a
-    /// file once one is picked.
-    fn create_pick_start(&mut self, start: Start, cx: &mut Context<Self>) {
+    /// Opens `step`'s screen. A new world starts with the default name, in the name field.
+    fn create_open_step(&mut self, step: Step) {
         let Some(c) = self.servers.create.as_mut() else {
             return;
         };
-        match start {
-            Start::New => c.world = WorldChoice::New,
-            Start::Copy => match c.worlds.first() {
-                Some(w) => c.world = WorldChoice::Copy(w.path.clone()),
-                None => return,
-            },
-            Start::Import => return self.pick_create_world(cx),
-        }
-        c.details = true;
-    }
-
-    /// The form's first line: what the world starts from, and Change, back to the cards.
-    pub(super) fn create_started(&self, cx: &mut Context<Self>) -> Div {
-        let p = palette();
-        let Some(c) = self.servers.create.as_ref() else {
-            return div();
+        c.step = step;
+        let name = match step {
+            Step::New if self.servers.list.is_empty() => tr("My server").to_string(),
+            Step::New => trf(
+                "Server {number}",
+                &[("number", &(self.servers.list.len() + 1).to_string())],
+            ),
+            _ => String::new(),
         };
-        let (icon, what) = match &c.world {
-            WorldChoice::New => ("burst", tr("New world")),
-            WorldChoice::Copy(_) => ("folder-plain", tr("One of my worlds")),
-            WorldChoice::Import(_) => ("tray-upload", tr("A world file")),
-        };
-        field_box(false, false)
-            .h(px(44.))
-            .gap(px(10.))
-            .bg(rgb(p.raised))
-            .child(crate::widgets::icons::line(
-                icon,
-                18.,
-                rgb(p.accent_ink).into(),
-            ))
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .child(trf("Starting from {start}", &[("start", what)])),
-            )
-            .child(
-                link("host-create-change-start", tr("Change")).on_click(cx.listener(
-                    |this, _: &ClickEvent, _, cx| {
-                        if let Some(c) = this.servers.create.as_mut() {
-                            c.details = false;
-                            c.menu = None;
-                        }
-                        cx.notify();
-                    },
-                )),
-            )
+        self.servers.text(Field::Name).set(name);
+        self.servers.focus_soon = Some(match step {
+            Step::Mine => Field::WorldSearch,
+            _ => Field::Name,
+        });
     }
-
-    /// What the chosen start needs: the seed of a new world, which of the player's worlds, or
-    /// the file picked.
-    pub(super) fn create_world_detail(&mut self, cx: &mut Context<Self>) -> AnyElement {
-        let Some(c) = self.servers.create.as_ref() else {
-            return div().into_any_element();
-        };
-        match c.world.clone() {
-            WorldChoice::New => part(
-                tr_key("Seed"),
-                self.create_field(Field::Seed, tr("Leave empty for a random one"), WIDTH, cx),
-            )
-            .into_any_element(),
-            WorldChoice::Copy(chosen) => {
-                let mut rows = div()
-                    .id("host-create-worlds")
-                    .flex()
-                    .flex_col()
-                    .gap(px(6.))
-                    .max_h(px(WORLDS_MAX_H))
-                    .overflow_y_scroll();
-                for (n, w) in c.worlds.iter().enumerate() {
-                    rows = rows.child(world_row(n, w, w.path == chosen, cx));
-                }
-                part(tr_key("World"), rows).into_any_element()
-            }
-            WorldChoice::Import(path) => {
-                part(tr_key("World file"), picked_file(&path, cx)).into_any_element()
-            }
-        }
-    }
-}
-
-/// One of the player's worlds as a row to pick: its tile, its name over where it is and when
-/// it was played, and a radio mark.
-fn world_row(n: usize, w: &CreateWorld, on: bool, cx: &mut Context<Launcher>) -> Stateful<Div> {
-    let p = palette();
-    let about = if w.profile.is_empty() {
-        w.hint.clone()
-    } else {
-        format!("{} · {}", w.profile, w.hint)
-    };
-    let path = w.path.clone();
-    choice_box(ElementId::named_usize("host-create-world", n), on)
-        .h(px(52.))
-        .child(crate::mod_icons::tile(
-            None::<std::sync::Arc<gpui::Image>>,
-            &w.path.to_string_lossy(),
-            &w.name,
-            32.,
-        ))
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_col()
-                .child(
-                    div()
-                        .truncate()
-                        .text_size(px(tokens::BODY))
-                        .font_weight(FontWeight::MEDIUM)
-                        .child(w.name.clone()),
-                )
-                .child(
-                    div()
-                        .truncate()
-                        .text_size(px(tokens::SMALL))
-                        .text_color(rgb(p.muted))
-                        .child(about),
-                ),
-        )
-        .child(radio_mark(on))
-        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-            if let Some(c) = this.servers.create.as_mut() {
-                c.world = WorldChoice::Copy(path.clone());
-            }
-            cx.notify();
-        }))
-}
-
-/// The world file picked: its name, and Change to pick another.
-fn picked_file(path: &Path, cx: &mut Context<Launcher>) -> Div {
-    let p = palette();
-    let name = path.file_name().map_or_else(
-        || path.display().to_string(),
-        |n| n.to_string_lossy().into_owned(),
-    );
-    field_box(false, false)
-        .h(px(52.))
-        .gap(px(10.))
-        .child(crate::widgets::icons::line(
-            "folder-plain",
-            18.,
-            rgb(p.accent_ink).into(),
-        ))
-        .child(div().flex_1().min_w_0().truncate().child(name))
-        .child(
-            link("host-create-change-file", tr("Change…")).on_click(cx.listener(
-                |this, _: &ClickEvent, _, cx| {
-                    this.pick_create_world(cx);
-                    cx.notify();
-                },
-            )),
-        )
 }

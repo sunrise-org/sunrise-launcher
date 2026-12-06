@@ -1,22 +1,16 @@
-//! Small shared animations: the copy button's tick, and the chevron that turns as a menu or section opens.
+//! Small shared animations: the icon-only copy button (its tick is `copies::tick`), the
+//! chevron that turns as a menu or section opens, and the ring that turns while work goes on.
 use super::*;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::f32::consts::{FRAC_PI_2, PI};
+use std::f32::consts::{FRAC_PI_2, PI, TAU};
 
-use gpui::{px, rgb, AnimationExt, AnyElement, ElementId, Hsla, InteractiveElement, IntoElement};
+use gpui::{px, AnimationExt, AnyElement, ElementId, Hsla, InteractiveElement, IntoElement};
 use sunrise_launcher_theme::{Motion, MOVE};
 
 use super::focus::{c, Reach};
 use crate::paint::palette;
-
-/// The copy tick's pop: it grows from a little under its size and fades in.
-const POP: Motion = Motion {
-    name: "pop",
-    ms: 150,
-    curve: [0.2, 0.7, 0.2, 1.],
-};
 
 /// A chevron's turn between closed and open.
 const TURN: Motion = Motion {
@@ -46,69 +40,6 @@ fn turns_after(
     *turns
 }
 
-/// A copy button's face: `label` with a copy glyph, or "Copied" with a tick while copy `shown`
-/// (its count) shows. The focusable element stays in place while its label and glyph change, so
-/// keyboard focus stays on it. Ghost small: no fill, a `hover` fill that eases in.
-pub(crate) fn copy_face(id: &'static str, label: &str, shown: Option<usize>) -> Stateful<Div> {
-    let name = SharedString::from(id);
-    let text = shown.map_or_else(|| label.to_string(), |_| tr("Copied").to_string());
-    let fill = hover_fade(
-        &name,
-        || {
-            div()
-                .absolute()
-                .inset_0()
-                .rounded(crate::tokens::r(crate::tokens::R_CONTROL))
-        },
-        |d, a| {
-            let hover: Hsla = c(palette().hover);
-            d.bg(hover.opacity(hover.a * a))
-        },
-    );
-    let glyph = match shown {
-        Some(n) => tick(&name, n, 16., c(palette().success)),
-        None => crate::widgets::icons::line("copy-01", 16., c(palette().text)).into_any_element(),
-    };
-    let face = div()
-        .id(id)
-        .tab_index(0)
-        .relative()
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .gap(px(6.))
-        .h(px(28.))
-        .px(px(10.))
-        .rounded(crate::tokens::r(crate::tokens::R_CONTROL))
-        .border_1()
-        .border_color(gpui::transparent_black())
-        .text_color(rgb(palette().text))
-        .text_size(px(crate::tokens::LABEL))
-        .font_weight(FontWeight::MEDIUM)
-        .cursor_pointer()
-        .focus_visible(|s| s.border_color(c(palette().focus)))
-        .seen()
-        .child(fill)
-        .child(glyph)
-        .child(text);
-    track_hover(face, name)
-}
-
-/// A button that copies `text`, then shows the copy on itself for a moment, as [`copy_face`].
-/// The copy is remembered with `text`, so a new text (another log, a new report) starts at
-/// `label` again. Copies without a toast: the button shows the copy itself.
-pub(crate) fn copy_button(id: &'static str, label: &str, text: String) -> Stateful<Div> {
-    let key = super::copies::copy_key(id, &text);
-    copy_face(id, label, super::copies::copied(&key)).on_click(move |_, window, cx| {
-        crate::selectable::clipboard::copy_quietly(
-            cx,
-            gpui::ClipboardItem::new_string(text.clone()),
-        );
-        super::copies::note_copy(key.clone(), window, cx);
-    })
-}
-
 /// An icon-only copy button: copies `text` and turns into the tick for a moment, with no toast.
 /// The click goes no further, so a card it sits on (a toast) doesn't take it as its own.
 pub(crate) fn copy_icon(id: impl Into<SharedString>, text: String) -> Stateful<Div> {
@@ -128,7 +59,7 @@ pub(crate) fn copy_icon(id: impl Into<SharedString>, text: String) -> Stateful<D
         },
     );
     let glyph = match super::copies::copied(&key) {
-        Some(n) => tick(&name, n, 16., c(palette().success)),
+        Some(n) => super::copies::tick(&name, n, 16., c(palette().success)),
         None => crate::widgets::icons::line("copy-01", 16., c(palette().muted)).into_any_element(),
     };
     let face = div()
@@ -153,24 +84,9 @@ pub(crate) fn copy_icon(id: impl Into<SharedString>, text: String) -> Stateful<D
         .tooltip(crate::widgets::tooltip::tip(tr("Copy")))
         .on_click(move |_, window, cx| {
             cx.stop_propagation();
-            crate::selectable::clipboard::copy_quietly(
-                cx,
-                gpui::ClipboardItem::new_string(text.clone()),
-            );
-            super::copies::note_copy(key.clone(), window, cx);
+            super::copies::copy_now(key.clone(), text.clone(), window, cx);
         });
     track_hover(face, name)
-}
-
-/// The tick that pops in for copy `n` of `id`: a new copy is a new element, so it pops again.
-fn tick(id: &SharedString, n: usize, size: f32, color: Hsla) -> AnyElement {
-    crate::widgets::icons::line("tick-02", size, color)
-        .with_animation(
-            ElementId::named_usize(SharedString::from(format!("{id}-tick")), n),
-            crate::motion::eased(POP),
-            move |g, t| g.size(px(size * (0.6 + 0.4 * t))).opacity(t),
-        )
-        .into_any_element()
 }
 
 /// A menu's chevron: pointing down while closed and up while open, turning a half turn between
@@ -220,6 +136,72 @@ fn turning(
             move |d, t| d.with_transformation(at(if open { t } else { 1. - t })),
         )
         .into_any_element()
+}
+
+/// One turn of the working ring.
+const SPIN: std::time::Duration = std::time::Duration::from_millis(900);
+
+/// A small ring `size` across: a faint circle with a quarter of it in `ink`, turning for as long
+/// as it is shown (held back while the system saves power), and still under reduced motion. It
+/// says that something is under way: a sign-in waiting, a button's work.
+pub(crate) fn spinner(id: impl Into<ElementId>, size: f32, ink: Hsla) -> AnyElement {
+    let track = ink.opacity(ink.a * 0.25);
+    let stroke = ring_stroke(size);
+    let frame = div().flex_none().size(px(size));
+    if crate::motion::still() {
+        return frame
+            .child(ring(0.125, size, stroke, ink, track))
+            .into_any_element();
+    }
+    frame
+        .with_animation(
+            id,
+            crate::motion::endless(gpui::Animation::new(SPIN).repeat()),
+            move |d, t| d.child(ring(t, size, stroke, ink, track)),
+        )
+        .into_any_element()
+}
+
+/// The ring's stroke for its size: 2 px at the sizes buttons and lines use, never under 1.5.
+fn ring_stroke(size: f32) -> f32 {
+    (size / 8.).clamp(1.5, 2.5)
+}
+
+/// The ring turned `turn` of the way round (0 to 1).
+fn ring(turn: f32, size: f32, stroke: f32, ink: Hsla, track: Hsla) -> gpui::Canvas<()> {
+    gpui::canvas(
+        |_, _, _| {},
+        move |bounds, _, window, _| {
+            let side = f32::from(bounds.size.width).min(f32::from(bounds.size.height));
+            let radius = (side - stroke) / 2.;
+            let middle = (
+                f32::from(bounds.origin.x) + side / 2.,
+                f32::from(bounds.origin.y) + side / 2.,
+            );
+            let at = |angle: f32| {
+                gpui::point(
+                    px(middle.0 + radius * angle.cos()),
+                    px(middle.1 + radius * angle.sin()),
+                )
+            };
+            let radii = gpui::point(px(radius), px(radius));
+            let mut circle = gpui::PathBuilder::stroke(px(stroke));
+            circle.move_to(at(0.));
+            circle.arc_to(radii, px(0.), false, true, at(PI));
+            circle.arc_to(radii, px(0.), false, true, at(0.));
+            if let Ok(path) = circle.build() {
+                window.paint_path(path, track);
+            }
+            let from = turn * TAU - FRAC_PI_2;
+            let mut arc = gpui::PathBuilder::stroke(px(stroke));
+            arc.move_to(at(from));
+            arc.arc_to(radii, px(0.), false, true, at(from + FRAC_PI_2));
+            if let Ok(path) = arc.build() {
+                window.paint_path(path, ink);
+            }
+        },
+    )
+    .size(px(size))
 }
 
 #[cfg(test)]

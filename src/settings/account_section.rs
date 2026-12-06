@@ -218,7 +218,7 @@ impl Launcher {
         let none = rows.is_empty();
         // Short of room, the button is the logo and "Sign in", as the top bar's is.
         let narrow = self.settings_pane_width() < 520.;
-        let sign_in = microsoft_button(
+        let sign_in = crate::microsoft::microsoft_button(
             "alt-add-account",
             if narrow {
                 tr("Sign in")
@@ -248,37 +248,4 @@ impl Launcher {
         });
         group(rows)
     }
-}
-
-/// Microsoft's sign-in button at the settings row's height: its four-square logo (the one the
-/// top bar draws, `microsoft::logo`) before `label`, in Microsoft's dark or light colours.
-fn microsoft_button(id: &'static str, label: impl Into<SharedString>, dark: bool) -> Stateful<Div> {
-    let (fill, ink, border) = if dark {
-        (0x2f2f2f, 0xffffff, 0x2f2f2f)
-    } else {
-        (0xffffff, 0x5e5e5e, 0x8c8c8c)
-    };
-    div()
-        .id(id)
-        .reach()
-        .tab_index(0)
-        .flex()
-        .flex_none()
-        .items_center()
-        .gap(px(10.))
-        .h(px(tokens::CONTROL))
-        .px(px(12.))
-        .rounded(tokens::r(tokens::R_CONTROL))
-        .border_1()
-        .border_color(rgb(border))
-        .bg(rgb(fill))
-        .text_size(px(tokens::BODY))
-        .font_weight(FontWeight::SEMIBOLD)
-        .text_color(rgb(ink))
-        .whitespace_nowrap()
-        .cursor_pointer()
-        .hover(|s| s.opacity(0.9))
-        .focus_visible(|s| s.shadow(crate::widgets::focus::focus_ring(palette().focus)))
-        .child(crate::microsoft::logo(16.))
-        .child(label.into())
 }

@@ -32,6 +32,8 @@ pub struct NewServer {
     pub players: Vec<String>,
     /// Which of them are operators.
     pub operators: Vec<String>,
+    /// Hardcore: one life, always on hard (the dialog offers it for a new world).
+    pub hardcore: bool,
     pub eula: bool,
 }
 
@@ -49,6 +51,7 @@ impl Default for NewServer {
             check_accounts: true,
             players: Vec::new(),
             operators: Vec::new(),
+            hardcore: false,
             eula: false,
         }
     }
@@ -145,15 +148,27 @@ pub fn more_operator_args(spec: &NewServer) -> Vec<[String; 2]> {
 
 /// The `sunrise-server config set` arguments that finish a new server.
 pub fn settings_args(spec: &NewServer, panel_port: u16) -> Vec<String> {
-    vec![
+    // Hardcore is always played on hard, whatever difficulty was picked.
+    let difficulty = if spec.hardcore {
+        "hard"
+    } else {
+        &spec.difficulty
+    };
+    let mut args = vec![
         "config".into(),
         "set".into(),
         format!("world.game_mode={}", spec.game_mode),
-        format!("world.difficulty={}", spec.difficulty),
+        format!("world.difficulty={difficulty}"),
+    ];
+    if spec.hardcore {
+        args.push("world.hardcore=true".into());
+    }
+    args.extend([
         format!("server.max_players={}", spec.max_players.clamp(1, 1000)),
         format!("server.motd={}", spec.name.trim()),
         format!("panel.bind=127.0.0.1:{panel_port}"),
-    ]
+    ]);
+    args
 }
 
 /// Why no server can be created yet, known before the form is filled in: no server programs are
@@ -181,6 +196,7 @@ const NEEDS_VERSION: &str =
 /// Creates a server: its folder, the world (a copy when asked), `init` and the settings, then adds it to
 /// the list. `tag` is the installed version whose programs and game files it uses when none are set up.
 pub fn create(spec: &NewServer, tag: Option<&str>, log: &dyn Fn(String)) -> Result<Entry, Problem> {
+    // `sunrise-server init` refuses to make a server without the agreement, so ask for it first.
     if !spec.eula {
         return Err(Problem {
             message: tr("Running a server needs your agreement to the Minecraft EULA.").into(),
@@ -291,3 +307,6 @@ fn copy_world(from: &Path, to: &Path) -> std::io::Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests;

@@ -5,13 +5,14 @@ use crate::paint::{palette, HomePhoto};
 use crate::sheets::Sheet;
 use gpui::{rgb, AnimationExt};
 
+mod dock;
 mod keys;
 mod page;
 mod play;
-mod status_slot;
 mod window_top;
 pub(crate) use crate::widgets::focus::Reach;
 use crate::widgets::scrolls::scrolls_begin;
+pub(crate) use dock::lift;
 pub(crate) use page::{Page, ProfileRows, State};
 
 impl Launcher {
@@ -204,9 +205,8 @@ impl Launcher {
     fn page_pane(
         &mut self,
         (strip, controls): (Div, Option<Div>),
-        status: Option<gpui::AnimationElement<gpui::Stateful<Div>>>,
+        dock: Option<AnyElement>,
         content: AnyElement,
-        cx: &mut Context<Self>,
     ) -> Div {
         div()
             .relative()
@@ -220,9 +220,9 @@ impl Launcher {
             .border_color(rgb(palette().divider))
             .overflow_hidden()
             .child(strip)
-            .children(status)
-            .children(self.registry_notice_strip(cx))
             .child(content)
+            // Over the page, never in its flow: a notice coming and going moves nothing.
+            .children(dock)
             .children(controls)
     }
 
@@ -263,8 +263,8 @@ impl Launcher {
         let top = self.window_top(window, cx);
         let content = self.page_content(page, window, cx);
         let content = self.page_turn(content, page, now);
-        let status = self.status_slot(cx);
-        let pane = self.page_pane(top, status, content, cx);
+        let dock = self.dock(cx);
+        let pane = self.page_pane(top, dock, content);
         let mut frame = div()
             .id("launcher-frame")
             .track_focus(&self.root_focus)
@@ -281,7 +281,6 @@ impl Launcher {
             .on_key_down(
                 cx.listener(|this, ev: &KeyDownEvent, window, cx| this.frame_key(ev, window, cx)),
             )
-            .children(self.settings_save_notice(cx))
             .child(
                 div()
                     .flex()

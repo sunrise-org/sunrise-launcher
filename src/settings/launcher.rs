@@ -1,6 +1,6 @@
 //! Settings › Launcher: language, network and this version.
 use super::*;
-use crate::widgets::button::{button, primary, secondary, Look, Size, Style};
+use crate::widgets::button::{primary, secondary};
 use crate::widgets::dropdown::{Dropdown, Item};
 use crate::widgets::feedback::{dismissible, Tone};
 
@@ -203,15 +203,7 @@ impl Launcher {
                 error.is_some(),
             )
         } else if self.checking_updates {
-            (
-                String::new(),
-                Some(button(
-                    "alt-launcher-check",
-                    tr("Checking…"),
-                    Look::new(Style::Secondary, Size::Medium).disabled(true),
-                )),
-                false,
-            )
+            (String::new(), Some(check_now_button(true)), false)
         } else {
             let (about, bad) = if rejected {
                 (String::new(), true)
@@ -224,12 +216,10 @@ impl Launcher {
                     self.checked.is_some(),
                 )
             };
-            let check = secondary("alt-launcher-check", tr("Check now")).on_click(cx.listener(
-                |this, _, _, cx| {
-                    this.check_updates(UpdateCheck::ManualLauncher);
-                    cx.notify();
-                },
-            ));
+            let check = check_now_button(false).on_click(cx.listener(|this, _, _, cx| {
+                this.check_updates(UpdateCheck::ManualLauncher);
+                cx.notify();
+            }));
             (about, Some(check), bad)
         };
         let mut words = div().flex().flex_col().gap(px(2.));
@@ -297,4 +287,11 @@ impl Launcher {
             ))),
         )
     }
+}
+
+/// Check now, or, `checking`, "Checking…" turning in its place at the same width.
+fn check_now_button(checking: bool) -> Stateful<Div> {
+    use crate::widgets::button::{button_working, Look, Size, Style};
+    let look = Look::new(Style::Secondary, Size::Medium).working(checking);
+    button_working("alt-launcher-check", tr("Check now"), tr("Checking…"), look)
 }

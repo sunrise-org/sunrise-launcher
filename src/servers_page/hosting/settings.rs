@@ -1,175 +1,123 @@
-//! A server's settings, and deleting it.
+//! A server's settings, in groups as the board lays them out (Server, Game, Running, Version),
+//! and deleting it.
 use super::widgets::*;
 use super::*;
 
+mod groups;
+pub(super) mod rows;
+
+use rows::{group, group_head, setting_row};
+
 impl Launcher {
     pub(super) fn host_settings(&mut self, status: &Status, cx: &mut Context<Self>) -> Div {
-        let running = status.running();
         if self.servers.config.is_none() {
-            return flat_note(tr(if self.older_sunrise() {
-                "This server's Sunrise is too old to show its settings here. Update it on the Backups tab, then they appear."
-            } else {
-                "Reading the settings…"
-            }));
+            return self.host_settings_unread(status, cx);
         }
+        // Opening a server forgets the message and port typed for the last one; the name goes
+        // with them.
+        let opened = !self.servers.texts.contains_key(&Field::Motd);
+        self.sync_name_field(opened);
         for (field, key) in [(Field::Motd, "motd"), (Field::Port, "port")] {
             if !self.servers.has_focus(field) && !self.servers.texts.contains_key(&field) {
                 let value = self.servers.shown("server", key);
                 self.servers.text(field).set(value);
             }
         }
-        let live = tr(if running {
-            "Applies at once."
-        } else {
-            "Used from the next start."
-        });
-        let later = tr(if running {
-            "Saved now, used after a restart."
-        } else {
-            "Used from the next start."
-        });
-        let motd = div().child(self.host_field(Field::Motd, tr("A Minecraft Server"), 260., cx));
-        let port = div().child(self.host_field(Field::Port, "25565", 100., cx));
-        let port_error = self
-            .servers
-            .invalid
-            .and_then(|(f, e)| (f == Field::Port).then_some(e));
-        let pvp = match (running, self.servers.pvp) {
-            (true, Some(on)) => {
-                switch("host-pvp", on).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                    this.servers.pvp = Some(!on);
-                    this.api_command(format!("gamerule pvp {}", !on));
-                    cx.notify();
-                }))
-            }
-            _ => off(switch("host-pvp", true)),
-        };
-        let accounts = self
-            .servers
-            .shown("server", "online_mode")
-            .parse::<bool>()
-            .unwrap_or(false);
-        let service = self.servers.service.unwrap_or(false);
-        let background = switch("host-background", service);
-        let background = if self.servers.busy.is_none() && self.servers.service.is_some() {
-            background.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                this.server_command(
-                    if service {
-                        crate::i18n::tr_key("Turning off running in the background")
-                    } else {
-                        crate::i18n::tr_key("Setting it to run in the background")
-                    },
-                    vec![
-                        "service".into(),
-                        if service { "uninstall" } else { "install" }.into(),
-                    ],
-                );
-                cx.notify();
-            }))
-        } else {
-            off(background)
-        };
-        let world = rows(vec![
-            row(
-                tr("Game mode"),
-                live,
-                self.host_choice("world.game_mode", &MODES, cx),
-            ),
-            row(
-                tr("Difficulty"),
-                live,
-                self.host_choice("world.difficulty", &DIFFICULTIES, cx),
-            ),
-            row(
-                tr("Players can hurt each other (PvP)"),
-                if running {
-                    ""
-                } else {
-                    tr("Start the server to change it.")
-                },
-                div().child(pvp),
-            ),
-        ]);
-        let server = rows(vec![
-            row(tr("Message in the server list"), later, motd),
-            row(
-                tr("Most players at once"),
-                later,
-                self.host_stepper("server.max_players", 1..=100, cx),
-            ),
-            row(
-                tr("View distance"),
-                format!("{} {later}", tr("In chunks (2 to 32).")),
-                self.host_stepper("server.view_distance", 2..=32, cx),
-            ),
-            row(
-                tr("Simulation distance"),
-                format!("{} {later}", tr("In chunks.")),
-                self.host_stepper("server.simulation_distance", 2..=32, cx),
-            ),
-            row(
-                tr("Port"),
-                match port_error {
-                    Some(e) => tr(e).to_string(),
-                    None => format!("{} {later}", tr("1024 to 65535.")),
-                },
-                port,
-            ),
-            row(
-                tr("Check Minecraft accounts"),
-                format!(
-                    "{} {later}",
-                    tr(if accounts {
-                        "On: players must own Minecraft and sign in with Microsoft."
-                    } else {
-                        "Off: anyone can play under any name, so keep Friends only on."
-                    })
-                ),
-                div().child(switch("host-online-mode", accounts).on_click(cx.listener(
-                    move |this, _: &ClickEvent, _, cx| {
-                        this.set_setting("server.online_mode", (!accounts).to_string());
-                        cx.notify();
-                    },
-                ))),
-            ),
-            row(
-                tr("Run in the background and at login"),
-                tr(if service {
-                    "On: starts when you log in to this computer, keeps running when the launcher closes, and comes back by itself if the computer restarts."
-                } else {
-                    "Off: the server stops when you close the launcher."
-                }),
-                div().child(background),
-            ),
-        ]);
-        // Flat lists on the page, one after another: the world's rules, the server's own, and
-        // deleting it set apart.
+        let server = self.host_settings_server(cx);
+        let game = self.host_settings_game(status.running(), cx);
+        let running = self.host_settings_running(cx);
+        let version = self.host_updates(status, cx);
+        let delete = group(vec![self.host_delete(status, cx)]);
         div()
             .flex()
             .flex_col()
-            .child(
-                hint(tr(
-                    "Changes save as you make them. Those the game can't take while it runs wait for a restart, and the page says so.",
-                ))
-                .pb(px(4.)),
-            )
-            .child(sub_head(tr("World")))
-            .child(world)
-            .child(sub_head(tr("Server")))
+            .max_w(px(880.))
+            .child(group_head(tr("Server")).mt(px(0.)))
             .child(server)
-            // Apart from the rest: its row says what it is.
-            .child(div().h(px(24.)))
-            .child(rows(vec![self.host_delete(status, cx)]))
+            .child(group_head(tr("Game")))
+            .child(game)
+            .child(group_head(tr("Running")))
+            .child(running)
+            .child(group_head(tr("Version")))
+            .child(version)
+            .child(group_head(tr("Delete")))
+            .child(delete)
     }
 
-    fn host_delete(&mut self, status: &Status, cx: &mut Context<Self>) -> Div {
-        let name = self
-            .servers
+    /// Settings that couldn't be read: why, and what still works without them. A server too old
+    /// for `config` still updates and deletes from here, which is where its Backups note sends
+    /// the player.
+    fn host_settings_unread(&mut self, status: &Status, cx: &mut Context<Self>) -> Div {
+        if servers::program().is_none() {
+            return hint(tr(
+                "The server programs aren't set up yet: create a server, or press Prepare on its page.",
+            ));
+        }
+        if !self.older_sunrise() {
+            return flat_note(tr("Reading the settings…"));
+        }
+        let version = self.host_updates(status, cx);
+        let delete = group(vec![self.host_delete(status, cx)]);
+        div()
+            .flex()
+            .flex_col()
+            .max_w(px(880.))
+            .child(hint(tr(
+                "This server's Sunrise is too old to show its settings here. Update it below, then they appear.",
+            )))
+            .child(group_head(tr("Version")))
+            .child(version)
+            .child(group_head(tr("Delete")))
+            .child(delete)
+    }
+
+    /// The open server's name in the launcher's list.
+    fn open_name(&self) -> Option<String> {
+        self.servers
             .list
             .iter()
             .find(|entry| Some(&entry.dir) == self.servers.open.as_ref())
             .map(|entry| entry.name.clone())
-            .unwrap_or_default();
+    }
+
+    /// Puts the server's name in its field, unless it is being typed in.
+    fn sync_name_field(&mut self, opened: bool) {
+        let Some(name) = self.open_name() else {
+            return;
+        };
+        let typing = self.servers.has_focus(Field::ServerName) && !opened;
+        if !typing && self.servers.value(Field::ServerName) != name {
+            self.servers.text(Field::ServerName).set(name);
+        }
+    }
+
+    /// The name field: the name saves as it is typed, as the other settings do. Keys come up
+    /// here after the field has taken them.
+    fn host_name_field(&mut self, cx: &mut Context<Self>) -> Div {
+        div().child(self.host_field(Field::ServerName, tr("Server name"), 220., cx))
+    }
+
+    /// Gives the open server the typed name in the list (its folder keeps its own). An empty
+    /// name waits for the next key.
+    pub(in crate::servers_page) fn rename_as_typed(&mut self) {
+        let Some(dir) = self.servers.open.clone() else {
+            return;
+        };
+        let typed = self.servers.value(Field::ServerName).trim().to_string();
+        if typed.is_empty() || Some(&typed) == self.open_name().as_ref() {
+            return;
+        }
+        match servers::rename(&dir, &typed) {
+            Ok(()) => {
+                self.servers.list = servers::list();
+                self.side_servers = self.servers.list.clone();
+            }
+            Err(e) => self.servers.problem = Some(Problem::plain(e)),
+        }
+    }
+
+    fn host_delete(&mut self, status: &Status, cx: &mut Context<Self>) -> Div {
+        let name = self.open_name().unwrap_or_default();
         let ready = !status.running()
             && self.servers.busy.is_none()
             && self.servers.applying.is_none()
@@ -184,7 +132,7 @@ impl Launcher {
         } else {
             None
         };
-        let about = tr("Remove this server from Sunrise and move its worlds, settings and backups to the trash.");
+        let about = tr("Moves its worlds, settings and backups to the trash.");
         // The same question as the card menu's Delete…: it goes to the trash, so Move to trash
         // in a dialog is all it takes.
         let dir = self.servers.open.clone();
@@ -203,8 +151,9 @@ impl Launcher {
                 }
             },
         );
-        row(
+        setting_row(
             tr("Delete server"),
+            false,
             match wait {
                 Some(why) => format!("{about} {}", tr(why)),
                 None => about.to_string(),

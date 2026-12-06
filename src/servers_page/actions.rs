@@ -1,9 +1,26 @@
-//! The Servers page's actions: start, stop and restart, fix a problem, create a server and add a
-//! folder, and the commands that drive them.
+//! The Servers page's actions: start, stop and restart, fix a problem, and the commands that drive
+//! them. Creating a server is in `creating.rs`.
 
 use super::*;
 
 impl Launcher {
+    /// Opens the hosted server called `name` on its section `tab` (Overview when it names none),
+    /// as `SUNRISE_LAUNCHER_PAGE=server:<name>:<section>` asks at startup.
+    pub(crate) fn open_server_named(&mut self, name: &str, tab: &str) {
+        if self.servers.list.is_empty() {
+            self.servers.list = servers::list();
+        }
+        let Some(entry) = self.servers.list.iter().find(|e| e.name == name).cloned() else {
+            return;
+        };
+        let tab = TABS
+            .iter()
+            .find(|(_, label)| label.eq_ignore_ascii_case(tab))
+            .map_or(Tab::Overview, |(tab, _)| *tab);
+        self.navigate(crate::frame::Page::Hosting);
+        self.show_server(entry.dir, tab);
+    }
+
     /// `sunrise-server <args>` on the open server, as a job.
     pub(super) fn server_command(&mut self, label: &str, args: Vec<String>) {
         let Some(dir) = self.servers.open.clone() else {
@@ -39,7 +56,10 @@ impl Launcher {
         s.pvp = None;
         s.problem = None;
         s.note = None;
-        s.confirm_restore = None;
+        s.console = hosting::ConsoleView::default();
+        s.players = hosting::PlayersView::default();
+        s.world = hosting::WorldView::default();
+        s.backup_ask = None;
         s.confirm_delete = false;
         s.texts.remove(&Field::DeleteServer);
         s.texts.remove(&Field::Motd);
@@ -78,26 +98,110 @@ impl Launcher {
         if self.servers.busy.is_some() {
             return;
         }
+        // The game refuses to run without the EULA agreed: ask for it before starting.
+        if !backend::eula_agreed(&dir) {
+            self.servers.menu = None;
+            self.servers.dialog = Some(state::HostDialog::Eula { dir });
+            return;
+        }
+        let tx = self.tx.clone();
+        let job = dir.clone();
+        self.start_stoppable(dir, move |log| {
+            // A supervisor still up with the game stopped starts it itself.
+            if servers::resume(&job)? {
+                return Ok(());
+            }
+            log(tr("A new world takes a minute the first time").into());
+            run_managed_server(&tx, &job, &["start"], log)
+        });
+    }
+
+    /// Runs `job`, which brings the server in `dir` up, as the "Starting" job. Stop may end it
+    /// (`stop_starting_server`): its failure is then no problem.
+    fn start_stoppable(
+        &mut self,
+        dir: PathBuf,
+        job: impl FnOnce(&dyn Fn(String)) -> Result<(), Problem> + Send + 'static,
+    ) {
         recover(&STARTED_HERE).push(dir.clone());
         if let Some(outcome) = self.servers.settings_outcomes.get_mut(&dir) {
             outcome.restart.clear();
         }
+        let asked = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let stopped = asked.clone();
+        let started = self
+            .servers
+            .start_job("Starting", move |log| match job(log) {
+                Err(_) if stopped.load(std::sync::atomic::Ordering::Relaxed) => Ok(String::new()),
+                result => result.map(|()| String::new()),
+            });
+        if started {
+            self.servers.job_dir = Some(dir.clone());
+            self.servers
+                .press(dir.clone(), state::pressed::Press::Start);
+            self.servers.start_stop = Some((dir, asked));
+        }
+    }
+
+    /// Whether Stop was pressed while the start under way on the server in `dir` runs.
+    pub(super) fn stop_asked(&self, dir: &Path) -> bool {
+        self.servers.busy.is_some()
+            && self.servers.start_stop.as_ref().is_some_and(|(at, asked)| {
+                at == dir && asked.load(std::sync::atomic::Ordering::Relaxed)
+            })
+    }
+
+    /// Stop on a server on its way up. With no job of this launcher's under way it is the usual
+    /// stop; while this launcher starts it, the running supervisor is asked to stop as soon as it
+    /// answers, and the start ends with it.
+    pub(super) fn stop_starting_server(&mut self, dir: PathBuf) {
+        if self.servers.busy.is_none() {
+            return self.stop_server_in(dir);
+        }
+        if let Some((_, asked)) = self
+            .servers
+            .start_stop
+            .as_ref()
+            .filter(|(at, _)| *at == dir)
+        {
+            if asked.swap(true, std::sync::atomic::Ordering::Relaxed) {
+                return;
+            }
+        }
+        let tx = self.servers.tx.clone();
+        std::thread::spawn(move || {
+            // The supervisor writes its endpoint a moment after it starts.
+            for _ in 0..120 {
+                let api = servers::Api::open(&dir);
+                if api.is_some_and(|api| api.call("POST", "/api/v1/stop", None).is_ok()) {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(500));
+            }
+            let _ = tx.send(Event::Failed(
+                tr("The server didn't answer, so it couldn't be stopped.").into(),
+            ));
+        });
+    }
+
+    /// Backs the world of the server in `dir` up, lets the game open it without the mods it was
+    /// saved with, and starts it: the server is stopped first if it still runs.
+    pub(super) fn open_without_mods(&mut self, dir: PathBuf) {
+        if self.servers.busy.is_some() {
+            return;
+        }
         let tx = self.tx.clone();
         let job = dir.clone();
-        self.servers.start_job("Starting", move |log| {
-            if let Some(api) = servers::Api::open(&job) {
-                if let Ok(status) = api.call("GET", "/api/v1/status", None) {
-                    if status["phase"] == "stopped"
-                        && api.call("POST", "/api/v1/start", None).is_ok()
-                    {
-                        return Ok(String::new());
-                    }
-                }
+        self.start_stoppable(dir, move |log| {
+            if servers::status(&job).running() {
+                servers::run_streamed(&job, &["stop"], log)?;
             }
-            log(tr("A new world takes a minute the first time").into());
-            run_managed_server(&tx, &job, &["start"], log).map(|_| String::new())
+            servers::missing_mods::open_anyway(&job, log)?;
+            if servers::resume(&job)? {
+                return Ok(());
+            }
+            run_managed_server(&tx, &job, &["start"], log)
         });
-        self.servers.job_dir = Some(dir);
     }
 
     pub(super) fn stop_server(&mut self) {
@@ -112,7 +216,7 @@ impl Launcher {
             return;
         }
         let job = dir.clone();
-        self.servers.start_job("Stopping", move |log| {
+        let started = self.servers.start_job("Stopping", move |log| {
             // The running server's API first; when it can't be reached or refuses, the CLI,
             // whose error is the job's.
             let via_api = servers::Api::open(&job)
@@ -122,7 +226,10 @@ impl Launcher {
             }
             servers::run_streamed(&job, &["stop"], log).map(|_| String::new())
         });
-        self.servers.job_dir = Some(dir);
+        if started {
+            self.servers.press(dir.clone(), state::pressed::Press::Stop);
+            self.servers.job_dir = Some(dir);
+        }
     }
 
     pub(super) fn restart_server(&mut self) {
@@ -133,7 +240,9 @@ impl Launcher {
             outcome.restart.clear();
         }
         let tx = self.tx.clone();
-        self.servers.start_job("Restarting", move |log| {
+        let job = dir.clone();
+        let started = self.servers.start_job("Restarting", move |log| {
+            let dir = job;
             // The running server's API first; when it can't be reached or refuses, the CLI,
             // whose error is the job's.
             let via_api = servers::Api::open(&dir)
@@ -143,9 +252,19 @@ impl Launcher {
             }
             run_managed_server(&tx, &dir, &["restart"], log).map(|_| String::new())
         });
+        if started {
+            self.servers.press(dir, state::pressed::Press::Restart);
+        }
     }
 
     pub(super) fn fix(&mut self, fix: Fix, cx: &mut Context<Self>) {
+        // The question comes first: the problem stays until the world is opened.
+        if fix == Fix::OpenWithoutMods {
+            if let Some(dir) = self.servers.open.clone() {
+                self.servers.dialog = Some(state::HostDialog::OpenWithoutMods { dir });
+            }
+            return;
+        }
         self.servers.problem = None;
         match fix {
             Fix::UsePort(port) => {
@@ -191,239 +310,13 @@ impl Launcher {
                     }
                 }
             }
+            Fix::OpenWithoutMods => {}
             Fix::ShowLog => {
-                self.servers.tab = Tab::Overview;
+                self.servers.tab = Tab::Console;
                 if let Some(dir) = &self.servers.open {
                     crate::toast::open(cx, &dir.join("logs"));
                 }
             }
         }
     }
-
-    pub(super) fn open_create(&mut self, cx: &mut Context<Self>) {
-        self.focus_handle(Field::Name, cx);
-        self.servers.focus_soon = Some(Field::Name);
-        let worlds = self.create_worlds();
-        let name = if self.servers.list.is_empty() {
-            "My server".to_string()
-        } else {
-            format!("Server {}", self.servers.list.len() + 1)
-        };
-        // The glass dialog starts with an empty name (its placeholder says the default) and the
-        // player as the first friend.
-        let glass = self.theme.glass;
-        let own = own_name(&self.accounts).unwrap_or_default();
-        self.servers
-            .text(Field::Name)
-            .set(if glass { String::new() } else { name });
-        self.servers.selected = (!glass).then_some(Field::Name);
-        self.servers.text(Field::Seed).set(String::new());
-        self.servers
-            .text(Field::Players)
-            .set(if glass { String::new() } else { own.clone() });
-        // The player is on their own list, and runs the server.
-        let friends = if glass && !own.is_empty() {
-            vec![own]
-        } else {
-            Vec::new()
-        };
-        let operators = friends.clone();
-        // Nothing to run it with yet: said as the form opens, not after it is filled in.
-        self.servers.problem = servers::create_blocked(self.selected().map(String::as_str));
-        self.servers.create_scroll = Scrollbar::default();
-        self.servers.create = Some(Create {
-            world: WorldChoice::New,
-            worlds,
-            menu: None,
-            mode: "survival",
-            difficulty: "normal",
-            max_players: 10,
-            friends_only: true,
-            check_accounts: true,
-            eula: false,
-            eula_missing: false,
-            friends,
-            operators,
-            details: false,
-        });
-    }
-
-    /// The worlds of every profile the dialog can copy from, the last played first. A profile's
-    /// world is told by its name and the profile's.
-    fn create_worlds(&self) -> Vec<CreateWorld> {
-        let mut homes: Vec<(String, PathBuf)> = self
-            .instances
-            .list
-            .iter()
-            .map(|i| (i.name.clone(), i.home.clone()))
-            .collect();
-        if homes.is_empty() {
-            homes.push((String::new(), backend::game_home()));
-        }
-        let mut seen: Vec<PathBuf> = Vec::new();
-        let mut found = Vec::new();
-        for (profile, home) in homes {
-            if seen.contains(&home) {
-                continue;
-            }
-            seen.push(home.clone());
-            for w in servers::player_world_list(&home) {
-                let hint = format!(
-                    "{} · {}",
-                    tr(w.mode),
-                    crate::worlds_page::ago(w.last_played)
-                );
-                found.push((
-                    w.last_played,
-                    CreateWorld {
-                        name: w.name,
-                        profile: profile.clone(),
-                        path: w.path,
-                        hint,
-                    },
-                ));
-            }
-        }
-        found.sort_by_key(|(played, _)| std::cmp::Reverse(*played));
-        found.into_iter().map(|(_, world)| world).collect()
-    }
-
-    /// Asks for a world file or folder, and makes it the new server's world. A folder that holds
-    /// a server already (its server.toml, or a vanilla server's server.properties) is added as
-    /// that server instead.
-    pub(super) fn pick_create_world(&mut self, cx: &mut Context<Self>) {
-        let pick = cx.prompt_for_paths(PathPromptOptions {
-            files: true,
-            directories: true,
-            multiple: false,
-            prompt: Some(tr("Add world").into()),
-        });
-        cx.spawn(async move |this, cx| {
-            if let Ok(Ok(Some(paths))) = pick.await {
-                if let Some(path) = paths.into_iter().next() {
-                    let _ = this.update(cx, |this, cx| {
-                        if servers_folder(&path) {
-                            this.add_existing(path);
-                        } else if let Some(c) = this.servers.create.as_mut() {
-                            c.world = WorldChoice::Import(path);
-                            c.details = true;
-                        }
-                        cx.notify();
-                    });
-                }
-            }
-        })
-        .detach();
-    }
-
-    pub(super) fn create_server(&mut self) {
-        if self.servers.creating {
-            return;
-        }
-        let Some(c) = &mut self.servers.create else {
-            return;
-        };
-        if !c.eula {
-            c.eula_missing = true;
-            // The box is the form's last line, under the fold in a small window: bring it up
-            // to where the footer's message points.
-            // (The form's own scroll, `hosting/create.rs`.)
-            if let Some(body) = crate::widgets::scrolls::drawn_scroll("host-create-body") {
-                body.scroll_to_bottom();
-            }
-            return;
-        }
-        let Some(c) = self.servers.create.as_ref() else {
-            return;
-        };
-        let world = match &c.world {
-            WorldChoice::Copy(dir) => World::Copy(dir.clone()),
-            WorldChoice::Import(path) => World::Import(path.clone()),
-            WorldChoice::New => World::New {
-                seed: self.servers.value(Field::Seed).to_string(),
-            },
-        };
-        let mut players = c.friends.clone();
-        for p in self.servers.value(Field::Players).split([',', ' ']) {
-            if !p.is_empty() && !players.iter().any(|q| q == p) {
-                players.push(p.to_string());
-            }
-        }
-        // The glass dialog marks its operators; in the light one, the first name typed runs it.
-        let operators = if self.theme.glass {
-            c.operators.clone()
-        } else {
-            players.first().cloned().into_iter().collect()
-        };
-        let name = self.servers.value(Field::Name).trim().to_string();
-        let spec = NewServer {
-            name: if !name.is_empty() {
-                name
-            } else if self.servers.list.is_empty() {
-                "My server".into()
-            } else {
-                format!("Server {}", self.servers.list.len() + 1)
-            },
-            world,
-            game_mode: c.mode.into(),
-            difficulty: c.difficulty.into(),
-            max_players: c.max_players,
-            friends_only: c.friends_only,
-            check_accounts: c.check_accounts,
-            players,
-            operators,
-            eula: c.eula,
-        };
-        let tag = self.selected().cloned();
-        let tx = self.servers.tx.clone();
-        self.servers.creating = true;
-        self.servers.problem = None;
-        self.servers.job_log.clear();
-        std::thread::spawn(move || {
-            let lines = tx.clone();
-            let log = move |l: String| {
-                let _ = lines.send(Event::Line(l));
-            };
-            let _ = tx.send(Event::Created(servers::create(&spec, tag.as_deref(), &log)));
-        });
-    }
-
-    /// A folder with a server.toml joins the list; a vanilla server folder is set up first (its
-    /// server.properties becomes server.toml; its world, lists and EULA stay).
-    fn add_existing(&mut self, dir: PathBuf) {
-        let name = dir
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_else(|| "Server".into());
-        let tag = self.selected().cloned();
-        let tx = self.servers.tx.clone();
-        self.servers.creating = true;
-        self.servers.problem = None;
-        std::thread::spawn(move || {
-            let result = (|| {
-                if servers::program().is_none() {
-                    let tag =
-                        tag.ok_or_else(|| Problem::plain(tr("Install a Sunrise version first.")))?;
-                    servers::set_up(&tag).map_err(Problem::plain)?;
-                }
-                if !dir.join("server.toml").is_file() {
-                    servers::run(&dir, &["init", "--yes"])?;
-                }
-                let entry = Entry {
-                    name,
-                    dir,
-                    host: None,
-                };
-                servers::add(entry.clone()).map_err(Problem::plain)?;
-                Ok(entry)
-            })();
-            let _ = tx.send(Event::Created(result));
-        });
-    }
-}
-
-/// Whether `path` is a server's folder: Sunrise's (server.toml) or a vanilla one
-/// (server.properties).
-fn servers_folder(path: &Path) -> bool {
-    path.join("server.toml").is_file() || path.join("server.properties").is_file()
 }

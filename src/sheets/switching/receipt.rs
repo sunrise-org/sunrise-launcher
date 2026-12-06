@@ -175,10 +175,14 @@ impl Launcher {
                     .justify_end()
                     .gap(px(8.))
                     .children(show.then(|| {
-                        crate::widgets::motion_bits::copy_button(
+                        crate::widgets::copies::copy_words(
                             "receipt-copy",
-                            tr("Copy report"),
+                            tr("Copy report").into(),
                             copy.as_ref().clone(),
+                            crate::widgets::button::Look::new(
+                                crate::widgets::button::Style::Secondary,
+                                crate::widgets::button::Size::Medium,
+                            ),
                         )
                     }))
                     .children(show.then(|| {

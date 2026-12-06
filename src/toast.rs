@@ -18,7 +18,7 @@ use std::sync::{Mutex, MutexGuard};
 
 mod layer;
 mod undo;
-pub(crate) use layer::{redraw, set_top_extra, Layer};
+pub(crate) use layer::{redraw, Layer};
 use undo::ToastAction;
 pub(crate) use undo::{say_trashed, Then, Undo};
 

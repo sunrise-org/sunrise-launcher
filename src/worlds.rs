@@ -23,9 +23,9 @@ pub(crate) mod switch;
 mod import;
 mod rename;
 mod seed;
-pub use import::{extract_world, import};
+pub use import::{extract_world, import, world_at};
 pub use rename::rename;
-pub use seed::seed;
+pub use seed::{seed, GEN_SETTINGS};
 
 /// The lock a running game holds on a world; vanilla's backups leave it out.
 pub(crate) const LOCK: &str = "session.lock";

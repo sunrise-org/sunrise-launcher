@@ -21,6 +21,9 @@ pub(super) enum ServersCmd {
         difficulty: String,
         #[arg(long, default_value_t = 10)]
         max_players: u32,
+        /// Hardcore: one life, always on hard (a new world only)
+        #[arg(long, conflicts_with = "copy_world")]
+        hardcore: bool,
         /// Let anyone in (no whitelist)
         #[arg(long)]
         open: bool,
@@ -99,6 +102,7 @@ pub(super) fn servers(action: ServersCmd, as_json: bool) -> Result<(), Error> {
             mode,
             difficulty,
             max_players,
+            hardcore,
             open,
             offline,
             check_accounts: _,
@@ -106,6 +110,14 @@ pub(super) fn servers(action: ServersCmd, as_json: bool) -> Result<(), Error> {
             version,
             accept_eula,
         } => {
+            // The window asks at Create; a script agrees up front or not at all.
+            if !accept_eula {
+                return Err(
+                    tr("Running a server needs your agreement to the Minecraft EULA.")
+                        .to_string()
+                        .into(),
+                );
+            }
             let spec = NewServer {
                 name,
                 world: match copy_world {
@@ -122,6 +134,7 @@ pub(super) fn servers(action: ServersCmd, as_json: bool) -> Result<(), Error> {
                 // The first player named runs the server.
                 operators: players.first().cloned().into_iter().collect(),
                 players,
+                hardcore,
                 eula: accept_eula,
             };
             let tag = backend::resolve_version(version.as_deref()).ok();

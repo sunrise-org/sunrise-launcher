@@ -73,44 +73,15 @@ impl Launcher {
                 )
             })
             .flatten();
-        let inset = if compact { 16. } else { INSET };
+        // The step a download or preparation is on is the dock's (`status_strip`), over the
+        // page's foot: a line here came and went with every Play and moved the tabs under it.
         div()
             .flex()
             .flex_col()
             .gap(px(12.))
             .child(banner)
-            .children(self.play_status_line(inset))
             .children(state)
             .children(fit_strip(fit, &self.ui.dismissed, cx))
-    }
-
-    /// One short line under the banner while a build downloads or prepares: a switch's own
-    /// (Update game, a channel, a picked build), which carries its step's count, or else Play's,
-    /// an install's or a preparation's counted step, or else the preparation's step by name. All
-    /// in the player's language: the preparer's own output stays in the logs.
-    fn play_status_line(&self, inset: f32) -> Option<Div> {
-        let line = self.switch_line().or_else(|| {
-            let view = self.launch_facts().view();
-            view.play_detail.or_else(|| {
-                matches!(view.main, Main::Preparing).then(|| {
-                    crate::mods_page::install::stage_label(
-                        sunrise_launcher::browser::sunrise::InstallProgress::Minecraft(
-                            backend::prepare_step(),
-                            None,
-                        ),
-                    )
-                })
-            })
-        })?;
-        Some(
-            div()
-                .px(px(inset))
-                .max_w_full()
-                .truncate()
-                .text_size(px(tokens::LABEL))
-                .text_color(rgb(palette().muted))
-                .child(line),
-        )
     }
 
     /// The banner (Figma "Profile · …"): the scenery across it, washed with the panel where the

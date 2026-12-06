@@ -4,12 +4,10 @@
 //! stays put while the text scrolls under it. A copy turns it into a tick that pops in, then it
 //! eases back to the copy glyph.
 
-use std::time::Duration;
-
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    div, px, rgb, Animation, AnimationExt, Div, ElementId, Hsla, InteractiveElement, IntoElement,
-    ParentElement, SharedString, StatefulInteractiveElement, Styled, StyledText,
+    div, px, rgb, Div, InteractiveElement, IntoElement, ParentElement, SharedString,
+    StatefulInteractiveElement, Styled, StyledText,
 };
 
 use crate::paint::palette;
@@ -57,15 +55,6 @@ pub fn code_box(id: impl Into<SharedString>, blocks: Vec<SharedString>, max_h: O
         .child(copy_button(id, whole))
 }
 
-/// Linear over `length`, or at its end at once under reduced motion.
-pub(crate) fn played(length: Duration) -> Animation {
-    let a = Animation::new(length);
-    match crate::motion::still() {
-        true => a.with_easing(|_| 1.),
-        false => a,
-    }
-}
-
 /// The copy button for a box's corner: put it in a `relative` box, after the text.
 pub(crate) fn copy_button(id: SharedString, whole: String) -> impl IntoElement {
     div().occlude().absolute().top(px(10.)).right(px(6.)).child(
@@ -74,19 +63,4 @@ pub(crate) fn copy_button(id: SharedString, whole: String) -> impl IntoElement {
             whole,
         ),
     )
-}
-
-/// The tick that pops in after copy `n` of `id`: from small, past its size, back to it.
-pub(crate) fn tick(id: &SharedString, n: usize, size: f32, color: Hsla) -> gpui::AnyElement {
-    crate::widgets::icons::line("tick-02", size, color)
-        .with_animation(
-            ElementId::named_usize(SharedString::from(format!("{id}-tick")), n),
-            played(Duration::from_millis(280)),
-            move |g, t| {
-                // An ease-out-back: overshoots by about 15 % at its height.
-                let s = 1. + 2.7 * (t - 1.).powi(3) + 1.7 * (t - 1.).powi(2);
-                g.size(px(size * (0.4 + 0.6 * s))).opacity(t.min(1.))
-            },
-        )
-        .into_any_element()
 }

@@ -74,7 +74,8 @@ fn shape(kind: Kind) -> Div {
     }
 }
 
-/// A chip that is not clicked: a label in a chip's box, for saying what a thing is.
+/// A chip that is not clicked: a label in a chip's box, for saying what a thing is. Its words
+/// can be selected and copied like the rest of the page's text.
 pub(crate) fn tag(label: impl Into<SharedString>, kind: Kind) -> Div {
-    shape(kind).child(label.into())
+    shape(kind).child(crate::selectable::selectable(label.into()))
 }

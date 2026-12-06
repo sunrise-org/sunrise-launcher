@@ -45,3 +45,34 @@ fn primary_label_is_on_the_accent_and_outlines_keep_their_edges() {
     assert_eq!(edge(Style::Primary), None);
     assert_eq!(edge(Style::Ghost), None);
 }
+
+#[test]
+fn working_is_its_own_field_and_starts_off() {
+    let look = Look::new(Style::Primary, Size::Medium).icon("play");
+    assert!(!look.working);
+    let look = look.working(true);
+    assert!(look.working);
+    assert!(!look.disabled);
+    assert_eq!(look.icon, Some("play"));
+    assert!(!look.working(false).working);
+}
+
+#[test]
+fn a_working_button_shows_its_working_label_and_keeps_the_other_for_its_width() {
+    assert_eq!(
+        shown_label(false, "Stop", "Stopping…"),
+        ("Stop", "Stopping…")
+    );
+    assert_eq!(
+        shown_label(true, "Stop", "Stopping…"),
+        ("Stopping…", "Stop")
+    );
+}
+
+#[test]
+fn the_working_ring_fits_inside_the_icon_box() {
+    for size in [Size::Medium, Size::Small] {
+        assert!(ring_size(size) > 0.);
+        assert!(ring_size(size) < size.icon());
+    }
+}

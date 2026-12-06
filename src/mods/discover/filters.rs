@@ -125,7 +125,6 @@ impl Launcher {
                     .flex_col()
                     .gap(px(14.))
                     .children(header)
-                    .children(self.strip(cx))
                     .child(body),
             )
             .on_mouse_down(

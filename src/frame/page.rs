@@ -132,13 +132,12 @@ pub(crate) struct State {
     /// Where the last frame drew each profile that has a context menu: the open menu covers
     /// them, so a right-click on one reaches it through here.
     pub profile_rows: ProfileRows,
-    /// When the status strip appeared, so each appearance eases in once without jumping the page.
-    pub status_strip_since: Option<Instant>,
-    /// When the status strip went away, so its space closes as smoothly as it opened.
-    pub status_strip_gone: Option<Instant>,
-    /// How wide the window's own buttons at the panel's top right were last drawn: the status
-    /// strip, which runs along that top, ends short of them.
-    pub window_controls: std::rc::Rc<std::cell::Cell<f32>>,
+    /// When the dock over the page's foot (`frame::dock`) appeared, so each appearance eases in
+    /// once.
+    pub dock_since: Option<Instant>,
+    /// How tall the dock was last drawn (0 while it is away), with the gap under it: a page that
+    /// scrolls leaves this much room after its end, so its last rows can come out from under it.
+    pub dock_height: std::rc::Rc<std::cell::Cell<f32>>,
     /// The last drawn page and when we switched to it (None on first draw or once settled).
     pub page_switched: Option<(Page, Option<Instant>)>,
 }

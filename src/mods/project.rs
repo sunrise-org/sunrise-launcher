@@ -326,8 +326,7 @@ impl Launcher {
                     this.details_go_back();
                     cx.notify();
                 })),
-            )
-            .children(self.strip(cx));
+            );
         let page = project_frame();
         let Some(open) = self.mods_state.open.as_ref() else {
             return page

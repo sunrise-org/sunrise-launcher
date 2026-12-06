@@ -253,19 +253,15 @@ impl Launcher {
     /// ticks for a moment, as every copy button does.
     fn copy_button(&self, home: &Path, cx: &mut Context<Self>) -> Stateful<Div> {
         let home = home.to_path_buf();
-        let key = SharedString::from("home-logs-copy");
+        let launcher = cx.weak_entity();
         let look = Look::new(Style::Secondary, Size::Medium);
-        let glyph = crate::widgets::copies::copy_glyph(&key, look);
-        crate::widgets::button::button_led("home-logs-copy", None, look, glyph)
-            .tooltip(crate::widgets::tooltip::tip(tr("Copy all")))
-            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
-                let text = this.copy_text(&home);
-                crate::selectable::clipboard::copy_quietly(
-                    cx,
-                    gpui::ClipboardItem::new_string(text),
-                );
-                crate::widgets::copies::note_copy(key.clone(), window, cx);
-            }))
+        // The whole log is only gathered when it is copied, not on every frame.
+        crate::widgets::copies::copy_made("home-logs-copy", None, look, move |cx| {
+            launcher
+                .read_with(cx, |this, _| this.copy_text(&home))
+                .unwrap_or_default()
+        })
+        .tooltip(crate::widgets::tooltip::tip(tr("Copy all")))
     }
 
     /// Follow, an icon beside the menu: lit while the view keeps the newest line in sight.

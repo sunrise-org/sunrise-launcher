@@ -73,6 +73,57 @@ pub fn backups(dir: &Path) -> Result<Vec<Backup>, Problem> {
     serde_json::from_str(out.trim()).map_err(|e| Problem::plain(e.to_string()))
 }
 
+/// Deletes one of the backups `backups` lists: through the server's supervisor while one answers,
+/// since it owns its backups folder, or from the folder when no supervisor runs. A name the list
+/// doesn't have is refused, so nothing outside the backups folder can be named.
+pub fn delete_backup(dir: &Path, name: &str) -> Result<(), Problem> {
+    let listed = backups(dir)?;
+    remove_listed_backup(dir, name, &listed)
+}
+
+pub(super) fn remove_listed_backup(
+    dir: &Path,
+    name: &str,
+    listed: &[Backup],
+) -> Result<(), Problem> {
+    let unknown = || Problem::plain(trf("There's no backup called {name}.", &[("name", name)]));
+    let plain =
+        !name.is_empty() && name != "." && name != ".." && !name.contains(['/', '\\', ':', '\0']);
+    if !plain || !listed.iter().any(|b| b.name == name) {
+        return Err(unknown());
+    }
+    // A supervisor that answers owns the folder, whatever its phase: it deletes the backup.
+    if let Some(api) = Api::open(dir).filter(|api| api.status().is_some()) {
+        let query: String = url::form_urlencoded::byte_serialize(name.as_bytes()).collect();
+        return api
+            .call("DELETE", &format!("/api/v1/backups?name={query}"), None)
+            .map(drop)
+            .map_err(Problem::plain);
+    }
+    if !super::power::supervisor_gone(dir) {
+        return Err(Problem::plain(tr(
+            "The server isn't answering. Try again once it has started or stopped.",
+        )));
+    }
+    match fs::remove_file(dir.join("backups").join(name)) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(unknown()),
+        Err(e) => Err(Problem::plain(e.to_string())),
+    }
+}
+
+/// When a player was last on the server whose world is `world_dir`: when the game last saved their
+/// `playerdata` file. `None` for a player it has never saved, or a UUID that isn't one.
+pub fn last_seen(world_dir: &Path, uuid: &str) -> Option<std::time::SystemTime> {
+    if uuid.is_empty() || !uuid.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
+        return None;
+    }
+    fs::metadata(world_dir.join("playerdata").join(format!("{uuid}.dat")))
+        .ok()?
+        .modified()
+        .ok()
+}
+
 /// The address friends on the same network type: this computer's LAN address. No packet is sent: the
 /// system only picks the interface it would use.
 pub fn lan_address() -> Option<std::net::IpAddr> {
@@ -127,3 +178,6 @@ pub(super) fn service_suffix(dir: &Path) -> String {
         clean.into()
     }
 }
+
+#[cfg(test)]
+mod tests;

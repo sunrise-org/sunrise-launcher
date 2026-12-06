@@ -217,6 +217,11 @@ fn a_running_build_can_copy_output_and_keep_building_off_home() {
         banner.size.height,
         "the banner doesn't add its own progress row"
     );
+    assert_eq!(
+        cx.debug_bounds("home-profile-banner").unwrap().origin,
+        banner.origin,
+        "the job floats in the dock over the page's foot: the page doesn't move down for it"
+    );
     let details = cx.debug_bounds("job-open-0-Details").unwrap();
     let stop = cx.debug_bounds("job-stop-0").unwrap();
     assert_eq!(details.center().y, stop.center().y);

@@ -15,6 +15,7 @@ use sunrise_launcher::servers::{
 use sunrise_launcher_theme::glass::radius;
 
 mod actions;
+mod creating;
 pub(super) mod dialog;
 
 mod form;
@@ -22,6 +23,7 @@ mod format;
 mod hosting;
 mod jobs;
 mod state;
+use dialog::Create;
 use format::{backup_label, bytes, uptime};
 
 pub(super) use state::Servers;
@@ -53,7 +55,6 @@ const CONSOLE_KEEP: usize = 1000;
 pub(super) enum Field {
     Name,
     Seed,
-    Players,
     Command,
     AddPlayer,
     Motd,
@@ -75,19 +76,29 @@ pub(super) enum Field {
     DeleteServer,
     /// Settings' accent as hex (`themes_page.rs`).
     AccentHex,
+    /// The hosted server's name, in its settings.
+    ServerName,
+    /// The search over the worlds to give a hosted server.
+    WorldSearch,
+    /// The seed of a hosted server's world made anew.
+    ResetSeed,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub(super) enum Tab {
     Overview,
+    Console,
     Players,
+    World,
     Settings,
     Backups,
 }
 
-const TABS: [(Tab, &str); 4] = [
+const TABS: [(Tab, &str); 6] = [
     (Tab::Overview, "Overview"),
+    (Tab::Console, "Console"),
     (Tab::Players, "Players"),
+    (Tab::World, "World"),
     (Tab::Settings, "Settings"),
     (Tab::Backups, "Backups"),
 ];
@@ -150,59 +161,6 @@ enum PublicLookup {
     Failed,
 }
 
-/// The Create dialog's answers.
-pub(super) struct Create {
-    world: WorldChoice,
-    /// The player's worlds in every profile, the last played first.
-    worlds: Vec<CreateWorld>,
-    /// The dropdown that is open.
-    menu: Option<CreateMenu>,
-    mode: &'static str,
-    difficulty: &'static str,
-    max_players: u32,
-    friends_only: bool,
-    check_accounts: bool,
-    eula: bool,
-    /// Create was pressed without the EULA ticked.
-    eula_missing: bool,
-    /// The glass dialog's friends let in (the light one types them in `Field::Players`).
-    friends: Vec<String>,
-    /// Which of `friends` are operators.
-    operators: Vec<String>,
-    /// Past the first step (where the world comes from), on the form.
-    details: bool,
-}
-
-/// What the new server's world is made from.
-#[derive(Clone, PartialEq)]
-enum WorldChoice {
-    New,
-    /// A copy of one of the player's worlds (its folder).
-    Copy(PathBuf),
-    /// A world file or folder the player picked.
-    Import(PathBuf),
-}
-
-/// One of the player's worlds, as the dialog's World dropdown lists it.
-struct CreateWorld {
-    /// Its name in the game's list.
-    name: String,
-    /// The profile it is in.
-    profile: String,
-    path: PathBuf,
-    /// Its mode and when it was last played.
-    hint: String,
-}
-
-/// The dropdowns of the Create dialog.
-#[derive(Clone, Copy, PartialEq)]
-enum CreateMenu {
-    Mode,
-    Difficulty,
-    /// The menu of the `n`th friend in the Players list.
-    Player(usize),
-}
-
 pub(super) fn stop_on_quit() {
     for dir in recover(&STARTED_HERE).drain(..) {
         if servers::service_installed(&dir) {
@@ -240,19 +198,6 @@ fn phase_label(status: &Status) -> String {
         "stopping" => tr("Stopping").into(),
         "unknown" => tr("Server status unavailable").into(),
         _ => tr("Stopped").into(),
-    }
-}
-
-/// A setting's name for people.
-fn setting_name(key: &str) -> &str {
-    match key {
-        "server.motd" => "the message in the server list",
-        "server.port" => "the port",
-        "server.max_players" => "most players",
-        "server.view_distance" => "view distance",
-        "server.simulation_distance" => "simulation distance",
-        "server.online_mode" => "account checks",
-        other => other,
     }
 }
 

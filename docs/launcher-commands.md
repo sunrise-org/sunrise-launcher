@@ -1060,6 +1060,7 @@ Create a server; with no options it is a new world, survival, normal, 10 players
 - `--mode` (survival, creative, adventure, spectator)
 - `--difficulty` (peaceful, easy, normal, hard)
 - `--max-players`
+- `--hardcore`: Hardcore: one life, always on hard (a new world only)
 - `--open`: Let anyone in (no whitelist)
 - `--offline`: Do not check players' Minecraft accounts (offline mode: anyone can use any name)
 - `--player`: Who may join (repeatable); the first becomes an operator

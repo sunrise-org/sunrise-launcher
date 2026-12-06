@@ -561,11 +561,18 @@ impl Launcher {
 
     pub(super) fn storage_build_options(&self, cx: &mut Context<Self>) -> Div {
         let base = build_import::can_import(&self.installed, self.settings.selected.as_deref());
+        // Choose file… says "Importing…" while an import runs, at the same width.
+        let importing = self.importing_build;
         let can = base && self.can_change_builds();
-        let choose = button(
+        let look = crate::widgets::button::Look::new(
+            crate::widgets::button::Style::Secondary,
+            crate::widgets::button::Size::Medium,
+        );
+        let choose = crate::widgets::button::button_working(
             "storage-build-import",
             tr("Choose file…"),
-            Look::new(Style::Secondary, Size::Medium).disabled(!can),
+            tr("Importing…"),
+            look.working(importing).disabled(!can && !importing),
         );
         let mut rows = vec![row(
             tr("Import a game build"),
@@ -574,12 +581,8 @@ impl Launcher {
             } else {
                 "Install a game build first. An import reuses its game files."
             }),
-            div().child(if self.importing_build {
-                button(
-                    "storage-build-importing",
-                    tr("Importing…"),
-                    Look::new(Style::Secondary, Size::Medium).disabled(true),
-                )
+            div().child(if importing {
+                choose
             } else if can {
                 choose.on_click(
                     cx.listener(|this, _: &ClickEvent, _, cx| this.choose_storage_import(cx)),

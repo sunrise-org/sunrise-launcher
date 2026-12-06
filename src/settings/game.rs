@@ -77,10 +77,14 @@ impl Launcher {
         );
         // The arguments get the row's width under its words, with the copy button beside the
         // box: laid over it, the button covered the placeholder and the text.
-        let copy = crate::widgets::motion_bits::copy_button(
-            "alt-game-args-copy",
-            tr("Copy"),
+        let copy = crate::widgets::copies::copy_words(
+            "game-args-copy",
+            tr("Copy").into(),
             self.settings.game_args.clone(),
+            crate::widgets::button::Look::new(
+                crate::widgets::button::Style::Secondary,
+                crate::widgets::button::Size::Medium,
+            ),
         );
         let args = stacked(
             tr("Game arguments"),

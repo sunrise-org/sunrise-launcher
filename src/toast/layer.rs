@@ -3,19 +3,6 @@
 //! whole window (banner, lists, sidebar), which is what made several toasts at once stutter.
 use super::*;
 use gpui::{Context, Render, WeakEntity, Window};
-use std::sync::atomic::AtomicU32;
-
-/// Extra top inset while the status strip is shown at the top of the panel, so toasts never cover
-/// its Stop button or progress readout.
-static TOP_EXTRA: AtomicU32 = AtomicU32::new(0);
-
-/// Records the status strip's height (`0.` when hidden) and redraws the toast column if it moved.
-pub(crate) fn set_top_extra(extra: f32, layer: Option<&WeakEntity<Layer>>, cx: &mut gpui::App) {
-    let bits = extra.max(0.).round().to_bits();
-    if TOP_EXTRA.swap(bits, Ordering::Relaxed) != bits {
-        redraw(layer, cx);
-    }
-}
 
 /// The column of toasts, over every page and dialog.
 pub(crate) struct Layer;
@@ -23,11 +10,9 @@ pub(crate) struct Layer;
 impl Render for Layer {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let me = cx.entity().downgrade();
-        // Under the window's buttons and any active status strip, so it never covers them or a
-        // job's Stop button.
-        let extra = f32::from_bits(TOP_EXTRA.load(Ordering::Relaxed));
-        // Under the strip along the page's top that holds the window's controls (36 px).
-        let top = 36. + 8. + extra;
+        // Under the strip along the page's top that holds the window's controls (36 px). The
+        // status strip floats at the page's foot, so nothing else is in the way.
+        let top = 36. + 8.;
         div().size_full().children(toast_stack(top, Some(me)))
     }
 }

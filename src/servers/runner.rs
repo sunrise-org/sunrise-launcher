@@ -136,7 +136,40 @@ pub fn run_managed(
     crate::jars::prepare_launch(&mut engine, &crate::launch::Launch::default(), permission)
         .map_err(|error| Problem::plain(error.to_string()))?;
     let supervisor = supervisor_command(dir, args, Some(&resources)).map_err(Problem::plain)?;
+    let _refusals = missing_mods::watch(dir, log_length(dir));
     stream(dir, supervisor, line)
+}
+
+/// Starts the game again under a supervisor that runs with the game stopped, and waits until it is
+/// up. False when no such supervisor answers: the caller starts the server itself.
+pub fn resume(dir: &Path) -> Result<bool, Problem> {
+    let Some(api) = Api::open(dir) else {
+        return Ok(false);
+    };
+    let stopped = api
+        .call("GET", "/api/v1/status", None)
+        .is_ok_and(|status| status["phase"] == "stopped");
+    let since = log_length(dir);
+    if !stopped || api.call("POST", "/api/v1/start", None).is_err() {
+        return Ok(false);
+    }
+    let _refusals = missing_mods::watch(dir, since);
+    // As long as `sunrise-server start` waits for a new supervisor's game.
+    let deadline = std::time::Instant::now() + Duration::from_secs(300);
+    while std::time::Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(500));
+        match api.status().map(|status| status.phase) {
+            Some(phase) if phase == "running" => return Ok(true),
+            Some(phase) if phase != "stopped" => {}
+            // Stopped again, or gone: its log says why.
+            _ => return Err(Problem::explain("the server stopped", dir, since)),
+        }
+    }
+    Err(Problem::explain(
+        "the game isn't up after 300 s",
+        dir,
+        since,
+    ))
 }
 
 /// The `format` of `sunrise-server engine-command --json` this launcher reads (sunrise-org/sunrise's docs/api/engine-command.md).
@@ -321,6 +354,8 @@ pub enum Fix {
     AgreeEula,
     /// The game's own log says more.
     ShowLog,
+    /// The world was saved with mods the server doesn't have: back it up, then open it anyway.
+    OpenWithoutMods,
 }
 
 /// A problem, in plain words.
@@ -349,6 +384,9 @@ impl Problem {
     pub(super) fn explain_with(output: &str, log: &str, dir: &Path) -> Self {
         let both = format!("{output}\n{log}");
         let has = |s: &str| both.contains(s);
+        if let Some(mods) = missing_mods::refused(both.lines()) {
+            return missing_mods::problem(&mods);
+        }
         // Vanilla says FAILED TO BIND TO PORT for any failure while starting; only these are a busy port.
         let busy = [
             "already in use",

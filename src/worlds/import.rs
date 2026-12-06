@@ -27,6 +27,14 @@ impl From<WorldError> for String {
     }
 }
 
+/// The world in the folder `source`, as adding it would find it: None when it has no level.dat
+/// the game could read.
+pub fn world_at(source: &Path) -> Option<World> {
+    has_readable_level_dat(source)
+        .then(|| read(source))
+        .flatten()
+}
+
 /// The most folders a zip may hold a world's level.dat inside: at its root, or in one folder.
 const DEEPEST_LEVEL: usize = 2;
 

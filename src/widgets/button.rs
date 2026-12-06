@@ -33,13 +33,16 @@ pub(crate) enum Size {
     Large,
 }
 
-/// A button's look: its style and size, an optional leading icon, and whether it is disabled.
+/// A button's look: its style and size, an optional leading icon, and whether it is disabled or
+/// working.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Look {
     pub style: Style,
     pub size: Size,
     pub icon: Option<&'static str>,
     pub disabled: bool,
+    /// What the button started is under way: see [`Look::working`].
+    pub working: bool,
 }
 
 impl Look {
@@ -49,6 +52,7 @@ impl Look {
             size,
             icon: None,
             disabled: false,
+            working: false,
         }
     }
 
@@ -65,6 +69,27 @@ impl Look {
             disabled: yes,
             ..self
         }
+    }
+
+    /// The same look while what it started is under way (a server stopping after Stop): a
+    /// turning ring takes the icon's place, or, on a button with no icon, sits over its label,
+    /// so the button keeps its size. It keeps its colours, as it hasn't been refused, but takes
+    /// no hover, press or focus; the caller leaves the click off meanwhile, so a second press
+    /// can't start the work again. A disabled look stays disabled.
+    pub(crate) const fn working(self, yes: bool) -> Self {
+        Self {
+            working: yes,
+            ..self
+        }
+    }
+}
+
+/// Which of a button's two labels it shows: the working one while it works.
+fn shown_label<T>(working: bool, label: T, working_label: T) -> (T, T) {
+    if working {
+        (working_label, label)
+    } else {
+        (label, working_label)
     }
 }
 
@@ -156,7 +181,63 @@ pub(crate) fn button(
     label: impl Into<SharedString>,
     look: Look,
 ) -> Stateful<Div> {
-    make(id.into(), look, false, Some(label.into()), None)
+    make(
+        id.into(),
+        look,
+        false,
+        Some(label_box(label.into())),
+        None,
+        false,
+    )
+}
+
+/// A [`button`] that says `label` at rest and `working_label` ("Stopping…") while `look` is
+/// [working](Look::working), the ring turning in its icon's place, or before the words on a
+/// button with no icon. It is as wide as the wider of the two either way, so its row doesn't
+/// move as it starts or stops working.
+pub(crate) fn button_working(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    working_label: impl Into<SharedString>,
+    look: Look,
+) -> Stateful<Div> {
+    let working = look.working && !look.disabled;
+    let ring_in_text = look.icon.is_none();
+    let mut busy = label_box(working_label.into());
+    if ring_in_text {
+        // The ring's box is there at rest too, unseen, so the width doesn't change.
+        let ring = div()
+            .flex_none()
+            .size(px(look.size.icon()))
+            .flex()
+            .items_center()
+            .justify_center()
+            .when(working, |d| d.child(ring(look)));
+        busy = div()
+            .min_w_0()
+            .flex()
+            .items_center()
+            .gap(px(look.size.gap()))
+            .child(ring)
+            .child(busy);
+    }
+    let (shown, kept) = shown_label(working, label_box(label.into()), busy);
+    // The words not shown keep their width in a line of no height: the column is as wide as the
+    // wider of the two.
+    let text = div()
+        .min_w_0()
+        .flex()
+        .flex_col()
+        .items_center()
+        .child(shown)
+        .child(kept.h_0().overflow_hidden().invisible());
+    make(id.into(), look, false, Some(text), None, ring_in_text)
+}
+
+/// A label in a button: it ends in an ellipsis rather than running out of a button narrower
+/// than it.
+fn label_box(text: SharedString) -> Div {
+    div().min_w_0().truncate().child(text)
 }
 
 /// A [`button`] (or, with no `label`, an icon-only one) whose leading glyph is `lead`, drawn
@@ -172,8 +253,9 @@ pub(crate) fn button_led(
         id.into(),
         Look { icon: None, ..look },
         square,
-        label,
+        label.map(label_box),
         Some(lead),
+        false,
     )
 }
 
@@ -233,7 +315,7 @@ pub(crate) fn icon_button_unless(
 ) -> Stateful<Div> {
     match why {
         Some(why) => icon_only(id, Look::new(style, Size::Medium).icon(icon).disabled(true))
-            .tooltip(crate::widgets::tooltip::tip(why)),
+            .tooltip(crate::widgets::tooltip::tip(crate::i18n::tr(why))),
         None => icon_button(id, icon, tooltip, style),
     }
 }
@@ -259,22 +341,21 @@ pub(crate) fn icon_button_opening(
 /// tooltip of its own (one read when it shows, or a reason it is disabled). GPUI takes one
 /// tooltip per element, so an [`icon_button`] can't take a second.
 pub(crate) fn icon_only(id: impl Into<ElementId>, look: Look) -> Stateful<Div> {
-    make(id.into(), look, true, None, None)
+    make(id.into(), look, true, None, None, false)
 }
 
 /// The shared body of [`button`] and [`icon_button`]: the box, its fill and edge, its hover and
 /// press, its icon and label, and the keyboard ring. `square` makes it as wide as it is tall, with
 /// no side padding. `lead`, when given, comes before the label in place of the look's icon.
+/// `ring_in_text` says `text` draws its own working ring.
 fn make(
     id: ElementId,
     look: Look,
     square: bool,
-    text: Option<SharedString>,
+    text: Option<Div>,
     lead: Option<gpui::AnyElement>,
+    ring_in_text: bool,
 ) -> Stateful<Div> {
-    // A label wider than the room a full-width button is given ends in an ellipsis rather than
-    // running out of the button; a button the width of its own label never cuts it.
-    let text = text.map(|text| div().min_w_0().truncate().child(text));
     // The hover and press state is keyed by the id's text, as the other shared controls key it.
     let key = SharedString::from(id.to_string());
     let (style, size) = (look.style, look.size);
@@ -331,6 +412,9 @@ fn make(
             .children(lead)
             .children(text);
     }
+    if look.working {
+        return working(el, look, lead, text, ring_in_text);
+    }
     let hover = hover_colour(style);
     let layer = hover_fade(
         &key,
@@ -356,6 +440,52 @@ fn make(
         .children(lead)
         .children(text);
     press(el, &key, |d| d.top(px(1.)))
+}
+
+/// A working button's face (see [`Look::working`]): its colours at rest, no hover or press, and
+/// the turning ring in place of its icon, or over its hidden label when it has none, unless
+/// `ring_in_text` (the text draws it).
+fn working(
+    el: Stateful<Div>,
+    look: Look,
+    lead: Option<gpui::AnyElement>,
+    text: Option<Div>,
+    ring_in_text: bool,
+) -> Stateful<Div> {
+    let el = el.cursor_default().tab_stop(false);
+    if ring_in_text {
+        return el.children(text);
+    }
+    if look.icon.is_some() || lead.is_some() || text.is_none() {
+        // The ring in the icon's box, so the label stays where it was.
+        let slot = div()
+            .flex_none()
+            .size(px(look.size.icon()))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(ring(look));
+        return el.child(slot).children(text);
+    }
+    el.children(text.map(|t| t.invisible())).child(
+        div()
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(ring(look)),
+    )
+}
+
+/// The working ring for a button in `look`, in its label's ink.
+fn ring(look: Look) -> gpui::AnyElement {
+    crate::widgets::motion_bits::spinner("working", ring_size(look.size), c(ink(look.style)))
+}
+
+/// The working ring's size in a button: a little inside the icon's box, as the line icons sit.
+fn ring_size(size: Size) -> f32 {
+    size.icon() - 4.
 }
 
 #[cfg(test)]

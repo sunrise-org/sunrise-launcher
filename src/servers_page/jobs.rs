@@ -5,14 +5,18 @@ use super::state::SettingsBatch;
 use super::*;
 
 impl Servers {
-    /// Runs `job` on a thread with the page busy; its lines and result arrive as events.
+    /// Runs `job` on a thread with the page busy; its lines and result arrive as events. While
+    /// another job runs it is refused, said on the page, and `false` is returned.
     pub(super) fn start_job(
         &mut self,
         label: impl Into<String>,
         job: impl FnOnce(&dyn Fn(String)) -> Result<String, Problem> + Send + 'static,
-    ) {
+    ) -> bool {
         if self.busy.is_some() {
-            return;
+            self.problem = Some(Problem::plain(tr(
+                "Wait for the current operation to finish.",
+            )));
+            return false;
         }
         self.busy = Some(label.into());
         self.job_log.clear();
@@ -36,6 +40,7 @@ impl Servers {
                 });
             let _ = tx.send(Event::Done(result));
         });
+        true
     }
 
     pub(super) fn finish_job(&mut self, result: Result<String, Problem>) {
@@ -115,12 +120,14 @@ impl Launcher {
                 });
             }
             None => {
-                let dirs: Vec<PathBuf> = self.servers.list.iter().map(|e| e.dir.clone()).collect();
+                let dirs: Vec<(PathBuf, Option<Status>)> = (self.servers.list.iter())
+                    .map(|e| (e.dir.clone(), self.servers.statuses.get(&e.dir).cloned()))
+                    .collect();
                 std::thread::spawn(move || {
                     let all = dirs
                         .into_iter()
-                        .map(|d| {
-                            let s = servers::status(&d);
+                        .map(|(d, previous)| {
+                            let s = tile_status(&d, previous.as_ref());
                             (d, s)
                         })
                         .collect();
@@ -132,6 +139,8 @@ impl Launcher {
     }
 
     fn servers_event(&mut self, event: Event) -> bool {
+        // The Hosting list shows a server being made, and so where its problem is said.
+        let on_list = self.ui.page == crate::frame::Page::Hosting && self.servers.open.is_none();
         let s = &mut self.servers;
         match event {
             Event::PublicAddress { request, result } => s.finish_public_lookup(request, result),
@@ -149,7 +158,10 @@ impl Launcher {
                         while s.log.len() > CONSOLE_KEEP {
                             s.log.pop_front();
                         }
-                        s.console_scroll.handle.scroll_to_bottom();
+                        // The console follows the newest line only while its Auto-scroll is on.
+                        if s.console.auto_scroll {
+                            s.console_scroll.handle.scroll_to_bottom();
+                        }
                         changed = true;
                     }
                     s.log_next = next;
@@ -183,6 +195,8 @@ impl Launcher {
             }
             Event::Done(result) => {
                 s.finish_job(result);
+                // A job may have changed the world: the World section reads it again.
+                s.world.forget();
                 self.load_details();
                 true
             }
@@ -200,9 +214,9 @@ impl Launcher {
                         ));
                     }
                     Err(p) => {
-                        // The dialog was closed while it ran: the page shows the problem, and a
-                        // toast says it where the player is.
-                        if s.create.is_none() {
+                        // The Hosting list shows the problem where the server was being made;
+                        // anywhere else a toast says it where the player is.
+                        if !on_list {
                             crate::toast::fail(p.message.to_string());
                         }
                         s.problem = Some(p);
@@ -353,6 +367,29 @@ impl Launcher {
                 });
             let _ = tx.send(Event::Pvp(on));
         });
+    }
+}
+
+/// A server's status for its tile on the Hosting list. The supervisor's status leaves out the
+/// address the game bound, which the tile's Copy address needs: it is kept from the last poll
+/// while the same engine runs, else read from the game's startup in its log, as the open
+/// server's own poll does.
+fn tile_status(dir: &Path, previous: Option<&Status>) -> Status {
+    let status = servers::status(dir);
+    if status.phase != "running" {
+        return status;
+    }
+    let kept = previous
+        .filter(|p| {
+            p.phase == "running" && p.processes == status.processes && status.uptime >= p.uptime
+        })
+        .and_then(|p| p.listener);
+    match kept {
+        Some(listener) => Status {
+            listener: Some(listener),
+            ..status
+        },
+        None => servers::poll_hosting(dir, previous, 0).0,
     }
 }
 

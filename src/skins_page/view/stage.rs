@@ -2,7 +2,7 @@
 //! at the bottom left, and its arms and Save on a plate at the bottom right. The cape is picked
 //! on the Capes shelf below.
 use super::*;
-use crate::widgets::button::{button, Look, Size, Style};
+use crate::widgets::button::{button_working, Look, Size, Style};
 use crate::widgets::choice::wide_choices;
 
 /// The controls' plate at the stage's right.
@@ -139,27 +139,19 @@ impl Launcher {
     fn save_button(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
         let changed = !self.skins.edit.is_empty();
         let saving = self.skins.saving.is_some() || self.skins.recording > 0;
-        let label = if saving {
-            tr("Saving…")
-        } else if changed {
-            tr("Save")
-        } else {
-            tr("Saved")
-        };
-        let off = !changed || saving;
-        let save = button(
-            "skins-save",
-            label,
-            Look::new(Style::Primary, Size::Medium).disabled(off),
-        )
-        .w_full();
-        if off {
-            return save;
-        }
-        save.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-            this.look_save();
-            cx.notify();
-        }))
+        let label = if changed { tr("Save") } else { tr("Saved") };
+        // While it saves, "Saving…" turns in its place and takes no click.
+        let look = Look::new(Style::Primary, Size::Medium)
+            .working(saving)
+            .disabled(!changed && !saving);
+        button_working("skins-save", label, tr("Saving…"), look)
+            .w_full()
+            .when(changed && !saving, |d| {
+                d.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.look_save();
+                    cx.notify();
+                }))
+            })
     }
 }
 

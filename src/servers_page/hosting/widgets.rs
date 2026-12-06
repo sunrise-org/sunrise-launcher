@@ -18,20 +18,6 @@ pub(super) fn sub_head(text: &str) -> Div {
         .child(crate::selectable::selectable(text.to_string()))
 }
 
-/// Rows one under another, each with a hairline over it: the page is flat, so a list of rows
-/// is drawn on the page itself rather than in a card.
-pub(super) fn rows(items: Vec<Div>) -> Div {
-    let mut list = div().flex().flex_col();
-    for row in items {
-        list = list.child(
-            row.py(px(12.))
-                .border_t_1()
-                .border_color(rgb(palette().divider)),
-        );
-    }
-    list
-}
-
 /// A quiet line in place of a list that has nothing in it, on the list's hairline.
 pub(super) fn flat_note(text: impl Into<SharedString>) -> Div {
     div()
@@ -39,42 +25,6 @@ pub(super) fn flat_note(text: impl Into<SharedString>) -> Div {
         .border_t_1()
         .border_color(rgb(palette().divider))
         .child(hint(text))
-}
-
-/// One fact of the Overview: its name on the left, in a column as wide as `name_width`, and its
-/// value beside it, 40 px tall with a hairline over it. The value may wrap onto a second line
-/// (the address's network choice does at a narrow window), so the height is a minimum.
-pub(super) fn fact(name: impl Into<SharedString>, value: impl IntoElement, name_width: f32) -> Div {
-    let p = palette();
-    div()
-        .flex()
-        .items_center()
-        .min_h(px(40.))
-        .py(px(4.))
-        .gap(px(12.))
-        .border_t_1()
-        .border_color(rgb(p.divider))
-        .text_size(px(tokens::LABEL))
-        .child(
-            div()
-                .flex_none()
-                .w(px(name_width))
-                .text_color(rgb(p.muted))
-                .child(crate::selectable::selectable(name.into())),
-        )
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .flex()
-                .flex_wrap()
-                .items_center()
-                .gap_x(px(14.))
-                .gap_y(px(6.))
-                .font_weight(FontWeight::MEDIUM)
-                .text_color(rgb(p.text))
-                .child(value),
-        )
 }
 
 pub(super) fn dot(color: u32) -> Div {
@@ -103,7 +53,7 @@ pub(super) fn start_off_reason(status: &Status, idle: bool) -> Option<&'static s
 }
 
 /// A line that says something happened, with what can be done about it: edged with a hairline
-/// on the page, no fill, the dot giving its tone.
+/// on the page, no fill, the dot giving its tone. Its words can be selected.
 pub(super) fn notice(color: u32, text: impl Into<SharedString>, actions: Div) -> Div {
     div()
         .flex()
@@ -115,7 +65,12 @@ pub(super) fn notice(color: u32, text: impl Into<SharedString>, actions: Div) ->
         .border_1()
         .border_color(rgb(palette().divider))
         .child(dot(color))
-        .child(div().flex_1().min_w_0().child(text.into()))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .child(crate::selectable::selectable(text.into())),
+        )
         .child(actions.flex_none().flex().items_center().gap(px(6.)))
 }
 
@@ -212,37 +167,14 @@ impl Launcher {
         }
     }
 
-    /// − value + for a number setting within `range`.
+    /// − value + for a number setting within `range`, as the Settings section's steppers.
     pub(super) fn host_stepper(
         &self,
         key: &'static str,
         range: std::ops::RangeInclusive<i64>,
         cx: &mut Context<Self>,
     ) -> Div {
-        let (section, field) = key.split_once('.').unwrap_or_default();
-        let value: i64 = self.servers.shown(section, field).parse().unwrap_or(0);
-        let step = |id: &'static str, sign: &'static str, to: i64, cx: &mut Context<Self>| {
-            self.host_button(
-                SharedString::from(format!("{key}-{id}")),
-                sign,
-                range.contains(&to),
-                cx,
-                move |this, _| this.set_setting(key, to.to_string()),
-            )
-            .w(px(32.))
-            .px(px(0.))
-        };
-        div()
-            .child(step("less", "−", value - 1, cx))
-            .child(
-                div()
-                    .w(px(36.))
-                    .flex()
-                    .justify_center()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(value.to_string()),
-            )
-            .child(step("more", "+", value + 1, cx))
+        self.stepper_or(key, 0, range, cx)
     }
 
     pub(super) fn host_choice(
@@ -256,28 +188,5 @@ impl Launcher {
         chip_group(key, options, &current, cx, move |this, value| {
             this.set_setting(key, value.to_string())
         })
-    }
-
-    pub(super) fn host_person(name: String, about: Option<String>, face: Div, actions: Div) -> Div {
-        div()
-            .flex()
-            .items_center()
-            .gap(px(12.))
-            .child(face)
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .flex()
-                    .flex_col()
-                    .gap(px(2.))
-                    .child(
-                        div()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child(crate::selectable::selectable(name)),
-                    )
-                    .children(about.map(hint)),
-            )
-            .child(actions.flex_none().flex().items_center().gap(px(6.)))
     }
 }

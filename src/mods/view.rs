@@ -109,9 +109,10 @@ impl Launcher {
         }
     }
 
-    /// The line shown above either list: the last result. Work under way is the status strip's,
-    /// on every page, so this page draws no second bar for it.
-    pub(super) fn strip(&self, cx: &mut Context<Self>) -> Option<Div> {
+    /// The last result, in the dock over the page's foot (`frame::dock`) on Discover, Packs and a
+    /// mod's or pack's page: above the list it came with each install and moved the list. Work under way
+    /// is the status strip's, in the same dock, so this draws no second bar for it.
+    pub(crate) fn mods_result_line(&self, cx: &mut Context<Self>) -> Option<Div> {
         use ui::{c, muted};
         let notice = self.notice()?;
         let (text, color) = match notice {
@@ -130,7 +131,7 @@ impl Launcher {
                         .min_w_0()
                         .text_size(px(tokens::LABEL))
                         .text_color(c(color))
-                        .child(text),
+                        .child(crate::selectable::selectable(text)),
                 )
                 .child(
                     muted(tr("Dismiss"))

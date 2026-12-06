@@ -48,7 +48,6 @@ impl Launcher {
             .p(px(24.))
             .text_color(c(palette().text))
             .child(header)
-            .children(self.strip(cx))
             .child(list)
             // A file dropped on the page joins the collection shown; a data pack needs a world.
             .when_some(kind, |page, kind| {
