@@ -221,11 +221,13 @@ impl Launcher {
         self.servers
             .text(Field::Players)
             .set(if glass { String::new() } else { own.clone() });
+        // The player is on their own list, and runs the server.
         let friends = if glass && !own.is_empty() {
             vec![own]
         } else {
             Vec::new()
         };
+        let operators = friends.clone();
         // Nothing to run it with yet: said as the form opens, not after it is filled in.
         self.servers.problem = servers::create_blocked(self.selected().map(String::as_str));
         self.servers.create_scroll = Scrollbar::default();
@@ -241,6 +243,8 @@ impl Launcher {
             eula: false,
             eula_missing: false,
             friends,
+            operators,
+            details: false,
         });
     }
 
@@ -284,7 +288,9 @@ impl Launcher {
         found.into_iter().map(|(_, world)| world).collect()
     }
 
-    /// Asks for a world file or folder, and makes it the new server's world.
+    /// Asks for a world file or folder, and makes it the new server's world. A folder that holds
+    /// a server already (its server.toml, or a vanilla server's server.properties) is added as
+    /// that server instead.
     pub(super) fn pick_create_world(&mut self, cx: &mut Context<Self>) {
         let pick = cx.prompt_for_paths(PathPromptOptions {
             files: true,
@@ -296,8 +302,11 @@ impl Launcher {
             if let Ok(Ok(Some(paths))) = pick.await {
                 if let Some(path) = paths.into_iter().next() {
                     let _ = this.update(cx, |this, cx| {
-                        if let Some(c) = this.servers.create.as_mut() {
+                        if servers_folder(&path) {
+                            this.add_existing(path);
+                        } else if let Some(c) = this.servers.create.as_mut() {
                             c.world = WorldChoice::Import(path);
+                            c.details = true;
                         }
                         cx.notify();
                     });
@@ -340,6 +349,12 @@ impl Launcher {
                 players.push(p.to_string());
             }
         }
+        // The glass dialog marks its operators; in the light one, the first name typed runs it.
+        let operators = if self.theme.glass {
+            c.operators.clone()
+        } else {
+            players.first().cloned().into_iter().collect()
+        };
         let name = self.servers.value(Field::Name).trim().to_string();
         let spec = NewServer {
             name: if !name.is_empty() {
@@ -356,6 +371,7 @@ impl Launcher {
             friends_only: c.friends_only,
             check_accounts: c.check_accounts,
             players,
+            operators,
             eula: c.eula,
         };
         let tag = self.selected().cloned();
@@ -370,26 +386,6 @@ impl Launcher {
             };
             let _ = tx.send(Event::Created(servers::create(&spec, tag.as_deref(), &log)));
         });
-    }
-
-    pub(super) fn add_server_folder(&mut self, cx: &mut Context<Self>) {
-        let paths = cx.prompt_for_paths(PathPromptOptions {
-            files: false,
-            directories: true,
-            multiple: false,
-            prompt: Some("Add".into()),
-        });
-        cx.spawn(async move |this, cx| {
-            if let Ok(Ok(Some(mut paths))) = paths.await {
-                if let Some(dir) = paths.pop() {
-                    let _ = this.update(cx, |this, cx| {
-                        this.add_existing(dir);
-                        cx.notify();
-                    });
-                }
-            }
-        })
-        .detach();
     }
 
     /// A folder with a server.toml joins the list; a vanilla server folder is set up first (its
@@ -424,4 +420,10 @@ impl Launcher {
             let _ = tx.send(Event::Created(result));
         });
     }
+}
+
+/// Whether `path` is a server's folder: Sunrise's (server.toml) or a vanilla one
+/// (server.properties).
+fn servers_folder(path: &Path) -> bool {
+    path.join("server.toml").is_file() || path.join("server.properties").is_file()
 }

@@ -97,11 +97,12 @@ pub(crate) fn choices<P: Copy + PartialEq + 'static>(
     })
 }
 
-/// The compact segmented control: like [`choices`], but only as wide as its words, on the
-/// chrome's darker fill, with the chosen segment raised. Each option may lead with a small bar
-/// glyph (`bar`: its width in pixels, 12 tall) drawn in the accent ink when chosen and in a dim
-/// muted tone otherwise. Keys and clicks work as in [`choices`].
-pub(crate) fn compact_choices<P: Copy + PartialEq + 'static>(
+/// The wide segmented control: like [`choices`], but on the chrome's darker fill with the
+/// chosen segment raised, across its parent's width with every option the same width. Each
+/// option may lead with a small bar glyph (`bar`: its width in pixels, 12 tall) drawn in the
+/// accent ink when chosen and in a dim muted tone otherwise. Keys and clicks work as in
+/// [`choices`].
+pub(crate) fn wide_choices<P: Copy + PartialEq + 'static>(
     id: &str,
     options: &[(P, SharedString, Option<f32>)],
     current: P,
@@ -129,6 +130,7 @@ pub(crate) fn compact_choices<P: Copy + PartialEq + 'static>(
         .border_1()
         .border_color(c(p.line))
         .bg(c(p.chrome))
+        .w_full()
         .focus_visible(|s| s.border_color(c(palette().focus)));
     for (n, (value, label, bar)) in options.iter().enumerate() {
         let value = *value;
@@ -139,7 +141,8 @@ pub(crate) fn compact_choices<P: Copy + PartialEq + 'static>(
             .h_full()
             .px(px(12.))
             .flex()
-            .flex_none()
+            .flex_1()
+            .min_w_0()
             .items_center()
             .justify_center()
             .gap(px(8.))

@@ -10,6 +10,9 @@ use crate::widgets::dropdown::{Dropdown, Item};
 use crate::widgets::feedback::{banner, dismissible, Tone};
 use crate::widgets::field::field_box;
 
+mod players;
+mod world;
+
 /// Closes the dialog. A server being made carries on in the background (the status bar shows
 /// it), and says how it went when it is done.
 fn close_create(this: &mut Launcher) {
@@ -30,15 +33,6 @@ fn part(label: &'static str, control: impl IntoElement) -> Div {
                 .child(crate::selectable::selectable(tr(label))),
         )
         .child(control)
-}
-
-/// Two parts side by side, each half the row.
-fn pair(left: Div, right: Div) -> Div {
-    div()
-        .flex()
-        .gap(px(12.))
-        .child(left.flex_1().min_w_0())
-        .child(right.flex_1().min_w_0())
 }
 
 /// A dropdown of the dialog: it opens and closes through `Create::menu`, and `pick` runs with
@@ -93,6 +87,15 @@ fn dropdown(
         .build()
 }
 
+/// Two parts side by side, each half the row.
+fn pair(left: Div, right: Div) -> Div {
+    div()
+        .flex()
+        .gap(px(12.))
+        .child(left.flex_1().min_w_0())
+        .child(right.flex_1().min_w_0())
+}
+
 /// A dropdown over `options` (value and English label), `current` its value; `set` stores the
 /// pick.
 fn options_dropdown(
@@ -120,7 +123,7 @@ fn options_dropdown(
     )
 }
 
-/// The −/value/+ field of the most players: as tall as a dropdown, the steps inside it.
+/// The −/value/+ field of the most players, small enough for the Players heading's line.
 fn players_field(max_players: u32, cx: &mut Context<Launcher>) -> Div {
     let step = |id: &'static str, sign: &'static str, delta: i32, cx: &mut Context<Launcher>| {
         div()
@@ -131,7 +134,7 @@ fn players_field(max_players: u32, cx: &mut Context<Launcher>) -> Div {
             .flex()
             .items_center()
             .justify_center()
-            .w(px(36.))
+            .w(px(28.))
             .h_full()
             .text_color(rgb(palette().muted))
             .cursor_pointer()
@@ -145,6 +148,8 @@ fn players_field(max_players: u32, cx: &mut Context<Launcher>) -> Div {
             }))
     };
     field_box(false, false)
+        .h(px(30.))
+        .w(px(92.))
         .px(px(0.))
         .justify_between()
         .child(step("host-create-fewer", "−", -1, cx))
@@ -197,6 +202,85 @@ fn create_eula_line(eula: bool, eula_missing: bool, cx: &mut Context<Launcher>) 
         )
 }
 
+/// A box that is one of a choice: outlined, in the accent's ring and tint while chosen.
+fn choice_box(id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
+    let p = palette();
+    div()
+        .id(id)
+        .tab_index(0)
+        .seen()
+        .flex()
+        .items_center()
+        .gap(px(12.))
+        .px(px(12.))
+        .rounded(tokens::r(tokens::R_CONTROL))
+        .border_1()
+        .border_color(if on {
+            rgb(p.accent)
+        } else {
+            p.input_edge().into()
+        })
+        .bg(rgb(if on { p.selected } else { p.field }))
+        .when(!on, |d| d.hover(|s| s.border_color(rgb(palette().muted))))
+        .focus_visible(|s| s.border_color(rgb(palette().focus)))
+        .cursor_pointer()
+}
+
+/// The radio mark at a choice's end: a ring, filled while chosen.
+fn radio_mark(on: bool) -> Div {
+    let p = palette();
+    div()
+        .flex_none()
+        .size(px(16.))
+        .rounded_full()
+        .border_2()
+        .border_color(if on {
+            rgb(p.accent)
+        } else {
+            p.input_edge().into()
+        })
+        .flex()
+        .items_center()
+        .justify_center()
+        .when(on, |d| {
+            d.child(div().size(px(8.)).rounded_full().bg(rgb(p.accent)))
+        })
+}
+
+/// One of the Who can join choices: its icon, its words and a radio mark; choosing it sets
+/// whether only friends may join.
+fn who_row(
+    id: &'static str,
+    icon: &'static str,
+    label: &'static str,
+    on: bool,
+    cx: &mut Context<Launcher>,
+) -> Stateful<Div> {
+    let p = palette();
+    let ink = rgb(if on { p.accent_ink } else { p.muted });
+    choice_box(id, on)
+        .flex_1()
+        .min_w_0()
+        .h(px(44.))
+        .child(crate::widgets::icons::line(icon, 18., ink.into()))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .truncate()
+                .text_size(px(tokens::BODY))
+                .font_weight(FontWeight::MEDIUM)
+                .child(tr(label)),
+        )
+        .child(radio_mark(on))
+        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+            if let Some(c) = this.servers.create.as_mut() {
+                c.friends_only = id == "host-create-friends";
+            }
+            cx.notify();
+        }))
+}
+
 impl Launcher {
     /// A text field of the dialog, in the New profile dialog's field style, as wide as its
     /// column.
@@ -214,130 +298,28 @@ impl Launcher {
             .min_w_0()
     }
 
-    /// The World dropdown: a new world, a copy of one of the player's worlds, or a world file or
-    /// folder to import. The seed field or a note about the choice goes under it.
-    fn create_world_part(&mut self, cx: &mut Context<Self>) -> Div {
-        let Some(c) = self.servers.create.as_ref() else {
-            return div();
-        };
-        let (world, open) = (c.world.clone(), c.menu == Some(CreateMenu::World));
-        let mut items = vec![Item::new(tr("New world"))
-            .current(world == WorldChoice::New)
-            .rule_after()];
-        let mut paths = Vec::new();
-        for w in &c.worlds {
-            let label = if w.profile.is_empty() {
-                w.name.clone()
-            } else {
-                format!("{} · {}", w.profile, w.name)
-            };
-            items.push(
-                Item::new(label)
-                    .sub(w.hint.clone())
-                    .current(world == WorldChoice::Copy(w.path.clone())),
-            );
-            paths.push(w.path.clone());
-        }
-        if !paths.is_empty() {
-            if let Some(last) = items.pop() {
-                items.push(last.rule_after());
-            }
-        }
-        let mut import = Item::new(tr("Import a world file…"));
-        if let WorldChoice::Import(path) = &world {
-            let name = path.file_name().map_or_else(
-                || path.display().to_string(),
-                |n| n.to_string_lossy().into_owned(),
-            );
-            import = import.shown(name).current(true);
-        }
-        items.push(import);
-        let menu = dropdown(
-            "host-create-world",
-            (CreateMenu::World, open),
-            items,
-            move |this, n, cx| {
-                if n == 0 {
-                    if let Some(c) = this.servers.create.as_mut() {
-                        c.world = WorldChoice::New;
-                    }
-                } else if let Some(path) = paths.get(n - 1) {
-                    if let Some(c) = this.servers.create.as_mut() {
-                        c.world = WorldChoice::Copy(path.clone());
-                    }
-                } else {
-                    this.pick_create_world(cx);
-                }
-            },
-            cx,
-        );
-        let under = match world {
-            WorldChoice::New => Some(
-                self.create_field(Field::Seed, tr("Seed (optional)"), FIELD_WIDTH, cx)
-                    .into_any_element(),
-            ),
-            WorldChoice::Copy(_) => Some(
-                hint(tr(
-                    "The server gets a copy: your single-player world stays as it is.",
+    /// Who can join: friends only or anyone with the address, side by side with a radio mark.
+    fn create_who(&self, friends_only: bool, cx: &mut Context<Self>) -> Div {
+        part(
+            tr_key("Who can join"),
+            div()
+                .flex()
+                .gap(px(8.))
+                .child(who_row(
+                    "host-create-friends",
+                    "user-multiple-02",
+                    tr_key("Friends only"),
+                    friends_only,
+                    cx,
                 ))
-                .into_any_element(),
-            ),
-            WorldChoice::Import(_) => None,
-        };
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(8.))
-            .child(part("World", menu))
-            .children(under)
-    }
-
-    /// The field that adds a friend, under its label and as wide as the dialog, and the names
-    /// let in so far as chips under it.
-    fn create_friends(&mut self, friends: Vec<String>, cx: &mut Context<Self>) -> Div {
-        let mut names = div().flex().flex_wrap().items_center().gap(px(6.));
-        for (i, friend) in friends.into_iter().enumerate() {
-            names = names.child(
-                div()
-                    .id(ElementId::named_usize("host-create-friend", i))
-                    .reach_edge()
-                    .flex()
-                    .items_center()
-                    .gap(px(8.))
-                    .h(px(tokens::FIELD))
-                    .px(px(12.))
-                    .rounded(crate::tokens::r(crate::tokens::R_CONTROL))
-                    .border_1()
-                    .border_color(palette().input_edge())
-                    .text_size(px(tokens::LABEL))
-                    .cursor_pointer()
-                    .child(friend)
-                    .child(div().text_color(rgb(palette().muted)).child("×"))
-                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                        if let Some(c) = &mut this.servers.create {
-                            if i < c.friends.len() {
-                                c.friends.remove(i);
-                            }
-                        }
-                        cx.notify();
-                    })),
-            );
-        }
-        let field = self.create_field(
-            Field::Players,
-            tr("A player's name, then Enter"),
-            FIELD_WIDTH,
-            cx,
-        );
-        div()
-            .flex()
-            .flex_col()
-            .gap(px(8.))
-            .child(part(tr_key("Players allowed"), field))
-            .child(names)
-            .child(hint(tr(
-                "The first one becomes an operator. Add more later under Players.",
-            )))
+                .child(who_row(
+                    "host-create-anyone",
+                    "globe-02",
+                    tr_key("Anyone with the address"),
+                    !friends_only,
+                    cx,
+                )),
+        )
     }
 
     /// What the dialog says (the job's last line, a problem, the EULA reminder), then the foot:
@@ -413,15 +395,6 @@ impl Launcher {
                 },
             )
         });
-        // An existing folder is the other way in: a quiet link, left of the buttons.
-        let existing = link("host-create-folder", tr("Use an existing folder…")).on_click(
-            cx.listener(move |this, _: &ClickEvent, _, cx| {
-                if !this.servers.creating {
-                    this.add_server_folder(cx);
-                }
-                cx.notify();
-            }),
-        );
         let why_not: Option<String> = if creating {
             None
         } else {
@@ -464,80 +437,132 @@ impl Launcher {
                     .items_center()
                     .justify_between()
                     .gap(px(8.))
-                    .child(div().children((!creating).then_some(existing)))
+                    .child(div())
                     .child(buttons),
             )
     }
 
-    /// The one dialog a server is created in, over the page.
+    /// The one dialog a server is created in, over the page. It opens on where the world comes
+    /// from; the form comes after.
     pub(crate) fn hosting_create(&mut self, cx: &mut Context<Self>) -> Option<Stateful<Div>> {
-        let c = self.servers.create.as_ref()?;
+        let details = self.servers.create.as_ref()?.details;
+        let body = if details {
+            self.create_form(cx)
+        } else {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(20.))
+                .child(self.create_start(cx))
+                .child(self.create_start_foot(cx))
+        };
+        Some(modal_frame("host-create", 720., body, cx, close_create))
+    }
+
+    /// The first step's foot: Cancel.
+    fn create_start_foot(&mut self, cx: &mut Context<Self>) -> Div {
+        div()
+            .flex()
+            .justify_end()
+            .pt(px(18.))
+            .border_t_1()
+            .border_color(rgb(palette().divider))
+            .child(
+                self.host_button("host-create-cancel", tr("Cancel"), true, cx, |this, _| {
+                    close_create(this)
+                }),
+            )
+    }
+
+    /// The form: what the world starts from, its name and what the start needs, the rules,
+    /// who can join and the players; the EULA and the buttons under it all.
+    fn create_form(&mut self, cx: &mut Context<Self>) -> Div {
+        let Some(c) = self.servers.create.as_ref() else {
+            return div();
+        };
         let (mode, difficulty, max_players) = (c.mode, c.difficulty, c.max_players);
         let (friends_only, eula, eula_missing) = (c.friends_only, c.eula, c.eula_missing);
-        let (friends, menu) = (c.friends.clone(), c.menu);
+        let (friends, operators, menu) = (c.friends.clone(), c.operators.clone(), c.menu);
         let open = |which: CreateMenu| (which, menu == Some(which));
-        let world = self.create_world_part(cx);
-        let name = self.create_field(Field::Name, tr("My server"), FIELD_WIDTH, cx);
-        let mode_menu = options_dropdown(
-            "host-create-mode",
-            open(CreateMenu::Mode),
-            &MODES,
-            mode,
-            |c, v| c.mode = v,
-            cx,
-        );
-        let difficulty_menu = options_dropdown(
-            "host-create-difficulty",
-            open(CreateMenu::Difficulty),
-            &DIFFICULTIES,
-            difficulty,
-            |c, v| c.difficulty = v,
-            cx,
-        );
-        let who_menu = dropdown(
-            "host-create-who",
-            open(CreateMenu::Who),
-            vec![
-                Item::new(tr("Friends only")).current(friends_only),
-                Item::new(tr("Anyone with the address")).current(!friends_only),
-            ],
-            |this, n, _| {
-                if let Some(c) = this.servers.create.as_mut() {
-                    c.friends_only = n == 0;
-                }
-            },
-            cx,
+        let back = crate::widgets::button::icon_button(
+            "host-create-back",
+            "arrow-left-01",
+            tr("Back"),
+            crate::widgets::button::Style::Ghost,
+        )
+        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+            if let Some(c) = this.servers.create.as_mut() {
+                c.details = false;
+                c.menu = None;
+            }
+            cx.notify();
+        }));
+        let head = div()
+            .flex()
+            .items_center()
+            .gap(px(8.))
+            .child(back)
+            .child(title(tr("Create a server").to_string()));
+        let name = self.create_field(Field::Name, tr("My server"), WIDTH, cx);
+        let rules = pair(
+            part(
+                tr_key("Game mode"),
+                options_dropdown(
+                    "host-create-mode",
+                    open(CreateMenu::Mode),
+                    &MODES,
+                    mode,
+                    |c, v| c.mode = v,
+                    cx,
+                ),
+            ),
+            part(
+                tr_key("Difficulty"),
+                options_dropdown(
+                    "host-create-difficulty",
+                    open(CreateMenu::Difficulty),
+                    &DIFFICULTIES,
+                    difficulty,
+                    |c, v| c.difficulty = v,
+                    cx,
+                ),
+            ),
         );
         // The form scrolls and the EULA + buttons stay: in a short window they are never clipped.
         let form = div()
             .id("host-create-body")
             .flex()
             .flex_col()
-            .gap(px(16.))
+            .gap(px(18.))
             .flex_1()
             .min_h_0()
             .overflow_y_scroll()
             .track_scroll(&crate::widgets::scrolls::scrolls("host-create-body"))
-            .child(title(tr("Create a server").to_string()))
-            .child(hint(tr(
-                "Everything has a default: accept Minecraft's terms and Create makes a friends-only survival world. You can change all of it later.",
-            )))
-            .child(part("Name", name))
-            .child(world)
-            .child(pair(part("Game mode", mode_menu), part("Who can join", who_menu)))
-            .child(pair(
-                part("Difficulty", difficulty_menu),
-                part("Most players at once", players_field(max_players, cx)),
-            ))
-            .children(friends_only.then(|| self.create_friends(friends, cx)));
-        let body = div()
-            .flex()
-            .flex_col()
-            .child(form)
-            .child(self.create_footer(eula, eula_missing, cx));
-        Some(modal_frame("host-create", 560., body, cx, close_create))
+            .child(head)
+            .child(self.create_started(cx))
+            .child(part(tr_key("Name"), name))
+            .child(self.create_world_detail(cx))
+            .child(rules)
+            .child(self.create_who(friends_only, cx))
+            .child(self.create_players(friends, operators, max_players, menu, cx));
+        div().flex().flex_col().child(form).child(
+            div()
+                .mt(px(18.))
+                .pt(px(18.))
+                .border_t_1()
+                .border_color(rgb(palette().divider))
+                .child(self.create_footer(eula, eula_missing, cx)),
+        )
     }
 }
 
-/// The width of a text field in the dialog: its frame's inside.
-const FIELD_WIDTH: f32 = 520.;
+/// Where a new server's world comes from, as the first step's cards name it.
+#[derive(Clone, Copy, PartialEq)]
+enum Start {
+    New,
+    Copy,
+    Import,
+}
+
+/// The width of the dialog's fields: its inside.
+const WIDTH: f32 = 670.;

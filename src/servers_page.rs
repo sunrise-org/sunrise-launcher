@@ -15,7 +15,7 @@ use sunrise_launcher::servers::{
 use sunrise_launcher_theme::glass::radius;
 
 mod actions;
-mod dialog;
+pub(super) mod dialog;
 
 mod form;
 mod format;
@@ -165,9 +165,12 @@ pub(super) struct Create {
     eula: bool,
     /// Create was pressed without the EULA ticked.
     eula_missing: bool,
-    /// The glass dialog's friends let in, the first an operator (the light one types them in
-    /// `Field::Players`).
+    /// The glass dialog's friends let in (the light one types them in `Field::Players`).
     friends: Vec<String>,
+    /// Which of `friends` are operators.
+    operators: Vec<String>,
+    /// Past the first step (where the world comes from), on the form.
+    details: bool,
 }
 
 /// What the new server's world is made from.
@@ -194,10 +197,10 @@ struct CreateWorld {
 /// The dropdowns of the Create dialog.
 #[derive(Clone, Copy, PartialEq)]
 enum CreateMenu {
-    World,
     Mode,
     Difficulty,
-    Who,
+    /// The menu of the `n`th friend in the Players list.
+    Player(usize),
 }
 
 pub(super) fn stop_on_quit() {

@@ -82,7 +82,7 @@ impl Launcher {
         let worn = self.worn_look(&account);
         let (skin, slim, cape) = self.skins.chosen(&worn);
         let preview = self.look_preview(&account.uuid, (&skin, slim, cape.as_ref()), window, cx);
-        let stage = self.look_stage(&skin, slim, cape.as_ref(), preview, cx);
+        let stage = self.look_stage(&skin, slim, preview, cx);
         let shelves = self.skin_shelves(&account, &worn, (&skin, slim, cape.as_ref()), cx);
         self.turned_by_dragging(
             page.child(stage).child(crate::scrollbar::wrap_page(

@@ -20,6 +20,7 @@ pub(crate) mod motion_bits;
 pub(crate) mod nav;
 pub(crate) mod scrolls;
 pub(crate) mod shy_switch;
+pub(crate) mod start_card;
 pub(crate) mod tooltip;
 use sunrise_launcher::backend::lock::recover;
 

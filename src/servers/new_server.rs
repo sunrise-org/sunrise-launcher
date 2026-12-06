@@ -28,8 +28,10 @@ pub struct NewServer {
     /// server is a security risk, so it is turned off only per server (`--offline`, or the server's
     /// settings page).
     pub check_accounts: bool,
-    /// Who may join first (whitelisted), and the first of them becomes an operator.
+    /// Who may join first (whitelisted).
     pub players: Vec<String>,
+    /// Which of them are operators.
+    pub operators: Vec<String>,
     pub eula: bool,
 }
 
@@ -46,6 +48,7 @@ impl Default for NewServer {
             friends_only: true,
             check_accounts: true,
             players: Vec::new(),
+            operators: Vec::new(),
             eula: false,
         }
     }
@@ -124,10 +127,20 @@ pub fn init_args(spec: &NewServer, world: &str, port: u16) -> Vec<String> {
     for p in &spec.players {
         args.extend(["--player".into(), p.clone()]);
     }
-    if let Some(first) = spec.players.first() {
+    // `init` takes one operator; the others are made with `op` once it has run.
+    if let Some(first) = spec.operators.first() {
         args.extend(["--op".into(), first.clone()]);
     }
     args
+}
+
+/// The `sunrise-server op` arguments for the operators `init` doesn't make.
+pub fn more_operator_args(spec: &NewServer) -> Vec<[String; 2]> {
+    spec.operators
+        .iter()
+        .skip(1)
+        .map(|name| ["op".into(), name.clone()])
+        .collect()
 }
 
 /// The `sunrise-server config set` arguments that finish a new server.
@@ -242,6 +255,9 @@ pub fn create(spec: &NewServer, tag: Option<&str>, log: &dyn Fn(String)) -> Resu
     let init = init_args(spec, &world, port);
     log(tr("Writing the server's settings").into());
     run(&dir, &init.iter().map(String::as_str).collect::<Vec<_>>()).map_err(undo)?;
+    for op in more_operator_args(spec) {
+        run(&dir, &[op[0].as_str(), op[1].as_str()]).map_err(undo)?;
+    }
     let settings = settings_args(spec, panel);
     run(
         &dir,

@@ -1,12 +1,12 @@
 //! The stage across the top of the page: the theme's banner behind the player, the look's name
-//! and what it is at the bottom left, and its arms, cape and Save at the bottom right.
+//! at the bottom left, and its arms and Save on a plate at the bottom right. The cape is picked
+//! on the Capes shelf below.
 use super::*;
-use crate::widgets::button::{button, primary, Look, Size, Style};
-use crate::widgets::choice::compact_choices;
-use crate::widgets::dropdown::{Dropdown, Item};
+use crate::widgets::button::primary;
+use crate::widgets::choice::wide_choices;
 
-/// The controls' column at the stage's right.
-const CONTROLS_W: f32 = 220.;
+/// The controls' plate at the stage's right.
+const CONTROLS_W: f32 = 240.;
 /// Where the name stands in from the stage's left edge.
 const NAME_LEFT: f32 = 32.;
 
@@ -16,19 +16,18 @@ impl Launcher {
         &mut self,
         skin: &SkinPick,
         slim: bool,
-        cape: Option<&CapePick>,
         preview: Div,
         cx: &mut Context<Self>,
     ) -> Div {
-        let name = name_block(self.skin_name(skin), self.look_about(slim, cape));
-        let controls = self.stage_controls(slim, cape, cx);
+        let name = name_block(self.skin_name(skin));
+        let controls = self.stage_controls(slim, cx);
         self.stage(Some(preview), name, controls)
     }
 
     /// The stage of the offline developer view: the game's offline look, and why it can't be
     /// changed here where the controls would be.
     pub(super) fn offline_stage(&self, skin: &SkinPick, preview: Option<Div>) -> Div {
-        let name = name_block(self.skin_name(skin), String::new());
+        let name = name_block(self.skin_name(skin));
         let why = div().child(crate::settings::hint(tr(
             "Offline developer session: skins and capes can't be changed here.",
         )));
@@ -37,8 +36,7 @@ impl Launcher {
 
     /// The stage itself, as tall as the window leaves it. On a wide page the player stands in
     /// the middle, the name at the bottom left and the controls at the bottom right; on a narrow
-    /// one the player stands at the left with the name and the controls beside it. Nothing clips
-    /// it, so the cape menu can hang below it over the shelves.
+    /// one the player stands at the left with the name and the controls beside it.
     fn stage(&self, preview: Option<Div>, name: Div, controls: Div) -> Div {
         let base = div()
             .relative()
@@ -99,58 +97,23 @@ impl Launcher {
         )
     }
 
-    /// The muted line under the look's name: whether it is worn, its arms and its cape.
-    fn look_about(&self, slim: bool, cape: Option<&CapePick>) -> String {
-        let state = if self.skins.saving.is_some() || self.skins.recording > 0 {
-            tr("Saving…")
-        } else if self.skins.edit.is_empty() {
-            tr("Worn now")
-        } else {
-            tr("Not saved yet")
-        };
-        let arms = if slim {
-            tr("Slim arms")
-        } else {
-            tr("Classic arms")
-        };
-        let mut parts = vec![state.to_string(), arms.to_string()];
-        // The cape is left out while it is unknown (the profile still being read).
-        match cape {
-            Some(CapePick::None) => parts.push(tr("No cape").to_string()),
-            Some(CapePick::Minecraft(id)) => parts.extend(self.cape_alias(id)),
-            None => {}
-        }
-        parts.join(" · ")
-    }
-
-    /// The name the account gives cape `id`, once its profile has been read.
-    fn cape_alias(&self, id: &str) -> Option<String> {
-        match &self.skins.profile {
-            Some(Ok(profile)) => profile
-                .capes
-                .iter()
-                .find(|c| c.id == id)
-                .map(|c| c.alias.clone()),
-            _ => None,
-        }
-    }
-
-    /// The column at the stage's right: the arms, the cape and Save.
-    fn stage_controls(
-        &mut self,
-        slim: bool,
-        cape: Option<&CapePick>,
-        cx: &mut Context<Self>,
-    ) -> Div {
+    /// The plate at the stage's right: the arms and Save. A solid plate, so it reads over any
+    /// banner.
+    fn stage_controls(&mut self, slim: bool, cx: &mut Context<Self>) -> Div {
+        let p = palette();
         div()
             .flex()
             .flex_col()
-            .gap(px(6.))
+            .gap(px(8.))
+            .p(px(14.))
+            .rounded(tokens::r(tokens::R_CARD))
+            .border_1()
+            .border_color(rgb(p.line))
+            .bg(rgb(p.raised))
+            .shadow_lg()
             .child(control_label(tr("Arms")))
             .child(self.arms_choice(slim, cx))
-            .child(control_label(tr("Cape")).mt(px(4.)))
-            .child(self.cape_menu(cape, cx))
-            .child(self.save_row(cx).mt(px(6.)))
+            .child(self.save_button(cx).mt(px(4.)))
     }
 
     /// The arms the skin is drawn for: classic (like Steve) or slim (like Alex), named as the
@@ -163,7 +126,7 @@ impl Launcher {
             (false, tr("Classic").into(), Some(4.)),
             (true, tr("Slim").into(), Some(3.)),
         ];
-        compact_choices("skins-model", &arms, slim, move |wanted, _, cx| {
+        wide_choices("skins-model", &arms, slim, move |wanted, _, cx| {
             this.update(cx, |this, cx| {
                 this.choose(|edit| edit.slim = Some(wanted));
                 cx.notify();
@@ -171,119 +134,40 @@ impl Launcher {
         })
     }
 
-    /// The cape, as a menu: no cape, or one of the capes the account owns. The same choice as
-    /// the Capes shelf, for when the shelves are scrolled out of view.
-    fn cape_menu(&self, cape: Option<&CapePick>, cx: &mut Context<Self>) -> Div {
-        let owned: Vec<(String, String)> = match &self.skins.profile {
-            Some(Ok(profile)) => profile
-                .capes
-                .iter()
-                .map(|c| (c.id.clone(), c.alias.clone()))
-                .collect(),
-            _ => Vec::new(),
-        };
-        let mut picks = vec![CapePick::None];
-        let mut items = vec![Item::new(tr("No cape")).current(cape == Some(&CapePick::None))];
-        for (id, alias) in owned {
-            let pick = CapePick::Minecraft(id);
-            items.push(Item::new(alias).current(cape == Some(&pick)));
-            picks.push(pick);
-        }
-        let this = cx.entity();
-        let closer = cx.entity();
-        let picker = cx.entity();
-        Dropdown::new("skins-cape", items, self.skins.cape_menu)
-            .fill()
-            .on_toggle(move |_, cx| {
-                this.update(cx, |this, cx| {
-                    let was = this.skins.cape_menu;
-                    this.close_menus();
-                    this.skins.cape_menu = !was;
-                    cx.notify();
-                })
-            })
-            .on_close(move |_, cx| {
-                closer.update(cx, |this, cx| {
-                    this.skins.close_menu();
-                    cx.notify();
-                })
-            })
-            .on_pick(move |n, _, cx| {
-                picker.update(cx, |this, cx| {
-                    if let Some(pick) = picks.get(n).cloned() {
-                        this.choose(|edit| edit.cape = Some(pick));
-                    }
-                    cx.notify();
-                })
-            })
-            .build()
-    }
-
-    /// Save, across the column, with Undo beside it while there is something to undo. A Save
-    /// also waits while what an earlier one confirmed is being recorded.
-    fn save_row(&mut self, cx: &mut Context<Self>) -> Div {
-        let p = palette();
+    /// Save, across the plate: Saved while there is nothing to save, Saving… while a Save (or
+    /// the recording of what an earlier one confirmed) is under way.
+    fn save_button(&mut self, cx: &mut Context<Self>) -> Stateful<Div> {
         let changed = !self.skins.edit.is_empty();
         let saving = self.skins.saving.is_some() || self.skins.recording > 0;
-        let save = primary(
-            "skins-save",
-            if saving { tr("Saving…") } else { tr("Save") },
-        )
-        .flex_1()
-        .when(!changed || saving, |d| d.opacity(0.5).cursor_default())
-        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-            this.look_save();
-            cx.notify();
-        }));
-        div()
-            .flex()
-            .items_center()
-            .gap(px(8.))
-            .when(changed && !saving, |d| {
-                d.child(
-                    button(
-                        "skins-undo",
-                        tr("Undo"),
-                        Look::new(Style::Ghost, Size::Medium),
-                    )
-                    .text_color(rgb(p.muted))
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.skins.edit = Edit::default();
-                        this.skins.said.clear();
-                        cx.notify();
-                    })),
-                )
-            })
-            .child(save)
+        let label = if saving {
+            tr("Saving…")
+        } else if changed {
+            tr("Save")
+        } else {
+            tr("Saved")
+        };
+        primary("skins-save", label)
+            .w_full()
+            .when(!changed || saving, |d| d.opacity(0.5).cursor_default())
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.look_save();
+                cx.notify();
+            }))
     }
 }
 
-/// The look's name, large, with the muted line under it when there is one.
-fn name_block(name: String, about: String) -> Div {
+/// The look's name, large.
+fn name_block(name: String) -> Div {
     let p = palette();
-    div()
-        .min_w_0()
-        .flex()
-        .flex_col()
-        .gap(px(6.))
-        .child(
-            div()
-                .truncate()
-                .text_size(px(30.))
-                .line_height(px(36.))
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(rgb(p.text))
-                .child(SharedString::from(name)),
-        )
-        .when(!about.is_empty(), |d| {
-            d.child(
-                div()
-                    .truncate()
-                    .text_size(px(tokens::LABEL))
-                    .text_color(rgb(p.muted))
-                    .child(SharedString::from(about)),
-            )
-        })
+    div().min_w_0().flex().flex_col().child(
+        div()
+            .truncate()
+            .text_size(px(30.))
+            .line_height(px(36.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(rgb(p.text))
+            .child(SharedString::from(name)),
+    )
 }
 
 /// A small label over one of the stage's controls.

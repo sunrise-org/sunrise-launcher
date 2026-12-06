@@ -24,6 +24,7 @@ fn create_asks_init_and_config_set() {
             seed: " 12345 ".into(),
         },
         players: vec!["Alex".into(), "Steve".into()],
+        operators: vec!["Alex".into()],
         eula: true,
         check_accounts: false,
         ..NewServer::default()
@@ -41,6 +42,18 @@ fn create_asks_init_and_config_set() {
     assert_eq!(
         init_args(&open, "old", 25565).join(" "),
         "init --yes --world old --port 25565 --no-whitelist"
+    );
+    assert!(more_operator_args(&spec).is_empty());
+    let two = NewServer {
+        operators: vec!["Alex".into(), "Steve".into()],
+        ..spec.clone()
+    };
+    assert!(init_args(&two, "world", 25566)
+        .join(" ")
+        .ends_with("--op Alex"));
+    assert_eq!(
+        more_operator_args(&two),
+        vec![["op".to_string(), "Steve".to_string()]]
     );
     assert_eq!(
         settings_args(&spec, 8131).join(" "),

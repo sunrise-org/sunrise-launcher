@@ -119,6 +119,8 @@ pub(super) fn servers(action: ServersCmd, as_json: bool) -> Result<(), Error> {
                 max_players,
                 friends_only: !open,
                 check_accounts: !offline,
+                // The first player named runs the server.
+                operators: players.first().cloned().into_iter().collect(),
                 players,
                 eula: accept_eula,
             };

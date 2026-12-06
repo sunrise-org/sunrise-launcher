@@ -254,7 +254,6 @@ impl Launcher {
         }
         self.ui.settings.close_menus();
         self.worlds.close_menu();
-        self.skins.close_menu();
         self.mods_state.close_menu();
         self.multiplayer.menu = None;
         self.servers.close_menu();

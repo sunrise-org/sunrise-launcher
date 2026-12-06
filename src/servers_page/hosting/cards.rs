@@ -1,14 +1,14 @@
-//! The servers on the Hosting page: each as a card built as a saved server's and a
-//! world's are (`join::cards`): a picture, its name over a status line (Survival · Stopped, or
-//! Running with its address and how many play), a Start or Stop icon button and a "…" menu
-//! (`menu.rs`). Pressing a card opens the server's own page.
+//! The servers on the Hosting page, as tiles in a grid: a picture with the server's state on it,
+//! its name over its game mode, then Start or Stop, Copy address and a "…" menu (`menu.rs`).
+//! Pressing a tile opens the server's own page.
 use super::widgets::start_off_reason;
 use super::*;
-use crate::join::{group_digits, more_button, server_row, RowParts};
-use crate::widgets::button::{icon_button, icon_only, primary, Look, Size, Style};
+use crate::join::{group_digits, more_button};
+use crate::widgets::button::{button, Look, Size, Style};
 use crate::widgets::label::name_over;
 
-const ICON: f32 = 40.;
+/// How tall a tile's picture is.
+const PICTURE_H: f32 = 120.;
 
 impl Launcher {
     /// Loads the list of hosted servers the first time it is wanted.
@@ -40,29 +40,47 @@ impl Launcher {
         let inset = if self.host_compact() { 20. } else { 32. };
         let header = div()
             .flex()
-            .items_center()
+            .items_end()
             .justify_between()
             .gap(px(12.))
             .child(
                 div()
-                    .text_size(px(tokens::HERO))
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .child(tr("Hosting")),
+                    .flex()
+                    .flex_col()
+                    .gap(px(6.))
+                    .child(
+                        div()
+                            .text_size(px(tokens::HERO))
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child(tr("Hosting")),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(tokens::BODY))
+                            .text_color(rgb(p.muted))
+                            .child(crate::selectable::selectable(tr(
+                                "Servers that run on this computer. Friends join with the address.",
+                            ))),
+                    ),
             )
             .child(
-                primary("hosting-create", tr("Create")).on_click(cx.listener(
-                    |this, _: &ClickEvent, _, cx| {
-                        this.open_host_create(cx);
-                        cx.notify();
-                    },
-                )),
+                button(
+                    "hosting-create",
+                    tr("Create a server"),
+                    Look::new(Style::Primary, Size::Medium).icon("plus-sign"),
+                )
+                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.open_host_create(cx);
+                    cx.notify();
+                })),
             );
         let problem = self
             .host_problem(cx)
             .filter(|_| self.servers.create.is_none());
-        let mut cards = div().flex().flex_col().gap(px(crate::tokens::LIST_GAP));
+        let cols = if self.host_compact() { 2 } else { 3 };
+        let mut cards = div().grid().grid_cols(cols).gap(px(18.));
         if self.servers.list.is_empty() {
-            cards = cards.child(div().text_color(rgb(p.muted)).child(tr("No server yet.")));
+            cards = div().text_color(rgb(p.muted)).child(tr("No server yet."));
         }
         for (i, entry) in self.servers.list.clone().into_iter().enumerate() {
             cards = cards.child(self.host_card(i, entry.dir, entry.name, cx));
@@ -81,7 +99,7 @@ impl Launcher {
                     div()
                         .flex()
                         .flex_col()
-                        .gap(px(16.))
+                        .gap(px(24.))
                         .max_w(px(1180.))
                         .child(header)
                         .children(problem)
@@ -91,10 +109,9 @@ impl Launcher {
         )
     }
 
-    /// What a server's line under its name says, and in which ink: its mode and state, and while
-    /// it runs its address and how many play. The state is the job's while the list is
-    /// starting or stopping it.
-    fn host_status_line(&mut self, dir: &Path, status: &Status) -> (String, u32) {
+    /// What the badge on a server's picture says, and in which ink: how many play while it
+    /// runs, else its state (the job's while the list is starting or stopping it).
+    fn host_badge(&self, dir: &Path, status: &Status) -> (String, u32) {
         let p = palette();
         let working = self.servers.job_dir.as_deref() == Some(dir);
         let job = self
@@ -108,27 +125,21 @@ impl Launcher {
                 status.phase.as_str(),
                 "starting" | "restarting" | "stopping"
             );
-        let state = job.unwrap_or_else(|| phase_label(status));
         if status.running() && !moving {
-            let mut parts = vec![state];
-            parts.extend(self.share_text(status.listener));
-            parts.push(trf(
+            let online = trf(
                 "{online} of {max} playing",
                 &[
                     ("online", &group_digits(status.players.len() as u64)),
                     ("max", &group_digits(status.max_players.unwrap_or(0))),
                 ],
-            ));
-            return (parts.join(" · "), p.success);
+            );
+            return (online, p.success);
         }
-        let line = match self.servers.mode_label(dir) {
-            Some(mode) => trf("{mode} · {state}", &[("mode", &mode), ("state", &state)]),
-            None => state,
-        };
-        (line, if moving { p.warning } else { p.muted })
+        let state = job.unwrap_or_else(|| phase_label(status));
+        (state, if moving { p.warning } else { p.muted })
     }
 
-    /// Start or Stop of the card at `i`, an icon button as a world's Play is. Not allowed, it is
+    /// Start or Stop of the tile at `i`, across the room its row leaves. Not allowed, it is
     /// dimmed, with the reason as its tooltip.
     fn host_power_button(
         &self,
@@ -146,23 +157,20 @@ impl Launcher {
         } else {
             start_off_reason(status, idle)
         };
-        let (icon, label) = if running {
-            ("stop", tr("Stop"))
+        let (icon, label, style) = if running {
+            ("stop", tr("Stop"), Style::Secondary)
         } else {
-            ("play", tr("Start"))
+            ("play", tr("Start"), Style::Primary)
         };
-        let enabled = off.is_none();
         let id = format!("host-card-power-{i}");
-        if !enabled {
-            let why = off.map_or(label, |why| tr(why));
-            return icon_only(id, Look::new(Style::Secondary, Size::Medium).icon(icon))
-                .opacity(0.4)
-                .cursor_default()
-                .tab_stop(false)
-                .tooltip(crate::widgets::tooltip::tip(why));
+        let look = Look::new(style, Size::Medium).icon(icon);
+        if let Some(why) = off {
+            return button(id, label, look.disabled(true))
+                .flex_1()
+                .tooltip(crate::widgets::tooltip::tip(tr(why)));
         }
         let dir = dir.to_path_buf();
-        icon_button(id, icon, label, Style::Secondary).on_click(cx.listener(
+        button(id, label, look).flex_1().on_click(cx.listener(
             move |this, _: &ClickEvent, _, cx| {
                 cx.stop_propagation();
                 if running {
@@ -175,8 +183,28 @@ impl Launcher {
         ))
     }
 
-    /// One server as a card. Start and Stop act on the server they sit beside, and its card
-    /// says how it goes; pressing the card opens the server's own page.
+    /// Copy address of the tile at `i`: the address friends join with, once the server runs.
+    fn host_copy_button(&self, i: usize, status: &Status) -> Stateful<Div> {
+        let address = status
+            .running()
+            .then(|| self.share_text(status.listener))
+            .flatten();
+        let look = Look::new(Style::Secondary, Size::Medium).icon("copy-01");
+        let id = format!("host-card-copy-{i}");
+        let Some(address) = address else {
+            return button(id, tr("Copy address"), look.disabled(true)).tooltip(
+                crate::widgets::tooltip::tip(tr("Start the server to get its address.")),
+            );
+        };
+        button(id, tr("Copy address"), look).on_click(move |_, _, cx| {
+            cx.stop_propagation();
+            cx.write_to_clipboard(gpui::ClipboardItem::new_string(address.clone()));
+            crate::toast::say(trf("Copied {address}", &[("address", &address)]));
+        })
+    }
+
+    /// One server as a tile. Start and Stop act on the server they sit on, and its badge says
+    /// how it goes; pressing the tile opens the server's own page.
     fn host_card(
         &mut self,
         i: usize,
@@ -184,14 +212,17 @@ impl Launcher {
         name: String,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
+        let p = palette();
         let status = self
             .servers
             .statuses
             .get(&dir)
             .cloned()
             .unwrap_or_else(Status::stopped);
-        let (line, ink) = self.host_status_line(&dir, &status);
+        let (badge, ink) = self.host_badge(&dir, &status);
+        let mode = self.servers.mode_label(&dir).unwrap_or_default();
         let power = self.host_power_button(i, &dir, &status, cx);
+        let copy = self.host_copy_button(i, &status);
         let open = self
             .servers
             .menu
@@ -209,27 +240,65 @@ impl Launcher {
                 });
             },
         );
-        let picture = crate::mod_icons::tile(
-            None::<std::sync::Arc<gpui::Image>>,
-            &dir.to_string_lossy(),
-            &name,
-            ICON,
-        );
-        server_row(
-            SharedString::from(format!("host-card-{i}")),
-            RowParts {
-                check: None,
-                picture: picture.into_any_element(),
-                name: name_over(name, tokens::LABEL, Some((line.into(), ink))),
-                note: None,
-                buttons: vec![power.into_any_element(), more.into_any_element()],
-            },
-        )
-        .reach()
-        .cursor_pointer()
-        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-            this.show_server(dir.clone(), Tab::Overview);
-            cx.notify();
-        }))
+        let picture = div()
+            .relative()
+            .h(px(PICTURE_H))
+            .bg(rgb(p.tile(&dir.to_string_lossy()).fill))
+            .child(
+                div()
+                    .absolute()
+                    .top(px(12.))
+                    .right(px(12.))
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .h(px(24.))
+                    .px(px(10.))
+                    .rounded_full()
+                    .bg(rgb(p.card_color).opacity(0.85))
+                    .text_size(px(tokens::SMALL))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(ink))
+                    .child(div().size(px(7.)).rounded_full().bg(rgb(ink)))
+                    .child(badge),
+            );
+        let about = (!mode.is_empty()).then(|| (SharedString::from(mode), p.muted));
+        div()
+            .id(SharedString::from(format!("host-card-{i}")))
+            .reach()
+            .flex()
+            .flex_col()
+            .min_w_0()
+            .rounded(tokens::r(tokens::R_CARD))
+            .overflow_hidden()
+            .border_1()
+            .border_color(rgb(p.line))
+            .bg(rgb(p.card_color))
+            .hover(|s| s.border_color(rgb(palette().focus)))
+            .cursor_pointer()
+            .child(picture)
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap(px(12.))
+                    .px(px(16.))
+                    .pt(px(14.))
+                    .pb(px(16.))
+                    .child(name_over(name, tokens::BODY, about))
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap(px(8.))
+                            .child(power)
+                            .child(copy)
+                            .child(more),
+                    ),
+            )
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.show_server(dir.clone(), Tab::Overview);
+                cx.notify();
+            }))
     }
 }

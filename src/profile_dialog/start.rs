@@ -4,6 +4,7 @@
 use super::*;
 use crate::widgets::button::secondary;
 use crate::widgets::focus::Reach;
+use crate::widgets::start_card::start_card;
 use gpui::AnimationExt as _;
 use instances::{Foreign, ImportLauncher};
 use std::time::{Duration, Instant};
@@ -142,7 +143,7 @@ impl Launcher {
             "new-start-import",
             "download-04",
             tr("Import from another launcher"),
-            "",
+            tr("Prism, Modrinth, CurseForge and more"),
         )
         .on_click(cx.listener(|this, _, _, cx| {
             if let Some(d) = this.instances.dialog.as_mut() {
@@ -487,54 +488,6 @@ impl Launcher {
                 cx.notify();
             }))
     }
-}
-
-/// One of the first step's two cards: an icon, a name and a line.
-fn start_card(id: &'static str, icon: &'static str, title: &str, line: &str) -> Stateful<Div> {
-    let p = palette();
-    div()
-        .id(id)
-        .reach()
-        .flex_1()
-        .min_w_0()
-        .flex()
-        .flex_col()
-        .gap(px(14.))
-        .p(px(20.))
-        .rounded(tokens::r(tokens::R_PANEL))
-        .border_1()
-        .border_color(rgb(p.line))
-        .bg(rgb(p.raised))
-        .cursor_pointer()
-        .hover(move |s| s.bg(rgb(p.hover)))
-        .child(
-            div()
-                .size(px(40.))
-                .flex()
-                .items_center()
-                .justify_center()
-                .rounded(tokens::r(tokens::R_SMALL))
-                .bg(rgb(p.hover))
-                .child(crate::widgets::icons::line(icon, 20., rgb(p.text).into())),
-        )
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .gap(px(4.))
-                .child(
-                    div()
-                        .text_size(px(tokens::LABEL))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(title.to_owned()),
-                )
-                .children((!line.is_empty()).then(|| {
-                    div()
-                        .text_size(px(tokens::SMALL))
-                        .text_color(rgb(p.muted))
-                        .child(line.to_owned())
-                })),
-        )
 }
 
 /// A launcher's card: its logo (or its initial on a plain tile), and its name.

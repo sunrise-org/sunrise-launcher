@@ -52,7 +52,8 @@ pub mod fonts {
 /// `star-filled` (mod ratings), the second filled, `arrow-left-01` (the title bar's Back) and
 /// `sidebar-left`, `menu-01`, `compass-01`
 /// `server-stack` and
-/// `help-circle` (the sidebar's Discover, Servers and Help).
+/// `help-circle` (the sidebar's Discover, Servers and Help). `burst`, `folder-plain` and
+/// `tray-upload` (Create a server's first step) are drawn for Sunrise too.
 pub mod line_icons {
     macro_rules! icons {
         ($($name:literal),* $(,)?) => {
@@ -63,6 +64,9 @@ pub mod line_icons {
         };
     }
     icons!(
+        "burst",
+        "folder-plain",
+        "tray-upload",
         "ai-chat-02",
         "alert-02",
         "alert-circle",
