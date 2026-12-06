@@ -770,13 +770,9 @@ impl Launcher {
         // A heading eases between the folded sidebar's rule and its name with the sidebar.
         let head = RULE_EXTENT + (HEADING_EXTENT - RULE_EXTENT) * look.open.clamp(0., 1.);
         let glides = GLIDES.with_borrow_mut(|glides| {
-            let before = glides.moves;
-            glides.note(&ids, step);
-            // A group moved changes the profiles' order too: only the group's glide plays.
-            if glides.note_groups(&order, &shown, step, head) && glides.moves > before + 1 {
-                glides.started.retain(|_, (moved, _)| *moved != before + 1);
-            }
-            glides.started.clone()
+            glides
+                .note_frame(&ids, &order, &shown, step, head, crate::motion::arrivals())
+                .clone()
         });
         let mut items: Vec<AnyElement> = Vec::new();
         let mut selected_at = None;

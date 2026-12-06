@@ -2,19 +2,22 @@
 //! rows it swapped, and the runs of rows that glide together.
 use super::*;
 
+#[cfg(test)]
+mod tests;
+
 /// Where each profile was last listed, and the glide the last move gave the rows it swapped.
 #[derive(Default)]
 pub(super) struct Glides {
     /// The ids in the order the list was last drawn.
-    pub(super) order: Vec<String>,
+    order: Vec<String>,
     /// Counts the moves: a row's glide plays once under its own animation id.
-    pub(super) moves: usize,
+    moves: usize,
     /// The groups in the order the list was last drawn.
-    pub(super) groups: Vec<String>,
+    groups: Vec<String>,
     /// Per swapped row (and group heading, by `group:<name>`), the move that last glided it and
     /// how far above (negative) or below (positive) its new place it started, in px. Rows never
     /// moved are absent.
-    pub(super) started: HashMap<String, (usize, f32)>,
+    started: HashMap<String, (usize, f32)>,
 }
 
 thread_local! {
@@ -24,10 +27,41 @@ thread_local! {
 }
 
 impl Glides {
+    /// Notes the order even when glides are suppressed, so only later moves can animate.
+    pub(super) fn note_frame(
+        &mut self,
+        ids: &[String],
+        order: &[String],
+        shown: &HashMap<String, (usize, Vec<String>)>,
+        step: f32,
+        head: f32,
+        animate: bool,
+    ) -> &HashMap<String, (usize, f32)> {
+        if !animate {
+            // The animation elements are absent on this frame. Keeping an old offset would
+            // start it over when those elements are drawn again with fresh animation state.
+            self.started.clear();
+            if self.order != ids {
+                self.order = ids.to_vec();
+            }
+            if self.groups != order {
+                self.groups = order.to_vec();
+            }
+            return &self.started;
+        }
+        let before = self.moves;
+        self.note(ids, step);
+        // A group moved changes the profiles' order too: only the group's glide plays.
+        if self.note_groups(order, shown, step, head) && self.moves > before + 1 {
+            self.started.retain(|_, (moved, _)| *moved != before + 1);
+        }
+        &self.started
+    }
+
     /// Notes the list drawn now as `ids`. When it is the last one with two neighbours swapped
     /// (a profile moved up or down), those two rows start a glide from where they were, `step` px
     /// per place. Any other change (a profile made, renamed, deleted) snaps, as before.
-    pub(super) fn note(&mut self, ids: &[String], step: f32) {
+    fn note(&mut self, ids: &[String], step: f32) {
         let swapped = crate::widgets::glide::swapped(&self.order, ids);
         if let Some((first, second)) = swapped {
             self.moves += 1;
@@ -45,7 +79,7 @@ impl Glides {
     /// `shown`. When it is the last order with two neighbouring groups swapped (a group moved up
     /// or down), both groups, their headings and rows start a glide from where they were: the
     /// other group's rows (`step` px each) and heading (`head`) away. True for such a move.
-    pub(super) fn note_groups(
+    fn note_groups(
         &mut self,
         order: &[String],
         shown: &HashMap<String, (usize, Vec<String>)>,
