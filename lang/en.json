@@ -858,7 +858,6 @@
   "No mods yet": "No mods yet",
   "No resource packs yet": "No resource packs yet",
   "No saved servers.": "No saved servers.",
-  "No server yet.": "No server yet.",
   "No shader packs yet": "No shader packs yet",
   "No single-player world yet. Choose New world.": "No single-player world yet. Choose New world.",
   "Or drop a .zip here.": "Or drop a .zip here.",
@@ -2752,7 +2751,6 @@
   "Nothing needed changing.": "Nothing needed changing.",
   "Duplicate": "Duplicate",
   "Copy seed": "Copy seed",
-  "Copied the seed {seed}": "Copied the seed {seed}",
   "Add file": "Add file",
   "Find packs": "Find packs",
   "Show in folder": "Show in folder",
@@ -2876,7 +2874,6 @@
   "It leaves this profile's server list.": "It leaves this profile's server list.",
   "They leave this profile's server list.": "They leave this profile's server list.",
   "An invite code joins your friend. It isn't saved.": "An invite code joins your friend. It isn't saved.",
-  "Copied {address}": "Copied {address}",
   "Host a server": "Host a server",
   "Back to Home": "Back to Home",
   "Add folder…": "Add folder…",
@@ -3287,5 +3284,7 @@
   "Change": "Change",
   "Seed": "Seed",
   "Leave empty for a random one": "Leave empty for a random one",
-  "A .zip, a world or a server folder": "A .zip, a world or a server folder"
+  "A .zip, a world or a server folder": "A .zip, a world or a server folder",
+  "No servers yet": "No servers yet",
+  "Host a world your friends can join.": "Host a world your friends can join."
 }

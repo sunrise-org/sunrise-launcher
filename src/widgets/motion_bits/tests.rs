@@ -1,4 +1,5 @@
 use super::*;
+use crate::widgets::copies::copy_key;
 
 #[test]
 fn a_chevron_turns_only_when_its_menu_opens_or_closes() {

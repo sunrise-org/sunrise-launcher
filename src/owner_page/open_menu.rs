@@ -238,8 +238,10 @@ fn menu_rows(uri: &str, has_private: bool, cx: &mut Context<Launcher>) -> Vec<An
         Row::new("owner-copy-link", "link-01", tr("Copy link")),
         cx.listener(move |_, _: &ClickEvent, _, cx| {
             close_menu();
-            cx.write_to_clipboard(gpui::ClipboardItem::new_string(link.clone()));
-            crate::toast::say(trf("Copied {address}", &[("address", short_link(&link))]));
+            crate::selectable::clipboard::copy_to_clipboard(
+                cx,
+                gpui::ClipboardItem::new_string(link.clone()),
+            );
             cx.notify();
         }),
     ));

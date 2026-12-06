@@ -170,8 +170,10 @@ impl Launcher {
                 cx.listener(move |this, _, _, cx| {
                     this.servers.menu = None;
                     if let Some(address) = &address {
-                        cx.write_to_clipboard(gpui::ClipboardItem::new_string(address.clone()));
-                        crate::toast::say(trf("Copied {address}", &[("address", address)]));
+                        crate::selectable::clipboard::copy_to_clipboard(
+                            cx,
+                            gpui::ClipboardItem::new_string(address.clone()),
+                        );
                     }
                     cx.notify();
                 }),

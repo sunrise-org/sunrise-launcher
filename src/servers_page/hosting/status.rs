@@ -115,7 +115,9 @@ impl Launcher {
                     .when(!found, |d| d.text_color(rgb(palette().muted)))
                     .child(crate::selectable::selectable(shown)),
             )
-            .children(address.map(|address| copy_link("host-address-copy", address)))
+            .children(address.map(|address| {
+                crate::widgets::motion_bits::copy_icon("host-address-copy", address)
+            }))
             // The network the address is for, at the row's right.
             .child(div().ml_auto().child(modes));
         let mut facts = vec![fact(tr("Address to share"), value, name_width)];
@@ -135,7 +137,10 @@ impl Launcher {
                     .items_center()
                     .gap(px(14.))
                     .child(crate::selectable::selectable(local.clone()))
-                    .child(copy_link("host-lan-copy", local)),
+                    .child(crate::widgets::motion_bits::copy_icon(
+                        "host-lan-copy",
+                        local,
+                    )),
                 name_width,
             ));
         }

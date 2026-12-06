@@ -235,27 +235,16 @@ impl Launcher {
     }
 }
 
-/// The accent "Copy address": copies the address friends join at and says Copied for a moment,
-/// as the other copy buttons do. Off while there is no address to copy.
+/// The accent "Copy address": copies the address friends join at, as every copy button does.
+/// Off while there is no address to copy.
 fn copy_address(address: Option<String>) -> Stateful<Div> {
-    let look = Look::new(Style::Primary, Size::Medium).icon("copy-01");
-    let Some(address) = address else {
-        return button("host-copy-address", tr("Copy address"), look.disabled(true));
-    };
-    let key: SharedString = format!("host-copy-address:{address}").into();
-    let copied = crate::widgets::copies::copied(&key).is_some();
-    let (look, said) = if copied {
-        (look.icon("tick-02"), tr("Copied"))
-    } else {
-        (look, tr("Copy address"))
-    };
-    button("host-copy-address", said, look).on_click(move |_, window, cx| {
-        crate::selectable::clipboard::copy_quietly(
-            cx,
-            gpui::ClipboardItem::new_string(address.clone()),
-        );
-        crate::widgets::copies::note_copy(key.clone(), window, cx);
-    })
+    let look = Look::new(Style::Primary, Size::Medium);
+    crate::widgets::copies::copy_words(
+        "host-copy-address",
+        tr("Copy address").into(),
+        address.clone().unwrap_or_default(),
+        look.disabled(address.is_none()),
+    )
 }
 
 /// The game build the server runs, as the build chooser names builds ("Sunrise Nightly 26.3"),

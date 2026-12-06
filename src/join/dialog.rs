@@ -531,8 +531,10 @@ impl Launcher {
             if apart { row.divided() } else { row },
             cx.listener(move |this, _, _, cx| {
                 this.multiplayer.menu = None;
-                cx.write_to_clipboard(gpui::ClipboardItem::new_string(address.clone()));
-                crate::toast::say(trf("Copied {address}", &[("address", &address)]));
+                crate::selectable::clipboard::copy_to_clipboard(
+                    cx,
+                    gpui::ClipboardItem::new_string(address.clone()),
+                );
                 cx.notify();
             }),
         )

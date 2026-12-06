@@ -58,24 +58,15 @@ impl Launcher {
         }
     }
 
-    fn share_copy(&self, id: &'static str, text: String, cx: &mut Context<Self>) -> Stateful<Div> {
-        let copied = self
-            .internet
-            .copied
-            .as_ref()
-            .is_some_and(|(what, at)| what == &text && at.elapsed() < Duration::from_secs(2));
-        self.share_button(
+    fn share_copy(&self, id: &'static str, text: String, _cx: &mut Context<Self>) -> Stateful<Div> {
+        crate::widgets::copies::copy_words(
             id,
-            tr(if copied { "Copied" } else { "Copy" }),
-            true,
-            cx,
-            move |this, cx| {
-                crate::selectable::clipboard::copy_to_clipboard(
-                    cx,
-                    gpui::ClipboardItem::new_string(text.clone()),
-                );
-                this.internet.copied = Some((text.clone(), Instant::now()));
-            },
+            tr("Copy").into(),
+            text,
+            crate::widgets::button::Look::new(
+                crate::widgets::button::Style::Secondary,
+                crate::widgets::button::Size::Medium,
+            ),
         )
     }
 

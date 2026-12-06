@@ -63,24 +63,17 @@ impl Launcher {
                             ))),
                     ),
             )
-            .child(
-                button(
-                    "hosting-create",
-                    tr("Create a server"),
-                    Look::new(Style::Primary, Size::Medium).icon("plus-sign"),
-                )
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.open_host_create(cx);
-                    cx.notify();
-                })),
-            );
+            // With no server yet, the empty state below holds the one Create button.
+            .when(!self.servers.list.is_empty(), |d| {
+                d.child(create_button("hosting-create", cx))
+            });
         let problem = self
             .host_problem(cx)
             .filter(|_| self.servers.create.is_none());
         let cols = if self.host_compact() { 2 } else { 3 };
         let mut cards = div().grid().grid_cols(cols).gap(px(18.));
         if self.servers.list.is_empty() {
-            cards = div().text_color(rgb(p.muted)).child(tr("No server yet."));
+            cards = host_empty(cx);
         }
         for (i, entry) in self.servers.list.clone().into_iter().enumerate() {
             cards = cards.child(self.host_card(i, entry.dir, entry.name, cx));
@@ -189,18 +182,14 @@ impl Launcher {
             .running()
             .then(|| self.share_text(status.listener))
             .flatten();
-        let look = Look::new(Style::Secondary, Size::Medium).icon("copy-01");
+        let look = Look::new(Style::Secondary, Size::Medium);
         let id = format!("host-card-copy-{i}");
         let Some(address) = address else {
-            return button(id, tr("Copy address"), look.disabled(true)).tooltip(
+            return button(id, tr("Copy address"), look.icon("copy-01").disabled(true)).tooltip(
                 crate::widgets::tooltip::tip(tr("Start the server to get its address.")),
             );
         };
-        button(id, tr("Copy address"), look).on_click(move |_, _, cx| {
-            cx.stop_propagation();
-            cx.write_to_clipboard(gpui::ClipboardItem::new_string(address.clone()));
-            crate::toast::say(trf("Copied {address}", &[("address", &address)]));
-        })
+        crate::widgets::copies::copy_words(id, tr("Copy address").into(), address, look)
     }
 
     /// One server as a tile. Start and Stop act on the server they sit on, and its badge says
@@ -301,4 +290,28 @@ impl Launcher {
                 cx.notify();
             }))
     }
+}
+
+/// The Create a server button: the header's, or the empty page's.
+fn create_button(id: &'static str, cx: &mut Context<Launcher>) -> Stateful<Div> {
+    button(
+        id,
+        tr("Create a server"),
+        Look::new(Style::Primary, Size::Medium).icon("plus-sign"),
+    )
+    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+        this.open_host_create(cx);
+        cx.notify();
+    }))
+}
+
+/// The page with no server yet: the empty state every page shares, with Create a server as the
+/// one thing to do.
+fn host_empty(cx: &mut Context<Launcher>) -> Div {
+    crate::widgets::feedback::empty_state_icon(
+        Some("server-stack"),
+        tr("No servers yet"),
+        tr("Host a world your friends can join."),
+        Some(create_button("hosting-create-empty", cx).into_any_element()),
+    )
 }

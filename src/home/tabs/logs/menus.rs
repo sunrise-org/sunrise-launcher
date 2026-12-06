@@ -2,7 +2,7 @@
 //! as compact dropdowns, the search field, then the level, Follow and a "…" menu on the right.
 use super::sources::{file_label, pick_index};
 use super::*;
-use crate::widgets::button::{icon_button, icon_button_opening, icon_only};
+use crate::widgets::button::{icon_button_opening, icon_only};
 use crate::widgets::dropdown::{self, row_when, trigger, with_keys, Close, Face};
 use crate::widgets::focus::c;
 use gpui::{AnyElement, App, ElementId};
@@ -249,22 +249,23 @@ impl Launcher {
         )
     }
 
-    /// Copy all, an icon beside Follow: the whole log as the view shows it, in one press.
+    /// Copy all, an icon beside Follow: the whole log as the view shows it, in one press. It
+    /// ticks for a moment, as every copy button does.
     fn copy_button(&self, home: &Path, cx: &mut Context<Self>) -> Stateful<Div> {
         let home = home.to_path_buf();
-        icon_button(
-            "home-logs-copy",
-            "copy-01",
-            tr("Copy all"),
-            Style::Secondary,
-        )
-        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-            let text = this.copy_text(&home);
-            crate::selectable::clipboard::copy_to_clipboard(
-                cx,
-                gpui::ClipboardItem::new_string(text),
-            );
-        }))
+        let key = SharedString::from("home-logs-copy");
+        let look = Look::new(Style::Secondary, Size::Medium);
+        let glyph = crate::widgets::copies::copy_glyph(&key, look);
+        crate::widgets::button::button_led("home-logs-copy", None, look, glyph)
+            .tooltip(crate::widgets::tooltip::tip(tr("Copy all")))
+            .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                let text = this.copy_text(&home);
+                crate::selectable::clipboard::copy_quietly(
+                    cx,
+                    gpui::ClipboardItem::new_string(text),
+                );
+                crate::widgets::copies::note_copy(key.clone(), window, cx);
+            }))
     }
 
     /// Follow, an icon beside the menu: lit while the view keeps the newest line in sight.

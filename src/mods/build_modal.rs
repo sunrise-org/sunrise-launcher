@@ -5,7 +5,7 @@ use super::build_run::{End, Line, Recovery, Run, State};
 use super::ui::*;
 use super::*;
 use crate::paint::palette;
-use crate::widgets::button::{primary, secondary};
+use crate::widgets::button::{primary, secondary, Look, Size, Style};
 use gpui::{Animation, AnimationExt as _};
 use sunrise_launcher::browser::images;
 use sunrise_launcher::browser::sunrise;
@@ -306,23 +306,17 @@ impl Launcher {
                 "copy-build-error"
             }
             .into();
-            secondary(
-                copy_id.clone(),
-                if crate::widgets::copies::copied(&copy_id).is_some() {
-                    tr("Copied")
-                } else if run.log_open {
-                    tr("Copy")
-                } else {
-                    tr("Copy error")
-                },
+            let label = if run.log_open {
+                tr("Copy")
+            } else {
+                tr("Copy error")
+            };
+            crate::widgets::copies::copy_words(
+                copy_id,
+                label.into(),
+                diagnostic,
+                Look::new(Style::Secondary, Size::Medium),
             )
-            .on_click(move |_, window, cx| {
-                crate::selectable::clipboard::copy_quietly(
-                    cx,
-                    gpui::ClipboardItem::new_string(diagnostic.clone()),
-                );
-                crate::widgets::copies::note_copy(copy_id.clone(), window, cx);
-            })
         });
         let foot = if running {
             let cancel = if run.stop_requested {

@@ -85,7 +85,7 @@ impl Size {
         }
     }
 
-    fn icon(self) -> f32 {
+    pub(crate) fn icon(self) -> f32 {
         match self {
             Size::Medium => 18.,
             Size::Small => 16.,
@@ -101,7 +101,7 @@ impl Size {
 }
 
 /// The label and icon colour: white on the accent, the text colour everywhere else.
-fn ink(style: Style) -> u32 {
+pub(crate) fn ink(style: Style) -> u32 {
     match style {
         Style::Primary => palette().accent_on,
         Style::Danger => palette().danger,
@@ -137,7 +137,25 @@ pub(crate) fn button(
     label: impl Into<SharedString>,
     look: Look,
 ) -> Stateful<Div> {
-    make(id.into(), look, false, Some(label.into()))
+    make(id.into(), look, false, Some(label.into()), None)
+}
+
+/// A [`button`] (or, with no `label`, an icon-only one) whose leading glyph is `lead`, drawn
+/// in place of `look`'s icon: for a glyph with its own colour or motion, such as a copy's tick.
+pub(crate) fn button_led(
+    id: impl Into<ElementId>,
+    label: Option<SharedString>,
+    look: Look,
+    lead: gpui::AnyElement,
+) -> Stateful<Div> {
+    let square = label.is_none();
+    make(
+        id.into(),
+        Look { icon: None, ..look },
+        square,
+        label,
+        Some(lead),
+    )
 }
 
 /// The everyday button: [`Style::Secondary`] at [`Size::Medium`].
@@ -222,13 +240,19 @@ pub(crate) fn icon_button_opening(
 /// tooltip of its own (one read when it shows, or a reason it is disabled). GPUI takes one
 /// tooltip per element, so an [`icon_button`] can't take a second.
 pub(crate) fn icon_only(id: impl Into<ElementId>, look: Look) -> Stateful<Div> {
-    make(id.into(), look, true, None)
+    make(id.into(), look, true, None, None)
 }
 
 /// The shared body of [`button`] and [`icon_button`]: the box, its fill and edge, its hover and
 /// press, its icon and label, and the keyboard ring. `square` makes it as wide as it is tall, with
-/// no side padding.
-fn make(id: ElementId, look: Look, square: bool, text: Option<SharedString>) -> Stateful<Div> {
+/// no side padding. `lead`, when given, comes before the label in place of the look's icon.
+fn make(
+    id: ElementId,
+    look: Look,
+    square: bool,
+    text: Option<SharedString>,
+    lead: Option<gpui::AnyElement>,
+) -> Stateful<Div> {
     // A label wider than the room a full-width button is given ends in an ellipsis rather than
     // running out of the button; a button the width of its own label never cuts it.
     let text = text.map(|text| div().min_w_0().truncate().child(text));
@@ -289,6 +313,7 @@ fn make(id: ElementId, look: Look, square: bool, text: Option<SharedString>) -> 
                 look.icon
                     .map(|name| crate::widgets::icons::line(name, size.icon(), text_ink)),
             )
+            .children(lead)
             .children(text);
     }
     let hover = hover_colour(style);
@@ -313,6 +338,7 @@ fn make(id: ElementId, look: Look, square: bool, text: Option<SharedString>) -> 
             look.icon
                 .map(|name| crate::widgets::icons::line(name, size.icon(), text_ink)),
         )
+        .children(lead)
         .children(text);
     press(el, &key, |d| d.top(px(1.)))
 }

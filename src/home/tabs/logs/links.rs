@@ -138,14 +138,7 @@ impl Launcher {
         let id = |name: &'static str| ElementId::from((SharedString::from(name), n));
         let (copy, open) = (row.entry.url.clone(), row.entry.url.clone());
         let small = |icon: &'static str| Look::new(Style::Ghost, Size::Small).icon(icon);
-        let copy = icon_only(id("home-logs-link-copy"), small("copy-01"))
-            .tooltip(crate::widgets::tooltip::tip(tr("Copy link")))
-            .on_click(move |_, _, cx| {
-                crate::selectable::clipboard::copy_to_clipboard(
-                    cx,
-                    gpui::ClipboardItem::new_string(copy.clone()),
-                )
-            });
+        let copy = crate::widgets::motion_bits::copy_icon(format!("home-logs-link-copy-{n}"), copy);
         let open = icon_only(id("home-logs-link-open"), small("arrow-up-right-01"))
             .tooltip(crate::widgets::tooltip::tip(tr("Open link")))
             .on_click(move |_, _, cx| cx.open_url(&open));

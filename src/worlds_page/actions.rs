@@ -168,8 +168,10 @@ impl Launcher {
                 cx.listener(move |this, _, _, cx| {
                     this.worlds.action = None;
                     let text = seed.to_string();
-                    cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.clone()));
-                    crate::toast::say(trf("Copied the seed {seed}", &[("seed", &text)]));
+                    crate::selectable::clipboard::copy_to_clipboard(
+                        cx,
+                        gpui::ClipboardItem::new_string(text.clone()),
+                    );
                     cx.notify();
                 }),
             ));

@@ -237,7 +237,10 @@ impl Launcher {
     /// Does what a row of an account's menu says; the UUID goes on the clipboard first.
     pub(crate) fn account_entry(&mut self, action: Action, cx: &mut Context<Self>) {
         if let Action::CopyUuid(uuid) = &action {
-            cx.write_to_clipboard(gpui::ClipboardItem::new_string(uuid.clone()));
+            crate::selectable::clipboard::copy_to_clipboard(
+                cx,
+                gpui::ClipboardItem::new_string(uuid.clone()),
+            );
         }
         self.account_action(action);
     }

@@ -8,14 +8,12 @@ use std::time::Duration;
 
 use gpui::prelude::FluentBuilder as _;
 use gpui::{
-    div, px, rgb, Animation, AnimationExt, ClickEvent, Div, ElementId, Hsla, InteractiveElement,
-    IntoElement, ParentElement, SharedString, StatefulInteractiveElement, Styled, StyledText,
-    Window,
+    div, px, rgb, Animation, AnimationExt, Div, ElementId, Hsla, InteractiveElement, IntoElement,
+    ParentElement, SharedString, StatefulInteractiveElement, Styled, StyledText,
 };
 
 use crate::paint::palette;
 use crate::selectable::Selectable;
-use crate::widgets::copies::{copied, note_copy};
 
 /// A box of `blocks` (paragraphs, shown with a little space between; one block keeps its own
 /// line breaks). Copy takes them all, a blank line between blocks. `max_h` makes the text
@@ -70,55 +68,12 @@ pub(crate) fn played(length: Duration) -> Animation {
 
 /// The copy button for a box's corner: put it in a `relative` box, after the text.
 pub(crate) fn copy_button(id: SharedString, whole: String) -> impl IntoElement {
-    let shown = copied(&id);
-    let muted: Hsla = rgb(palette().muted).into();
-    let accent: Hsla = rgb(palette().accent).into();
-    let glyph = match shown {
-        Some(n) => tick(&id, n, 14., accent),
-        None => crate::widgets::icons::line("copy-01", 14., muted)
-            .with_animation(
-                ElementId::Name(format!("{id}-copy").into()),
-                played(Duration::from_millis(200)),
-                |g, t| g.opacity(t),
-            )
-            .into_any_element(),
-    };
-    let tint = if shown.is_some() {
-        accent.opacity(0.14)
-    } else {
-        Hsla::from(rgb(palette().divider)).opacity(0.0)
-    };
-    let button_id = SharedString::from(format!("{id}-copy-button"));
-    let debug_id = button_id.clone();
-    div()
-        .id(button_id)
-        .debug_selector(move || debug_id.to_string())
-        .occlude()
-        .absolute()
-        .top(px(6.))
-        .right(px(6.))
-        .size(px(28.))
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded(crate::tokens::r(crate::tokens::R_SMALL))
-        .bg(tint)
-        .when(shown.is_some(), |d| {
-            d.border_1().border_color(accent.opacity(0.4))
-        })
-        .cursor_pointer()
-        .hover(|d| d.bg(Hsla::from(rgb(palette().divider)).opacity(0.6)))
-        .tooltip(crate::widgets::tooltip::tip(crate::i18n::tr(
-            if shown.is_some() { "Copied" } else { "Copy" },
-        )))
-        .child(glyph)
-        .on_click(move |_: &ClickEvent, window: &mut Window, cx| {
-            crate::selectable::clipboard::copy_to_clipboard(
-                cx,
-                gpui::ClipboardItem::new_string(whole.clone()),
-            );
-            note_copy(id.clone(), window, cx);
-        })
+    div().occlude().absolute().top(px(10.)).right(px(6.)).child(
+        crate::widgets::motion_bits::copy_icon(
+            SharedString::from(format!("{id}-copy-button")),
+            whole,
+        ),
+    )
 }
 
 /// The tick that pops in after copy `n` of `id`: from small, past its size, back to it.

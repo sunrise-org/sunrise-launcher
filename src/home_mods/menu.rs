@@ -193,8 +193,10 @@ impl Launcher {
             ItemAction::Update => self.home_mod_update(key),
             ItemAction::ShowFile(path) => cx.reveal_path(&path),
             ItemAction::CopyName(name) => {
-                cx.write_to_clipboard(gpui::ClipboardItem::new_string(name.clone()));
-                crate::toast::copied(&name);
+                crate::selectable::clipboard::copy_to_clipboard(
+                    cx,
+                    gpui::ClipboardItem::new_string(name.clone()),
+                );
             }
             ItemAction::OpenPage(url) => Launcher::open_url(&url, cx),
             ItemAction::Remove if collection.is_packs() => self.home_pack_remove(collection, key),

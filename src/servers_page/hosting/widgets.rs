@@ -77,32 +77,6 @@ pub(super) fn fact(name: impl Into<SharedString>, value: impl IntoElement, name_
         )
 }
 
-/// "Copy" in the accent, as a link beside an address: it copies `text` and says Copied for a
-/// moment, as the other copy buttons do, with no toast.
-pub(super) fn copy_link(id: &'static str, text: String) -> Stateful<Div> {
-    let key: SharedString = format!("{id}:{text}").into();
-    let copied = crate::widgets::copies::copied(&key).is_some();
-    let p = palette();
-    div()
-        .id(id)
-        .reach()
-        .flex_none()
-        .px(px(2.))
-        .text_size(px(tokens::SMALL))
-        .font_weight(FontWeight::MEDIUM)
-        .text_color(rgb(if copied { p.success } else { p.accent_ink }))
-        .cursor_pointer()
-        .hover(|s| s.underline())
-        .child(tr(if copied { "Copied" } else { "Copy" }))
-        .on_click(move |_, window, cx| {
-            crate::selectable::clipboard::copy_quietly(
-                cx,
-                gpui::ClipboardItem::new_string(text.clone()),
-            );
-            crate::widgets::copies::note_copy(key.clone(), window, cx);
-        })
-}
-
 pub(super) fn dot(color: u32) -> Div {
     div()
         .flex_none()

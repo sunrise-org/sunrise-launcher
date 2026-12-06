@@ -99,7 +99,7 @@ pub(crate) fn copy_face(id: &'static str, label: &str, shown: Option<usize>) -> 
 /// The copy is remembered with `text`, so a new text (another log, a new report) starts at
 /// `label` again. Copies without a toast: the button shows the copy itself.
 pub(crate) fn copy_button(id: &'static str, label: &str, text: String) -> Stateful<Div> {
-    let key = copy_key(id, &text);
+    let key = super::copies::copy_key(id, &text);
     copy_face(id, label, super::copies::copied(&key)).on_click(move |_, window, cx| {
         crate::selectable::clipboard::copy_quietly(
             cx,
@@ -111,9 +111,9 @@ pub(crate) fn copy_button(id: &'static str, label: &str, text: String) -> Statef
 
 /// An icon-only copy button: copies `text` and turns into the tick for a moment, with no toast.
 /// The click goes no further, so a card it sits on (a toast) doesn't take it as its own.
-pub(crate) fn copy_icon(id: &'static str, text: String) -> Stateful<Div> {
-    let key = copy_key(id, &text);
-    let name = SharedString::from(id);
+pub(crate) fn copy_icon(id: impl Into<SharedString>, text: String) -> Stateful<Div> {
+    let name: SharedString = id.into();
+    let key = super::copies::copy_key(&name, &text);
     let fill = hover_fade(
         &name,
         || {
@@ -132,7 +132,7 @@ pub(crate) fn copy_icon(id: &'static str, text: String) -> Stateful<Div> {
         None => crate::widgets::icons::line("copy-01", 16., c(palette().muted)).into_any_element(),
     };
     let face = div()
-        .id(id)
+        .id(name.clone())
         .tab_index(0)
         .relative()
         .flex_none()
@@ -160,14 +160,6 @@ pub(crate) fn copy_icon(id: &'static str, text: String) -> Stateful<Div> {
             super::copies::note_copy(key.clone(), window, cx);
         });
     track_hover(face, name)
-}
-
-/// The key a copy button's copies are counted under: its id and a hash of its text.
-fn copy_key(id: &str, text: &str) -> SharedString {
-    use std::hash::{Hash as _, Hasher as _};
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    text.hash(&mut hasher);
-    format!("{id}:{:016x}", hasher.finish()).into()
 }
 
 /// The tick that pops in for copy `n` of `id`: a new copy is a new element, so it pops again.

@@ -61,13 +61,14 @@ impl Launcher {
                 let save = log.clone();
                 controls =
                     controls
-                        .child(secondary("install-log-copy", tr("Copy")).on_click(
-                            move |_, _, cx| {
-                                crate::selectable::clipboard::copy_to_clipboard(
-                                    cx,
-                                    gpui::ClipboardItem::new_string(copy.to_string()),
-                                );
-                            },
+                        .child(crate::widgets::copies::copy_words(
+                            "install-log-copy",
+                            tr("Copy").into(),
+                            copy.to_string(),
+                            crate::widgets::button::Look::new(
+                                crate::widgets::button::Style::Secondary,
+                                crate::widgets::button::Size::Medium,
+                            ),
                         ))
                         .child(secondary("install-log-save", tr("Save log")).on_click(
                             cx.listener(move |this, _, _, cx| {
