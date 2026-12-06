@@ -3,7 +3,8 @@
 //! A pack has no page of its own in the registry, so its card opens this sheet: what it is,
 //! where it lies, and what can be done to it.
 use super::*;
-use crate::widgets::button::{danger, primary, secondary};
+use crate::widgets::button::{button, primary, secondary, Look, Size, Style};
+use crate::widgets::tooltip::tip;
 
 impl Launcher {
     /// Opens what a press on a card opens.
@@ -134,30 +135,29 @@ impl Launcher {
         let remove_key = key.clone();
         let reveal = path;
         let locked = self.mods_locked();
-        let dim = |button: Stateful<Div>| match locked {
-            Some(why) => {
-                crate::widgets::disabled(button).tooltip(crate::widgets::tooltip::tip(why))
-            }
-            None => button,
-        };
-        let toggle = dim(secondary(
+        let look = |style| Look::new(style, Size::Medium).disabled(locked.is_some());
+        let toggle = button(
             "home-pack-toggle",
             if item.on { tr("Disable") } else { tr("Enable") },
-        )
-        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-            this.home_item_toggle(collection, &toggle_key, cx);
-            this.close_sheet();
-            cx.notify();
-        })));
-        let remove = dim(
-            danger("home-pack-remove", tr("Remove…")).on_click(cx.listener(
-                move |this, _: &ClickEvent, _, cx| {
-                    this.close_sheet();
-                    this.home_pack_remove(collection, &remove_key);
-                    cx.notify();
-                },
-            )),
+            look(Style::Secondary),
         );
+        let toggle = match locked {
+            Some(why) => toggle.tooltip(tip(why)),
+            None => toggle.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.home_item_toggle(collection, &toggle_key, cx);
+                this.close_sheet();
+                cx.notify();
+            })),
+        };
+        let remove = button("home-pack-remove", tr("Remove…"), look(Style::Danger));
+        let remove = match locked {
+            Some(why) => remove.tooltip(tip(why)),
+            None => remove.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.close_sheet();
+                this.home_pack_remove(collection, &remove_key);
+                cx.notify();
+            })),
+        };
         let actions = div()
             .flex()
             .items_center()
@@ -189,11 +189,13 @@ impl Launcher {
         let kind = collection.pack_kind()?;
         let locked = self.mods_locked();
         let key = item.id.clone();
-        let remove = danger("home-pack-remove-confirm", tr("Remove"));
+        let remove = button(
+            "home-pack-remove-confirm",
+            tr("Remove"),
+            Look::new(Style::Danger, Size::Medium).disabled(locked.is_some()),
+        );
         let remove = match locked {
-            Some(why) => {
-                crate::widgets::disabled(remove).tooltip(crate::widgets::tooltip::tip(why))
-            }
+            Some(why) => remove.tooltip(tip(why)),
             None => remove.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 this.home_pack_removed(kind, &key, cx);
                 cx.notify();

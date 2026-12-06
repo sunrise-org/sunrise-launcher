@@ -6,7 +6,7 @@ use crate::paint;
 use crate::shell::c;
 use crate::theme::{self, night, Theme};
 use crate::titlebar;
-use crate::widgets::button::{button, primary, secondary, Look, Size, Style};
+use crate::widgets::button::{button, danger, primary, secondary, Look, Size, Style};
 use crate::widgets::field::field_box;
 use gpui::{
     div, prelude::*, px, rgb, size, App, Bounds, ClickEvent, Context, Div, FontWeight, Hsla,
@@ -352,7 +352,7 @@ impl Setup {
                                 secondary("cancel", tr("Cancel"))
                                     .on_click(cx.listener(|_, _: &ClickEvent, _, cx| cx.quit())),
                             )
-                            .child(primary("go", tr("Uninstall")).on_click(
+                            .child(danger("go", tr("Uninstall")).on_click(
                                 cx.listener(|this, _: &ClickEvent, _, cx| this.start(cx)),
                             )),
                     );

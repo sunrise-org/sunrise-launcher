@@ -65,13 +65,13 @@ pub(crate) const R_PANEL: f32 = 12.;
 
 /// A button's height.
 pub(crate) const CONTROL: f32 = 32.;
+/// A small button's height, beside dense rows.
+pub(crate) const CONTROL_SMALL: f32 = 28.;
 /// A text field's height, and a tab's.
 pub(crate) const FIELD: f32 = 36.;
-/// A page's or a sheet's main action.
+/// A page's or a sheet's main action, Play included.
 pub(crate) const ACTION: f32 = 44.;
 /// The equal inset of the sidebar and content from the window edges.
 pub(crate) const FRAME_INSET: f32 = 12.;
-/// Play, and the build picker beside it.
-pub(crate) const PLAY: f32 = 46.;
 /// How far a new page rises as it arrives.
 pub(crate) const RISE: f32 = sunrise_launcher_theme::RISE;

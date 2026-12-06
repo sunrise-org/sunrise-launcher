@@ -1,6 +1,6 @@
 //! The installed builds and import cards in Settings → Storage.
-use crate::settings::{group, hint, off, row};
-use crate::widgets::button::secondary;
+use crate::settings::{group, hint, row};
+use crate::widgets::button::{button, secondary, Look, Size, Style};
 use crate::widgets::check::switch;
 use crate::widgets::feedback::{dismissible, Tone};
 use std::sync::Arc;
@@ -255,16 +255,18 @@ impl Launcher {
     fn nightly_receipt_notice(&self, tag: &str, cx: &mut Context<Self>) -> Option<Div> {
         let notice = self.storage_builds.receipts.get(tag)?;
         let warning = Arc::clone(&notice.warning);
-        let retry = secondary(
+        let can = !notice.retrying && self.can_repair_now(warning.tag());
+        let retry = button(
             SharedString::from(format!("retry-nightly-receipt-{tag}")),
             if notice.retrying {
                 tr("Trying again…")
             } else {
                 tr("Try again")
             },
+            Look::new(Style::Secondary, Size::Medium).disabled(!can),
         )
         .flex_none();
-        let retry = if !notice.retrying && self.can_repair_now(warning.tag()) {
+        let retry = if can {
             retry.on_click(cx.listener(move |this, _, _, cx| {
                 if !this.can_repair_now(warning.tag()) {
                     return;
@@ -286,7 +288,7 @@ impl Launcher {
                 cx.notify();
             }))
         } else {
-            retry.opacity(0.45).cursor_default().tab_stop(false)
+            retry
         };
         Some(
             div()
@@ -364,7 +366,12 @@ impl Launcher {
         action: &str,
         cx: &mut Context<Self>,
     ) -> Div {
-        let remove = crate::widgets::button::danger("storage-build-confirm", action.to_owned());
+        let can = self.can_change_builds();
+        let remove = button(
+            "storage-build-confirm",
+            action.to_owned(),
+            Look::new(Style::Danger, Size::Medium).disabled(!can),
+        );
         row(
             title,
             about,
@@ -377,12 +384,12 @@ impl Launcher {
                         },
                     )),
                 )
-                .child(if self.can_change_builds() {
+                .child(if can {
                     remove.on_click(
                         cx.listener(|this, _: &ClickEvent, _, cx| this.remove_storage_builds(cx)),
                     )
                 } else {
-                    off(remove)
+                    remove
                 }),
         )
     }
@@ -414,7 +421,11 @@ impl Launcher {
             tr("Counting…").to_string()
         };
         let cleanup = (!bulk && !old.is_empty()).then(|| {
-            let clean = secondary("storage-build-clean", tr("Clean up old builds…"));
+            let clean = button(
+                "storage-build-clean",
+                tr("Clean up old builds…"),
+                Look::new(Style::Secondary, Size::Medium).disabled(!available),
+            );
             if available {
                 clean.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.storage_builds.confirm = Some(Confirm::Old(old.clone()));
@@ -422,7 +433,7 @@ impl Launcher {
                     cx.notify();
                 }))
             } else {
-                off(clean)
+                clean
             }
         });
         let heading = builds_heading(on_disk, cleanup);
@@ -488,9 +499,10 @@ impl Launcher {
                 (build.in_use.is_none() && !confirming && !self.removing.contains(&build.tag))
                     .then(|| {
                         let tag = build.tag.clone();
-                        let remove = secondary(
+                        let remove = button(
                             gpui::SharedString::from(format!("storage-remove-{tag}")),
                             tr("Remove…"),
+                            Look::new(Style::Secondary, Size::Medium).disabled(!available),
                         );
                         if available {
                             remove.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
@@ -499,7 +511,7 @@ impl Launcher {
                                 cx.notify();
                             }))
                         } else {
-                            off(remove)
+                            remove
                         }
                     });
             let line = row(name.clone(), subtitle, div().children(remove));
@@ -549,7 +561,12 @@ impl Launcher {
 
     pub(super) fn storage_build_options(&self, cx: &mut Context<Self>) -> Div {
         let base = build_import::can_import(&self.installed, self.settings.selected.as_deref());
-        let choose = secondary("storage-build-import", tr("Choose file…"));
+        let can = base && self.can_change_builds();
+        let choose = button(
+            "storage-build-import",
+            tr("Choose file…"),
+            Look::new(Style::Secondary, Size::Medium).disabled(!can),
+        );
         let mut rows = vec![row(
             tr("Import a game build"),
             tr(if base {
@@ -558,13 +575,17 @@ impl Launcher {
                 "Install a game build first. An import reuses its game files."
             }),
             div().child(if self.importing_build {
-                off(secondary("storage-build-importing", tr("Importing…")))
-            } else if base && self.can_change_builds() {
+                button(
+                    "storage-build-importing",
+                    tr("Importing…"),
+                    Look::new(Style::Secondary, Size::Medium).disabled(true),
+                )
+            } else if can {
                 choose.on_click(
                     cx.listener(|this, _: &ClickEvent, _, cx| this.choose_storage_import(cx)),
                 )
             } else {
-                off(choose)
+                choose
             }),
         )];
         if let Some(note) = &self.storage_builds.import_notice {
@@ -606,14 +627,16 @@ impl Launcher {
         let keep = self.settings.keep_newest();
         let on = self.settings.auto_prune();
         let step = |id: &'static str, label: &'static str, next: Option<usize>| {
-            let button = secondary(id, label);
-            match next.filter(|_| on) {
-                Some(next) => button.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+            let next = next.filter(|_| on);
+            let look = Look::new(Style::Secondary, Size::Medium).disabled(next.is_none());
+            let step = button(id, label, look);
+            match next {
+                Some(next) => step.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.settings.keep_versions = Some(next);
                     this.save_settings();
                     cx.notify();
                 })),
-                None => off(button),
+                None => step,
             }
         };
         row(

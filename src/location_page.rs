@@ -1,7 +1,7 @@
 //! Settings' two-step data move. Only the separate worker copies data, after this process exits.
 use super::*;
-use crate::settings::{hint, off, path_line, row_with};
-use crate::widgets::button::{primary, secondary};
+use crate::settings::{hint, path_line, row_with};
+use crate::widgets::button::{button, secondary, Look, Size, Style};
 use crate::widgets::feedback::{dismissible, Banner, Tone};
 
 fn env_value(key: &str) -> Option<String> {
@@ -249,9 +249,13 @@ impl Launcher {
     /// opened (Retry, Use the default folder), and the move's confirmation.
     pub(super) fn location_row(&self, cx: &mut Context<Self>) -> Div {
         let blocked = self.location_blocked();
-        let move_button = secondary("alt-move-data", tr("Move…"));
+        let move_button = button(
+            "alt-move-data",
+            tr("Move…"),
+            Look::new(Style::Secondary, Size::Medium).disabled(blocked.is_some()),
+        );
         let move_button = if blocked.is_some() {
-            off(move_button)
+            move_button
         } else {
             move_button.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                 this.choose_location(cx);
@@ -325,9 +329,14 @@ impl Launcher {
             );
         }
         if let Some(target) = &self.location_target {
-            let confirm = primary("alt-confirm-move-data", tr("Move and restart"));
-            let confirm = if self.location_blocked().is_some() {
-                off(confirm)
+            let blocked = self.location_blocked().is_some();
+            let confirm = button(
+                "alt-confirm-move-data",
+                tr("Move and restart"),
+                Look::new(Style::Primary, Size::Medium).disabled(blocked),
+            );
+            let confirm = if blocked {
+                confirm
             } else {
                 confirm.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.confirm_location(cx);

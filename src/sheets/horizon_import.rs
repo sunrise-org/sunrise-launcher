@@ -1,6 +1,6 @@
 //! Opt-in Horizon data import sheet: one-time post-window offer, live progress, and cancel.
 use super::*;
-use crate::widgets::button::{primary, secondary};
+use crate::widgets::button::{button, primary, secondary, Look, Size, Style};
 use sunrise_launcher::carry_over::{self, Cancel, ImportError, Outcome, Preview, Progress, Step};
 
 use std::sync::mpsc::{Receiver, Sender};
@@ -252,9 +252,13 @@ impl Launcher {
         };
         let fraction = progress_fraction(&running.progress);
         let cancel_disabled = running.cancelling || running.progress.step == Step::Finishing;
-        let cancel_btn = secondary("horizon-import-cancel", tr("Cancel"));
+        let cancel_btn = button(
+            "horizon-import-cancel",
+            tr("Cancel"),
+            Look::new(Style::Secondary, Size::Medium).disabled(cancel_disabled),
+        );
         let cancel_btn = if cancel_disabled {
-            crate::widgets::disabled(cancel_btn)
+            cancel_btn
         } else {
             cancel_btn.on_click(cx.listener(|this, _, _, cx| {
                 this.cancel_horizon_import();

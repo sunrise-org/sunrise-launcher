@@ -247,7 +247,7 @@ impl Banner {
     }
 }
 
-/// A banner's compact button (Secondary, Small). The caller attaches `on_click`.
+/// A banner's button (Secondary, Medium). The caller attaches `on_click`.
 pub(crate) fn banner_button(
     id: impl Into<ElementId>,
     label: impl Into<SharedString>,

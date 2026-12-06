@@ -102,10 +102,19 @@ impl Launcher {
             let action = match (busy, &r.update, &unfit.made_for) {
                 (true, _, _) => None,
                 (false, Some(_), _) => {
-                    let b = secondary("alt-unfit-update",
-                        trf("Update {mod}", &[("mod", &r.title)]));
-                    if nightly::installed_source(r).is_some() && !self.nightly_catalogue_current() {
-                        Some(dim(b).on_click(|_, _, cx| cx.stop_propagation()))
+                    let stale =
+                        nightly::installed_source(r).is_some() && !self.nightly_catalogue_current();
+                    let b = crate::widgets::button::button(
+                        "alt-unfit-update",
+                        trf("Update {mod}", &[("mod", &r.title)]),
+                        crate::widgets::button::Look::new(
+                            crate::widgets::button::Style::Secondary,
+                            crate::widgets::button::Size::Medium,
+                        )
+                        .disabled(stale),
+                    );
+                    if stale {
+                        Some(b.on_click(|_, _, cx| cx.stop_propagation()))
                     } else {
                         let row = r.clone();
                         Some(b.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {

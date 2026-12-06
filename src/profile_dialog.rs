@@ -1,7 +1,7 @@
 //! Xmilon's preview and creation form, scoped to Sunrise profiles. Saving uses the same
 //! instance creation/copy transaction as the launcher; the dialog doesn't write game files.
 use super::*;
-use crate::widgets::button::{primary, secondary};
+use crate::widgets::button::{button, secondary, Look, Size, Style};
 use crate::{instances_page::InstanceDialog, paint::palette, servers_page::Field};
 use gpui::rgb;
 use instances::{Channel, Instance};
@@ -402,18 +402,19 @@ impl Launcher {
                             },
                         )),
                     )
-                    .child(
-                        primary("new-group-create", tr("Create group"))
-                            .when(!ready, |d| {
-                                d.opacity(0.5).tooltip(crate::widgets::tooltip::tip(tr(
-                                    "Give the group a name",
-                                )))
-                            })
-                            .on_click(cx.listener(|this, _, _, cx| {
+                    .child({
+                        let look = Look::new(Style::Primary, Size::Medium).disabled(!ready);
+                        let create = button("new-group-create", tr("Create group"), look);
+                        if ready {
+                            create.on_click(cx.listener(|this, _, _, cx| {
                                 this.commit_new_group();
                                 cx.notify();
-                            })),
-                    ),
+                            }))
+                        } else {
+                            create
+                                .tooltip(crate::widgets::tooltip::tip(tr("Give the group a name")))
+                        }
+                    }),
             );
         div()
             .absolute()
@@ -516,8 +517,7 @@ impl Launcher {
             .border_t_1()
             .border_color(rgb(palette().divider))
             .when(back, |d| {
-                d.child(start::back_button(cx).when(busy, |b| b.opacity(0.45)))
-                    .child(div().flex_1())
+                d.child(start::back_button(busy, cx)).child(div().flex_1())
             });
         row.child(
             secondary("new-cancel", tr("Cancel")).on_click(cx.listener(|this, _, _, cx| {
@@ -526,7 +526,7 @@ impl Launcher {
             })),
         )
         .child(
-            primary(
+            button(
                 "new-save",
                 match (editing, busy) {
                     (true, true) => tr("Saving…"),
@@ -534,8 +534,8 @@ impl Launcher {
                     (false, true) => tr("Creating…"),
                     (false, false) => tr("Create profile"),
                 },
+                Look::new(Style::Primary, Size::Medium).disabled(!ready),
             )
-            .when(!ready, |d| d.opacity(0.45).tab_stop(false))
             .when_some(why_not.filter(|_| !ready), |d, why| {
                 d.tooltip(crate::widgets::tooltip::tip(why))
             })

@@ -37,27 +37,12 @@ pub(crate) fn action_with(
     usable: bool,
     destructive: bool,
 ) -> Stateful<Div> {
-    let look = Look::new(Style::Ghost, Size::Small);
     let look = match (destructive, icon) {
-        (true, _) => look.icon("delete-02"),
-        (false, Some(icon)) => look.icon(icon),
-        (false, None) => look,
+        (true, _) => Look::new(Style::Danger, Size::Small).icon("delete-02"),
+        (false, Some(icon)) => Look::new(Style::Ghost, Size::Small).icon(icon),
+        (false, None) => Look::new(Style::Ghost, Size::Small),
     };
-    let button = button(id, label, look);
-    // A quiet red word that fills faintly under the pointer: the bar offers it, never urges it.
-    let button = if destructive {
-        let danger = c(palette().danger);
-        button
-            .text_color(danger)
-            .hover(move |s| s.bg(danger.opacity(0.14)))
-    } else {
-        button
-    };
-    if usable {
-        button
-    } else {
-        button.opacity(0.45).cursor_default().tab_stop(false)
-    }
+    button(id, label, look.disabled(!usable))
 }
 
 /// How many are ticked, as one chip that clears them all, with a × to say so.

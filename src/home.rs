@@ -381,33 +381,26 @@ impl Launcher {
                 .items_center()
                 .justify_center()
                 .child(
-                    div()
-                        .id(SharedString::from(format!(
-                            "alt-world-play-{}",
-                            world.folder
-                        )))
-                        .size(px(44.))
-                        .rounded_full()
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .cursor_pointer()
-                        .bg(rgb(palette().accent))
-                        .shadow_md()
-                        .child(crate::widgets::icons::line(
-                            "play",
-                            20.,
-                            rgb(palette().accent_on).into(),
-                        ))
-                        .tooltip(crate::widgets::tooltip::tip(trf(
-                            "Play {world}",
-                            &[("world", &world.name)],
-                        )))
-                        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    // The page's main action at its size: the same Primary as Play.
+                    crate::widgets::button::icon_only(
+                        SharedString::from(format!("alt-world-play-{}", world.folder)),
+                        crate::widgets::button::Look::new(
+                            crate::widgets::button::Style::Primary,
+                            crate::widgets::button::Size::Large,
+                        )
+                        .icon("play"),
+                    )
+                    .tooltip(crate::widgets::tooltip::tip(trf(
+                        "Play {world}",
+                        &[("world", &world.name)],
+                    )))
+                    .on_click(cx.listener(
+                        move |this, _: &ClickEvent, _, cx| {
                             cx.stop_propagation();
                             this.play_to("--world", play_folder.clone());
                             cx.notify();
-                        })),
+                        },
+                    )),
                 )
         });
         let (pick_key, pick_order) = (world.folder.clone(), order.clone());

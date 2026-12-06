@@ -9,9 +9,10 @@ impl Launcher {
             button(
                 id,
                 tr(label),
-                Look::new(Style::Secondary, Size::Medium).icon(icon),
+                Look::new(Style::Secondary, Size::Medium)
+                    .icon(icon)
+                    .disabled(url.is_empty()),
             )
-            .when(url.is_empty(), |d| d.opacity(0.5))
             .when(!url.is_empty(), |d| {
                 d.on_click(cx.listener(move |_, _, _, cx| {
                     Launcher::open_url(&url, cx);

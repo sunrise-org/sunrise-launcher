@@ -8,7 +8,7 @@ use super::project::{back, project_frame, prose};
 use super::ui::*;
 use super::*;
 use crate::paint::palette;
-use crate::widgets::button::primary;
+use crate::widgets::button::{button, Look, Size, Style};
 use crate::widgets::chip::{self, tag};
 use sunrise_launcher::browser::details::Details;
 use sunrise_launcher::browser::{self, images, Kind, Project, Source as _, Version};
@@ -192,11 +192,11 @@ impl Launcher {
             } else {
                 tr("Add to my game")
             };
-            let b = primary("alt-pack-page-add", label)
-                .w_full()
-                .h(px(tokens::ACTION));
-            if !support.installable() || self.mods_state.busy.is_some() {
-                dim(b).into_any_element()
+            let off = !support.installable() || self.mods_state.busy.is_some();
+            let look = Look::new(Style::Primary, Size::Large).disabled(off);
+            let b = button("alt-pack-page-add", label, look).w_full();
+            if off {
+                b.into_any_element()
             } else {
                 let (source, id) = (p.source, p.id.clone());
                 b.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {

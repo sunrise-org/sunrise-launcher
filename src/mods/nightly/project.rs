@@ -3,7 +3,7 @@ use super::super::project::look::{action_column, card, head, note};
 use super::super::project::{about_row, back};
 use super::*;
 use crate::mods_page::install::{stage_label, SourceQuestion};
-use crate::widgets::button::{primary, secondary};
+use crate::widgets::button::{button, primary, secondary, Look, Size, Style};
 use crate::widgets::chip::{self, tag};
 use sunrise_launcher::browser::sunrise::SourceError;
 
@@ -59,9 +59,6 @@ impl Launcher {
         } else {
             tr("Add from source…").into()
         };
-        let build = primary("nightly-build-source", build_label)
-            .w_full()
-            .h(px(tokens::ACTION));
         let listed = state
             .catalogue
             .as_ref()
@@ -69,21 +66,23 @@ impl Launcher {
         let can_build =
             !offline && listed && details.and_then(sources::Details::checked_commit).is_some();
         let busy = self.nightly_busy();
-        let build = if busy || current.is_some() {
-            dim(build)
-        } else if !offline && listed && failed_job.is_some() {
+        let retries = !offline && listed && failed_job.is_some();
+        let off = busy || current.is_some() || !(retries || can_build);
+        let look = Look::new(Style::Primary, Size::Large).disabled(off);
+        let build = button("nightly-build-source", build_label, look).w_full();
+        let build = if off {
+            build
+        } else if retries {
             let source = source.clone();
             build.on_click(cx.listener(move |this, _, _, cx| {
                 this.reread_and_add(source.clone());
                 cx.notify();
             }))
-        } else if can_build {
+        } else {
             build.on_click(cx.listener(|this, _, _, cx| {
                 this.build_nightly();
                 cx.notify();
             }))
-        } else {
-            dim(build)
         };
         let installed_actions = installed.map(|origin| {
             let locked = busy || self.mutating() || self.mods_locked().is_some();
@@ -102,9 +101,11 @@ impl Launcher {
                     } else {
                         tr("Check for update").into()
                     };
-                    let b = primary("nightly-update-source", label).w_full();
-                    if locked || checking || (offline && candidate.is_some()) {
-                        dim(b)
+                    let off = locked || checking || (offline && candidate.is_some());
+                    let look = Look::new(Style::Primary, Size::Medium).disabled(off);
+                    let b = button("nightly-update-source", label, look).w_full();
+                    if off {
+                        b
                     } else if candidate.is_some() {
                         let id = origin.id.clone();
                         b.on_click(cx.listener(move |this, _, _, cx| {
@@ -189,7 +190,7 @@ impl Launcher {
                 .child(note(words))
                 .children(matches!(error, SourceError::Github(_) | SourceError::DependencyGithub { .. } | SourceError::Changed(_))
                     .then(|| if busy || matches!(error, SourceError::Github(sources::Failure::RateLimited { retry_at: Some(at) }) | SourceError::DependencyGithub { failure: sources::Failure::RateLimited { retry_at: Some(at) }, .. } if *at > SystemTime::now()) {
-                        dim(secondary("nightly-detail-retry", tr("Try again")))
+                        button("nightly-detail-retry", tr("Try again"), Look::new(Style::Secondary, Size::Medium).disabled(true))
                     } else { retry("nightly-detail-retry", cx) })))
         });
         let tracking = match source.tracker() {

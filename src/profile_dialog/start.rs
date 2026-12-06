@@ -113,7 +113,7 @@ impl Launcher {
             .py(px(14.))
             .border_t_1()
             .border_color(rgb(palette().divider))
-            .when(back, |d| d.child(back_button(cx)))
+            .when(back, |d| d.child(back_button(false, cx)))
             .child(div().flex_1())
             .child(
                 secondary("new-cancel", tr("Cancel")).on_click(cx.listener(|this, _, _, cx| {
@@ -659,17 +659,20 @@ fn note(text: impl Into<SharedString>) -> Div {
         .child(crate::selectable::selectable(text))
 }
 
-/// Back: one step back.
-pub(super) fn back_button(cx: &mut Context<Launcher>) -> Stateful<Div> {
+/// Back: one step back. `off` while the dialog is busy, when a step back would do nothing.
+pub(super) fn back_button(off: bool, cx: &mut Context<Launcher>) -> Stateful<Div> {
     let look = crate::widgets::button::Look::new(
         crate::widgets::button::Style::Secondary,
         crate::widgets::button::Size::Medium,
     )
-    .icon("arrow-left-01");
-    crate::widgets::button::button("new-back", tr("Back"), look).on_click(cx.listener(
-        |this, _, _, cx| {
-            this.profile_back();
-            cx.notify();
-        },
-    ))
+    .icon("arrow-left-01")
+    .disabled(off);
+    let back = crate::widgets::button::button("new-back", tr("Back"), look);
+    if off {
+        return back;
+    }
+    back.on_click(cx.listener(|this, _, _, cx| {
+        this.profile_back();
+        cx.notify();
+    }))
 }

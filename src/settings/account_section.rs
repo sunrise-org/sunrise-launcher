@@ -61,10 +61,12 @@ impl Launcher {
                 let again = button(
                     format!("alt-account-again-{}", i),
                     tr("Sign in again"),
-                    Look::new(Style::Secondary, Size::Medium).icon("alert-02"),
+                    Look::new(Style::Secondary, Size::Medium)
+                        .icon("alert-02")
+                        .disabled(busy),
                 );
                 actions = actions.child(if busy {
-                    off(again)
+                    again
                 } else {
                     again.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.re_sign_in(&uuid);
@@ -84,9 +86,13 @@ impl Launcher {
                     );
                 }
                 let uuid = a.uuid.clone();
-                let out = secondary(format!("alt-account-out-{}", i), tr("Sign out"));
+                let out = button(
+                    format!("alt-account-out-{}", i),
+                    tr("Sign out"),
+                    Look::new(Style::Secondary, Size::Medium).disabled(busy),
+                );
                 actions = actions.child(if busy {
-                    off(out)
+                    out
                 } else {
                     out.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.ask_to_sign_out(&uuid);

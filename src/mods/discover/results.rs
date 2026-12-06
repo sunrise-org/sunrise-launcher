@@ -1,5 +1,6 @@
 //! Discover's results: the collections, the grid of cards and the Show more paging.
 use super::*;
+use crate::widgets::button::{button, Look, Size, Style};
 
 impl Launcher {
     /// What a working card says where Install was, in a label about Install's size: the strip
@@ -76,17 +77,18 @@ impl Launcher {
             } else {
                 members
             };
+            let off = Look::new(Style::Secondary, Size::Medium).disabled(true);
             let control = match self.card_working_label(&id) {
                 Some(label) => {
-                    dim(secondary(format!("alt-collection-add-{}", n), label)).into_any_element()
+                    button(format!("alt-collection-add-{}", n), label, off).into_any_element()
                 }
                 None if to_install.is_empty() && added > 0 => added_mark(),
-                None if to_install.is_empty() => dim(secondary(
-                    format!("alt-collection-add-{}", n),
-                    tr("Install"),
-                ))
-                .on_click(|_, _, cx| cx.stop_propagation())
-                .into_any_element(),
+                // A click on the faded Install stays here rather than opening the collection.
+                None if to_install.is_empty() => {
+                    button(format!("alt-collection-add-{}", n), tr("Install"), off)
+                        .on_click(|_, _, cx| cx.stop_propagation())
+                        .into_any_element()
+                }
                 None => {
                     let (label, why) =
                         collection.install_label(cards, to_install.len(), &is_installed);

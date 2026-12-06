@@ -5,7 +5,7 @@ use super::build_run::{End, Line, Recovery, Run, State};
 use super::ui::*;
 use super::*;
 use crate::paint::palette;
-use crate::widgets::button::{primary, secondary, Look, Size, Style};
+use crate::widgets::button::{button, primary, secondary, Look, Size, Style};
 use gpui::{Animation, AnimationExt as _};
 use sunrise_launcher::browser::images;
 use sunrise_launcher::browser::sunrise;
@@ -320,7 +320,11 @@ impl Launcher {
         });
         let foot = if running {
             let cancel = if run.stop_requested {
-                crate::widgets::disabled(secondary("build-cancel", tr("Stopping…")))
+                button(
+                    "build-cancel",
+                    tr("Stopping…"),
+                    Look::new(Style::Secondary, Size::Medium).disabled(true),
+                )
             } else {
                 secondary("build-cancel", tr("Cancel build")).on_click(cx.listener(
                     |this, _: &ClickEvent, _, cx| {

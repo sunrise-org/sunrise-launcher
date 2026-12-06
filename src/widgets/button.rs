@@ -1,5 +1,9 @@
-//! Buttons: Primary, Secondary, Ghost and Accent outline, in Medium and Small, with an optional
-//! leading icon, and the square icon button. Every page draws its buttons from here.
+//! Buttons: Primary, Secondary, Ghost, Accent and Danger, in Small, Medium and Large, with an
+//! optional leading icon, and the square icon button. Every page draws its buttons from here.
+//!
+//! One look for all of them: a 1 px edge draws every style but Primary and Ghost, hover fades in
+//! and press sinks 1 px, focus is the same 2 px ring on every style, and a disabled button is
+//! faded with no hover, press or Tab stop.
 use super::focus::{c, focus_ring, mix, Reach};
 use super::*;
 use crate::paint::palette;
@@ -14,7 +18,7 @@ pub(crate) enum Style {
     Secondary,
     /// Text only, until the pointer is over it.
     Ghost,
-    /// The accent outline (the "Update" button): the accent as an edge, text in ink.
+    /// A toggle that is on (logs Follow, Shared links): the accent ink as edge and text.
     Accent,
     /// A destructive action (delete, discard, replace): the danger colour as edge and text,
     /// so it never reads as the view's main way forward.
@@ -25,6 +29,8 @@ pub(crate) enum Style {
 pub(crate) enum Size {
     Medium,
     Small,
+    /// A page's main action: Play, Start, Install.
+    Large,
 }
 
 /// A button's look: its style and size, an optional leading icon, and whether it is disabled.
@@ -62,12 +68,14 @@ impl Look {
     }
 }
 
-/// Medium is the page's control height; Small sits beside dense rows.
+/// Medium is the page's control height; Small sits beside dense rows; Large is a page's main
+/// action.
 impl Size {
-    fn height(self) -> f32 {
+    pub(crate) fn height(self) -> f32 {
         match self {
             Size::Medium => tokens::CONTROL,
-            Size::Small => 28.,
+            Size::Small => tokens::CONTROL_SMALL,
+            Size::Large => tokens::ACTION,
         }
     }
 
@@ -75,19 +83,20 @@ impl Size {
         match self {
             Size::Medium => 14.,
             Size::Small => 10.,
+            Size::Large => 20.,
         }
     }
 
     fn gap(self) -> f32 {
         match self {
-            Size::Medium => 8.,
+            Size::Medium | Size::Large => 8.,
             Size::Small => 6.,
         }
     }
 
     pub(crate) fn icon(self) -> f32 {
         match self {
-            Size::Medium => 18.,
+            Size::Medium | Size::Large => 18.,
             Size::Small => 16.,
         }
     }
@@ -96,16 +105,26 @@ impl Size {
         match self {
             Size::Medium => tokens::BODY,
             Size::Small => tokens::LABEL,
+            Size::Large => tokens::LEAD,
+        }
+    }
+
+    fn weight(self) -> FontWeight {
+        match self {
+            Size::Large => FontWeight::SEMIBOLD,
+            Size::Medium | Size::Small => FontWeight::MEDIUM,
         }
     }
 }
 
-/// The label and icon colour: white on the accent, the text colour everywhere else.
+/// The label and icon colour: white on the accent, the accent ink on a toggle that is on, the
+/// danger colour on a destructive action, the text colour everywhere else.
 pub(crate) fn ink(style: Style) -> u32 {
     match style {
         Style::Primary => palette().accent_on,
+        Style::Accent => palette().accent_ink,
         Style::Danger => palette().danger,
-        Style::Secondary | Style::Ghost | Style::Accent => palette().text,
+        Style::Secondary | Style::Ghost => palette().text,
     }
 }
 
@@ -278,7 +297,7 @@ fn make(
         .border_color(edge_colour)
         .text_color(text_ink)
         .text_size(px(size.text()))
-        .font_weight(FontWeight::MEDIUM)
+        .font_weight(size.weight())
         .when(style == Style::Primary, |d| d.bg(c(palette().accent)))
         // An enabled Primary stands off the page: a faint edge toward its ink and a soft
         // shadow, so a pale accent still reads as a live button and not a dimmed one.
@@ -293,12 +312,8 @@ fn make(
                     inset: false,
                 }])
         })
-        .when(style == Style::Primary, |d| {
-            d.focus_visible(|s| s.shadow(focus_ring(palette().focus)))
-        })
-        .when(style != Style::Primary, |d| {
-            d.focus_visible(|s| s.border_color(c(palette().focus)))
-        });
+        // Every style shows focus the same way: the ring outside the edge.
+        .focus_visible(|s| s.shadow(focus_ring(palette().focus)));
     if look.disabled {
         // A disabled Primary sinks into the page: its fill leans toward the background as well
         // as being faded, so it can't be taken for the accent at rest.

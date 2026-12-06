@@ -2,7 +2,7 @@
 //! at the bottom left, and its arms and Save on a plate at the bottom right. The cape is picked
 //! on the Capes shelf below.
 use super::*;
-use crate::widgets::button::primary;
+use crate::widgets::button::{button, Look, Size, Style};
 use crate::widgets::choice::wide_choices;
 
 /// The controls' plate at the stage's right.
@@ -146,13 +146,20 @@ impl Launcher {
         } else {
             tr("Saved")
         };
-        primary("skins-save", label)
-            .w_full()
-            .when(!changed || saving, |d| d.opacity(0.5).cursor_default())
-            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                this.look_save();
-                cx.notify();
-            }))
+        let off = !changed || saving;
+        let save = button(
+            "skins-save",
+            label,
+            Look::new(Style::Primary, Size::Medium).disabled(off),
+        )
+        .w_full();
+        if off {
+            return save;
+        }
+        save.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+            this.look_save();
+            cx.notify();
+        }))
     }
 }
 

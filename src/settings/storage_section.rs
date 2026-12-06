@@ -1,6 +1,6 @@
 //! Settings › Storage: game builds, downloads and where files are kept.
 use super::*;
-use crate::widgets::button::secondary;
+use crate::widgets::button::{button, secondary, Look, Size, Style};
 
 impl Launcher {
     pub(super) fn settings_storage(&mut self, cx: &mut Context<Self>) -> Div {
@@ -31,7 +31,17 @@ impl Launcher {
         } else {
             tr("Counting…")
         };
-        let clear_all = secondary("alt-storage-clear-all", tr("Clear all…"));
+        let can_clear_all = offered
+            && complete.is_none_or(|r| {
+                r.rows
+                    .iter()
+                    .any(|row| storage_report::row_clearable(Some(row)))
+            });
+        let clear_all = button(
+            "alt-storage-clear-all",
+            tr("Clear all…"),
+            Look::new(Style::Secondary, Size::Medium).disabled(!can_clear_all),
+        );
         let size = total.map_or_else(|| uncounted.to_string(), storage::format_bytes);
         let detail = trf(
             "{size}. Files Sunrise can fetch or make again; your worlds, mods and settings are never part of it.",
@@ -45,22 +55,14 @@ impl Launcher {
         let mut cache = vec![row(
             tr("Downloads kept for reuse"),
             detail,
-            div().child(
-                if offered
-                    && complete.is_none_or(|r| {
-                        r.rows
-                            .iter()
-                            .any(|row| storage_report::row_clearable(Some(row)))
-                    })
-                {
-                    clear_all.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.storage_confirm = Some(None);
-                        cx.notify();
-                    }))
-                } else {
-                    off(clear_all)
-                },
-            ),
+            div().child(if can_clear_all {
+                clear_all.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.storage_confirm = Some(None);
+                    cx.notify();
+                }))
+            } else {
+                clear_all
+            }),
         )];
         // Neither starting nor finishing an automatic count replaces Clear feedback.
         cache.extend(self.storage_error.as_ref().map(|error| hint(error.clone())));
@@ -123,20 +125,25 @@ impl Launcher {
             let size = found
                 .and_then(storage::Row::measured_bytes)
                 .map_or_else(|| uncounted.to_string(), storage::format_bytes);
-            let clear = secondary(format!("alt-storage-clear-{}", n), tr("Clear…"));
+            let can_clear = offered && storage_report::row_clearable(found);
+            let clear = button(
+                format!("alt-storage-clear-{}", n),
+                tr("Clear…"),
+                Look::new(Style::Secondary, Size::Medium).disabled(!can_clear),
+            );
             let mut line = row(
                 trf(
                     "{category} · {size}",
                     &[("category", category.label()), ("size", &size)],
                 ),
                 storage_report::category_about(category),
-                div().child(if offered && storage_report::row_clearable(found) {
+                div().child(if can_clear {
                     clear.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                         this.storage_confirm = Some(Some(category));
                         cx.notify();
                     }))
                 } else {
-                    off(clear)
+                    clear
                 }),
             );
             let feedback = cleared.and_then(|report| {
@@ -190,9 +197,13 @@ impl Launcher {
             let fraction = crate::sheets::horizon_import::progress_fraction(&running.progress);
             let cancel_disabled = running.cancelling
                 || running.progress.step == sunrise_launcher::carry_over::Step::Finishing;
-            let cancel_btn = secondary("alt-horizon-import-cancel", tr("Cancel"));
+            let cancel_btn = button(
+                "alt-horizon-import-cancel",
+                tr("Cancel"),
+                Look::new(Style::Secondary, Size::Medium).disabled(cancel_disabled),
+            );
             let cancel_btn = if cancel_disabled {
-                off(cancel_btn)
+                cancel_btn
             } else {
                 cancel_btn.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.cancel_horizon_import();

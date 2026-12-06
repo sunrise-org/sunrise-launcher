@@ -17,10 +17,10 @@ use super::discover::{
     MenuOption, Pick,
 };
 use super::state::Menu;
-use super::ui::{added_mark, browse_tile, c, card, dim, note, pack_foot, tile_columns, TileText};
+use super::ui::{added_mark, browse_tile, c, card, note, pack_foot, tile_columns, TileText};
 use super::*;
 use crate::paint::palette;
-use crate::widgets::button::secondary;
+use crate::widgets::button::{button, secondary, Look, Size, Style};
 use std::path::Path;
 use sunrise_launcher::browser::details::{category_label, Sort};
 use sunrise_launcher::browser::{self, images, installed, Kind, Project, Query, Source as _};
@@ -744,9 +744,10 @@ impl Launcher {
             } else {
                 tr("Install")
             };
-            let b = secondary(format!("alt-pack-add-{}", n), label);
+            let look = Look::new(Style::Secondary, Size::Medium).disabled(seen.working);
+            let b = button(format!("alt-pack-add-{}", n), label, look);
             Some(if seen.working {
-                dim(b).into_any_element()
+                b.into_any_element()
             } else {
                 let (source, id) = (p.source, p.id.clone());
                 b.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {

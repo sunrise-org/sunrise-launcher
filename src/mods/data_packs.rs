@@ -11,10 +11,10 @@
 //! `datapack-browser.json` beside `mod-browser.json` ([`Origin`]). It is only read for a file
 //! that is still in the world, and is how a world is known to have a project already.
 use super::pack_discover::check_world;
-use super::ui::{added_mark, c, card, dim, muted, note, tile};
+use super::ui::{added_mark, c, card, muted, note, tile};
 use super::*;
 use crate::paint::palette;
-use crate::widgets::button::{primary, secondary};
+use crate::widgets::button::{button, secondary, Look, Size, Style};
 use crate::widgets::check::{checkbox, Tick};
 use crate::widgets::feedback::empty_state_icon;
 use serde::{Deserialize, Serialize};
@@ -449,13 +449,14 @@ impl Launcher {
                 let id = n * 1000 + i;
                 let key = (world.path.clone(), listed.pack.file.clone());
                 let asked = confirm.as_ref() == Some(&key);
-                let remove = secondary(
+                let remove = button(
                     format!("alt-data-remove-{}", id),
                     if asked {
                         tr("Move to trash?")
                     } else {
                         tr("Remove")
                     },
+                    Look::new(Style::Secondary, Size::Medium).disabled(!editable),
                 );
                 let remove = if editable {
                     remove.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
@@ -463,13 +464,17 @@ impl Launcher {
                         cx.notify();
                     }))
                 } else {
-                    dim(remove)
+                    remove
                 };
                 // A folder pack is the player's own work in progress: only a zip is copied.
                 let copy = (several && listed.pack.path.is_file()).then(|| {
-                    let b = secondary(format!("alt-data-copy-{}", id), tr("Add to another world…"));
+                    let b = button(
+                        format!("alt-data-copy-{}", id),
+                        tr("Add to another world…"),
+                        Look::new(Style::Secondary, Size::Medium).disabled(!editable),
+                    );
                     if !editable {
-                        return dim(b);
+                        return b;
                     }
                     let what = What::Copy {
                         from: world.path.clone(),
@@ -646,9 +651,10 @@ impl Launcher {
             1 => tr("Add to 1 world").to_string(),
             n => trf("Add to {count} worlds", &[("count", &n.to_string())]),
         };
-        let add = primary("alt-pick-add", label);
+        let look = Look::new(Style::Primary, Size::Medium).disabled(chosen == 0);
+        let add = button("alt-pick-add", label, look);
         let add = match chosen {
-            0 => dim(add),
+            0 => add,
             _ => add.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                 this.pick_confirm();
                 cx.notify();

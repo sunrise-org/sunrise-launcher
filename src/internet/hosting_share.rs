@@ -3,8 +3,8 @@
 //! server's port. Every action is `internet.rs`'s own; only the drawing is new.
 use super::*;
 use crate::paint::palette;
-use crate::settings::{hint, off};
-use crate::widgets::button::secondary;
+use crate::settings::hint;
+use crate::widgets::button::{button, secondary, Look, Size, Style};
 use crate::widgets::feedback::{dismissible, Tone};
 use gpui::rgb;
 
@@ -21,7 +21,8 @@ impl Launcher {
         cx: &mut Context<Self>,
         action: impl Fn(&mut Self, &mut Context<Self>) + 'static,
     ) -> Stateful<Div> {
-        self.share_action(secondary(id, text), enabled, cx, action)
+        let look = Look::new(Style::Secondary, Size::Medium).disabled(!enabled);
+        self.share_action(button(id, text, look), enabled, cx, action)
     }
 
     /// A share button that changes who can reach the server: the destructive look.
@@ -33,12 +34,8 @@ impl Launcher {
         cx: &mut Context<Self>,
         action: impl Fn(&mut Self, &mut Context<Self>) + 'static,
     ) -> Stateful<Div> {
-        self.share_action(
-            crate::widgets::button::danger(id, text),
-            enabled,
-            cx,
-            action,
-        )
+        let look = Look::new(Style::Danger, Size::Medium).disabled(!enabled);
+        self.share_action(button(id, text, look), enabled, cx, action)
     }
 
     fn share_action(
@@ -54,7 +51,7 @@ impl Launcher {
                 cx.notify();
             }))
         } else {
-            off(b)
+            b
         }
     }
 

@@ -1,6 +1,6 @@
 use super::*;
 use super::{actions, rows};
-use crate::widgets::button::{primary, secondary};
+use crate::widgets::button::{button, primary, secondary, Look, Size, Style};
 use crate::widgets::check::{checkbox, radio, Tick};
 use crate::widgets::feedback::{banner, Tone};
 use crate::widgets::focus::c;
@@ -391,16 +391,18 @@ impl Launcher {
         checking: bool,
         cx: &mut Context<Self>,
     ) -> (Div, Option<Stateful<Div>>, Stateful<Div>) {
-        let next = primary(
+        let off = checking || pick.error.is_some() || pick.selected.is_empty();
+        let next = button(
             "github-add-install",
             if checking {
                 tr("Checking fit…")
             } else {
                 tr("Continue")
             },
+            Look::new(Style::Primary, Size::Medium).disabled(off),
         );
-        let next = if checking || pick.error.is_some() || pick.selected.is_empty() {
-            widgets::disabled(next)
+        let next = if off {
+            next
         } else {
             next.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                 actions::pick(this);
@@ -467,9 +469,13 @@ impl Launcher {
             line_edit::mouse(field, cx, |this| &mut this.github.text)
         };
         let choose_folder = {
-            let btn = secondary("add-source-pick-folder", tr("Choose local folder…"));
+            let btn = button(
+                "add-source-pick-folder",
+                tr("Choose local folder…"),
+                Look::new(Style::Secondary, Size::Medium).disabled(resolving),
+            );
             if resolving {
-                widgets::disabled(btn)
+                btn
             } else {
                 btn.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     actions::pick_folder(this, cx);
@@ -559,7 +565,8 @@ impl Launcher {
                 },
             ))
         });
-        let next = primary(
+        let can_resolve = self.github.target.is_some() && self.github.can_resolve();
+        let next = button(
             "github-add-continue",
             if checked
                 || matches!(
@@ -571,19 +578,20 @@ impl Launcher {
             } else {
                 tr("Continue")
             },
+            Look::new(Style::Primary, Size::Medium).disabled(!checked && !can_resolve),
         );
         let next = if checked {
             next.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                 actions::retry(this);
                 cx.notify();
             }))
-        } else if self.github.target.is_some() && self.github.can_resolve() {
+        } else if can_resolve {
             next.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                 actions::resolve(this);
                 cx.notify();
             }))
         } else {
-            widgets::disabled(next)
+            next
         };
         (body, back, next)
     }

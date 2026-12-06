@@ -309,10 +309,6 @@ pub(crate) fn starts_now(prepared: bool, preparing: bool, running: bool) -> bool
     play_press(prepared, None, preparing || running) == PlayPress::Play
 }
 
-pub(crate) fn disabled(b: Stateful<Div>) -> Stateful<Div> {
-    b.opacity(theme::DISABLED).cursor_default().tab_stop(false)
-}
-
 pub(crate) fn short(path: &std::path::Path) -> String {
     let home = dirs::home_dir().unwrap_or_default();
     match path.strip_prefix(&home) {

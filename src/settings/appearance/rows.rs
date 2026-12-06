@@ -1,7 +1,7 @@
 //! Settings › Appearance: the page itself (the theme gallery and the current theme's bar, then
 //! what is behind Home, the layout and the cat) and the rows that are not about colours.
 use super::*;
-use crate::widgets::button::secondary;
+use crate::widgets::button::{button, secondary, Look, Size, Style};
 use crate::widgets::check::switch;
 use crate::widgets::feedback::{dismissible, Tone};
 use gpui::SharedString;
@@ -322,8 +322,13 @@ impl Launcher {
                 .detach();
             }),
         );
-        let theirs = secondary("alt-background-theme", tr("Use theme background"));
-        let theirs = if self.settings.background.is_some() {
+        let custom = self.settings.background.is_some();
+        let theirs = button(
+            "alt-background-theme",
+            tr("Use theme background"),
+            Look::new(Style::Secondary, Size::Medium).disabled(!custom),
+        );
+        let theirs = if custom {
             theirs.on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
                 this.appearance_change(
                     |s| {
@@ -335,7 +340,7 @@ impl Launcher {
                 cx.notify();
             }))
         } else {
-            off(theirs)
+            theirs
         };
         self.wide_row(
             tr("Custom background"),

@@ -1,6 +1,6 @@
 //! Switching a mod's provider: the worker, its question and its sheet.
 use super::*;
-use crate::widgets::button::{primary, secondary};
+use crate::widgets::button::{button, primary, secondary, Look, Size, Style};
 
 impl Launcher {
     pub(crate) fn begin_provider_switch(&mut self, switch: PortSwitch) {
@@ -301,9 +301,10 @@ impl Launcher {
                 )
         } else {
             let publishing = running.progress == InstallProgress::Publishing;
-            let cancel = secondary("provider-switch-cancel", tr("Cancel"));
+            let look = Look::new(Style::Secondary, Size::Medium).disabled(publishing);
+            let cancel = button("provider-switch-cancel", tr("Cancel"), look);
             let cancel = if publishing {
-                cancel.opacity(0.45).cursor_default().tab_stop(false)
+                cancel
             } else {
                 cancel.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.cancel_provider_switch();

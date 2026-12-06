@@ -1,6 +1,7 @@
 //! Discover's page body: the registry read (loading, failed or ready), the notices above the list,
 //! and the list of mod cards with its empty states.
 use super::*;
+use crate::widgets::button::{button, Look, Size, Style};
 
 impl Launcher {
     pub(in crate::mods) fn discover(
@@ -342,7 +343,7 @@ impl Launcher {
         });
         let working = self
             .card_working_label(&id)
-            .map(|label| dim(secondary(format!("alt-add-{}", n), label)).into_any_element());
+            .map(|label| button(format!("alt-add-{}", n), label, faded()).into_any_element());
         let issue = self.registry_card_note(&id);
         let control = self.card_control(n, &id, card_data.fit.fits(), working, cx);
 
@@ -408,7 +409,7 @@ impl Launcher {
             );
         if rereading {
             return Some(
-                dim(secondary(format!("alt-add-{}", n), tr("Finishing…"))).into_any_element(),
+                button(format!("alt-add-{}", n), tr("Finishing…"), faded()).into_any_element(),
             );
         }
         if let (Some(rows), Some(version)) = (installed, installed_version.as_deref()) {
@@ -426,7 +427,7 @@ impl Launcher {
         if !fits {
             // Non-fitting cards in Show all display Install disabled.
             return Some(
-                dim(secondary(format!("alt-add-{}", n), tr("Install")))
+                button(format!("alt-add-{}", n), tr("Install"), faded())
                     .on_click(|_, _, cx| cx.stop_propagation())
                     .into_any_element(),
             );
@@ -664,4 +665,9 @@ fn sort_options(current: V2Sort) -> Vec<MenuOption> {
             )
         })
         .collect()
+}
+
+/// A card's Install while it can't be pressed.
+fn faded() -> Look {
+    Look::new(Style::Secondary, Size::Medium).disabled(true)
 }

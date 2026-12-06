@@ -2,7 +2,7 @@
 //! fold, ungroup and delete a group, and put a profile in one.
 use super::*;
 use crate::servers_page::Field;
-use crate::widgets::button::{danger, primary, secondary};
+use crate::widgets::button::{button, danger, secondary, Look, Size, Style};
 use crate::{selectable::selectable, widgets::label::title};
 
 /// What deleting a group did: the profiles that went to the Trash, and the first one that
@@ -77,19 +77,17 @@ impl Launcher {
                             },
                         )),
                     )
-                    .child(
-                        primary("group-name-apply", apply)
-                            .when(!ready, |d| {
-                                d.opacity(0.45).tab_stop(false).tooltip(
-                                    crate::widgets::tooltip::tip(tr("Give the group a name")),
-                                )
-                            })
-                            .when(ready, |d| {
-                                d.on_click(cx.listener(|this, _, _, cx| {
-                                    this.commit_group_name(cx);
-                                }))
-                            }),
-                    ),
+                    .child({
+                        let look = Look::new(Style::Primary, Size::Medium).disabled(!ready);
+                        let b = button("group-name-apply", apply, look);
+                        if ready {
+                            b.on_click(cx.listener(|this, _, _, cx| {
+                                this.commit_group_name(cx);
+                            }))
+                        } else {
+                            b.tooltip(crate::widgets::tooltip::tip(tr("Give the group a name")))
+                        }
+                    }),
             );
         modal_frame(
             "group-name-sheet",

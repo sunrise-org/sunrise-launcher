@@ -1,6 +1,6 @@
 //! Switching a profile's build: download, prepare, the worker, its questions and its sheet.
 use super::*;
-use crate::widgets::button::{primary, secondary};
+use crate::widgets::button::{danger, primary, secondary};
 
 impl Launcher {
     pub(crate) fn download_for_switch(&mut self, release: &backend::Release) {
@@ -836,7 +836,7 @@ impl Launcher {
                                 .on_click(answer(SwitchDecision::Cancel)),
                         )
                         .children(omissions.then(|| {
-                            secondary(
+                            danger(
                                 "switch-remove",
                                 if one {
                                     tr("Switch and remove it")
@@ -844,7 +844,6 @@ impl Launcher {
                                     tr("Switch and remove them")
                                 },
                             )
-                            .text_color(rgb(palette().danger))
                             .on_click(answer(SwitchDecision::Remove))
                         }))
                         .child(
@@ -864,7 +863,15 @@ impl Launcher {
         } else {
             let stopping = running.stop.is_stopped();
             let publishing = running.progress == InstallProgress::Publishing;
-            let cancel = secondary("cancel-switch", tr("Cancel"));
+            let cancel = crate::widgets::button::button(
+                "cancel-switch",
+                tr("Cancel"),
+                crate::widgets::button::Look::new(
+                    crate::widgets::button::Style::Secondary,
+                    crate::widgets::button::Size::Medium,
+                )
+                .disabled(stopping || publishing),
+            );
             // The step's line, the bar and Cancel keep their places while the steps change, so
             // the dialog never jumps: the step's name with its time left as the figure, a bar
             // that shuttles while a step has no known length, and Cancel dimmed once it can no
@@ -914,7 +921,7 @@ impl Launcher {
                         .gap(px(8.))
                         .child(hide_button("hide-switch", cx))
                         .child(if stopping || publishing {
-                            crate::widgets::disabled(cancel)
+                            cancel
                         } else {
                             cancel.on_click(cx.listener(|this, _, _, cx| {
                                 this.cancel_switch();

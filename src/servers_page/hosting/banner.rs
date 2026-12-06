@@ -168,7 +168,7 @@ impl Launcher {
             copy_address(self.share_text(listener))
         } else {
             let why = start_off_reason(status, idle);
-            let look = Look::new(Style::Primary, Size::Medium)
+            let look = Look::new(Style::Primary, Size::Large)
                 .icon("play")
                 .disabled(why.is_some());
             let start = button("host-start", tr("Start"), look);
@@ -180,19 +180,12 @@ impl Launcher {
                 })),
             }
         };
-        let main = main
-            .h(px(tokens::PLAY))
-            .min_w(px(width))
-            .px(px(20.))
-            .text_size(px(tokens::LEAD))
-            .font_weight(FontWeight::SEMIBOLD);
+        let main = main.min_w(px(width));
         let stop = running.then(|| {
-            let look = Look::new(Style::Secondary, Size::Medium)
+            let look = Look::new(Style::Secondary, Size::Large)
                 .icon("stop")
                 .disabled(!idle);
-            let stop = button("host-stop", tr("Stop"), look)
-                .h(px(tokens::PLAY))
-                .px(px(16.));
+            let stop = button("host-stop", tr("Stop"), look);
             if idle {
                 stop.on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                     this.stop_server();
@@ -222,7 +215,7 @@ impl Launcher {
                 cx.notify();
             }))
         })
-        .size(px(tokens::PLAY));
+        .size(px(tokens::ACTION));
         div()
             .flex()
             .flex_wrap()
@@ -238,7 +231,7 @@ impl Launcher {
 /// The accent "Copy address": copies the address friends join at, as every copy button does.
 /// Off while there is no address to copy.
 fn copy_address(address: Option<String>) -> Stateful<Div> {
-    let look = Look::new(Style::Primary, Size::Medium);
+    let look = Look::new(Style::Primary, Size::Large);
     crate::widgets::copies::copy_words(
         "host-copy-address",
         tr("Copy address").into(),

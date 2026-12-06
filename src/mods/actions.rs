@@ -4,7 +4,7 @@
 use super::model::{self, Row};
 use super::*;
 use crate::mods_page::install::Kind;
-use crate::widgets::button::secondary;
+use crate::widgets::button::{button, Look, Size, Style};
 use std::collections::BTreeMap;
 
 use sunrise_launcher::{
@@ -356,10 +356,10 @@ impl Launcher {
         busy: bool,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let button =
-            secondary("alt-project-remove", tr("Remove")).text_color(ui::c(palette().danger));
+        let look = Look::new(Style::Danger, Size::Medium).disabled(busy);
+        let button = button("alt-project-remove", tr("Remove"), look);
         if busy {
-            ui::dim(button)
+            button
         } else {
             let home = self.mods_home();
             let id = id.to_owned();

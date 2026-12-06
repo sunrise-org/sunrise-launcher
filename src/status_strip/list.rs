@@ -2,7 +2,7 @@
 //! first job is always shown; the others fold behind "2 more" and open under it.
 use super::jobs::{Job, JobAct};
 use super::*;
-use crate::widgets::button::secondary;
+use crate::widgets::button::{button, secondary, Look, Size, Style};
 
 impl Launcher {
     pub(super) fn jobs_strip(&self, jobs: &[Job], cx: &mut Context<Self>) -> Div {
@@ -57,10 +57,11 @@ impl Launcher {
                 JobAct::CancelSwitch(_) | JobAct::CancelHorizonImport => tr("Cancel"),
                 _ => tr("Stop"),
             };
-            let stop = secondary(format!("job-stop-{n}"), label)
+            let look = Look::new(Style::Secondary, Size::Medium).disabled(job.stopping);
+            let stop = button(format!("job-stop-{n}"), label, look)
                 .debug_selector(move || format!("job-stop-{n}"));
             if job.stopping {
-                crate::widgets::disabled(stop)
+                stop
             } else {
                 stop.on_click(cx.listener(move |this, _, _, cx| {
                     this.job_act(act);

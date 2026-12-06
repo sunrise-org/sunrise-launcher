@@ -1,6 +1,6 @@
 use super::look::{card, head, muted, note, section};
 use super::*;
-use crate::widgets::button::{button, primary, secondary, Look, Size, Style};
+use crate::widgets::button::{button, Look, Size, Style};
 use crate::widgets::chip::{self, tag};
 
 impl Launcher {
@@ -306,8 +306,12 @@ impl Launcher {
                 )
             })
             .unwrap_or(&vp.id);
+        // Install's place while it can't be pressed: as tall as the Install it stands in for.
+        let standin = Look::new(Style::Secondary, Size::Large).disabled(true);
         let working = self.registry_card_control(working_id, |label| {
-            dim(secondary("alt-project-add", label).w_full()).into_any_element()
+            button("alt-project-add", label, standin)
+                .w_full()
+                .into_any_element()
         });
         let update = installed_row
             .zip(cells.as_ref())
@@ -316,17 +320,17 @@ impl Launcher {
         let primary_control: AnyElement = if let Some(control) = working {
             control
         } else if let Some((row, to)) = update {
-            let b = primary(
+            let b = button(
                 "alt-project-update",
                 trf(
                     "Update {from} → {to}",
                     &[("from", &row.version), ("to", to)],
                 ),
+                Look::new(Style::Primary, Size::Large).disabled(busy),
             )
-            .w_full()
-            .h(px(tokens::ACTION));
+            .w_full();
             if busy {
-                dim(b).into_any_element()
+                b.into_any_element()
             } else {
                 let row = row.clone();
                 b.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
@@ -342,17 +346,16 @@ impl Launcher {
             button(
                 "alt-project-add",
                 self.registry_install_label(),
-                Look::new(Style::Primary, Size::Medium).icon("download-04"),
+                Look::new(Style::Primary, Size::Large).icon("download-04"),
             )
             .w_full()
-            .h(px(tokens::ACTION))
             .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                 this.add_v2(id.clone());
                 cx.notify();
             }))
             .into_any_element()
         } else {
-            dim(secondary("alt-project-add", tr("Install")))
+            button("alt-project-add", tr("Install"), standin)
                 .w_full()
                 .into_any_element()
         };

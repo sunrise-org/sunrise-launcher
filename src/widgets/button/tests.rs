@@ -17,10 +17,23 @@ fn look_builders_set_one_field_each() {
 #[test]
 fn medium_is_the_control_height_and_small_is_shorter() {
     assert_eq!(Size::Medium.height(), tokens::CONTROL);
-    assert_eq!(Size::Small.height(), 28.);
+    assert_eq!(Size::Small.height(), tokens::CONTROL_SMALL);
     assert!(Size::Small.height() < Size::Medium.height());
     assert!(Size::Small.pad() < Size::Medium.pad());
     assert!(Size::Small.gap() < Size::Medium.gap());
+}
+
+#[test]
+fn large_is_the_main_action_height_set_larger_and_bolder() {
+    assert_eq!(Size::Large.height(), tokens::ACTION);
+    assert!(Size::Large.height() > Size::Medium.height());
+    assert!(Size::Large.text() > Size::Medium.text());
+    assert_eq!(Size::Large.weight(), FontWeight::SEMIBOLD);
+}
+
+#[test]
+fn a_toggle_that_is_on_reads_in_the_accent_ink() {
+    assert_eq!(ink(Style::Accent), palette().accent_ink);
 }
 
 #[test]

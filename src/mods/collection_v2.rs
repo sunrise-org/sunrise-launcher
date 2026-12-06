@@ -8,7 +8,7 @@ use super::project::prose;
 use super::ui::*;
 use super::*;
 use crate::paint::palette;
-use crate::widgets::button::{button, primary, Look, Size, Style};
+use crate::widgets::button::{button, Look, Size, Style};
 use crate::widgets::check::{checkbox, Tick};
 use crate::widgets::chip::{self, tag};
 use sunrise_launcher::browser::images;
@@ -125,9 +125,12 @@ impl Launcher {
         }
 
         let working = self.registry_card_control(&id, |label| {
-            dim(primary("alt-collection-install", label)
-                .w_full()
-                .h(px(tokens::ACTION)))
+            button(
+                "alt-collection-install",
+                label,
+                Look::new(Style::Primary, Size::Large).disabled(true),
+            )
+            .w_full()
             .into_any_element()
         });
         let action = match working {
@@ -137,14 +140,18 @@ impl Launcher {
                     1 => tr("Install 1 mod").to_owned(),
                     count => trf("Install {count} mods", &[("count", &count.to_string())]),
                 };
-                let button = primary("alt-collection-install", label)
-                    .w_full()
-                    .h(px(tokens::ACTION));
-                if to_install.is_empty() || self.mods_locked().is_some() {
-                    dim(button).into_any_element()
+                let off = to_install.is_empty() || self.mods_locked().is_some();
+                let install = button(
+                    "alt-collection-install",
+                    label,
+                    Look::new(Style::Primary, Size::Large).disabled(off),
+                )
+                .w_full();
+                if off {
+                    install.into_any_element()
                 } else {
                     let (card, ids) = (id.clone(), to_install.clone());
-                    button
+                    install
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                             this.add_v2_collection(&card, ids.clone());
                             cx.notify();

@@ -3,7 +3,7 @@ use super::model;
 use super::ui::*;
 use super::*;
 use crate::paint::palette;
-use crate::widgets::button::{primary, secondary};
+use crate::widgets::button::{button, secondary, Look, Size, Style};
 use crate::widgets::check::switch;
 use crate::widgets::chip::{self, tag};
 use sunrise_launcher::browser::images;
@@ -209,15 +209,17 @@ impl Launcher {
             }))
         };
         let manual_badge = row.manual_badge();
+        let off = Look::new(Style::Secondary, Size::Medium).disabled(true);
         let manual_refresh = manual_badge.map(|_| {
             if let Some(progress) = self.registry_card_control(&row.id, |label| {
-                dim(secondary("alt-project-github-progress", label)).into_any_element()
+                button("alt-project-github-progress", label, off).into_any_element()
             }) {
                 return progress;
             }
-            let button = secondary("alt-project-manual-refresh", tr("Add from source"));
+            let look = Look::new(Style::Secondary, Size::Medium).disabled(busy);
+            let button = button("alt-project-manual-refresh", tr("Add from source"), look);
             if busy {
-                dim(button).into_any_element()
+                button.into_any_element()
             } else {
                 button
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -408,9 +410,12 @@ impl Launcher {
         let action: AnyElement = if let Some(progress) = uses_registry
             .then(|| {
                 self.registry_card_control(&row.id, |label| {
-                    dim(primary("alt-project-add", label)
-                        .w_full()
-                        .h(px(tokens::ACTION)))
+                    button(
+                        "alt-project-add",
+                        label,
+                        Look::new(Style::Primary, Size::Large).disabled(true),
+                    )
+                    .w_full()
                     .into_any_element()
                 })
             })
@@ -418,19 +423,20 @@ impl Launcher {
         {
             progress
         } else if let Some(to) = update {
-            let b = primary(
+            let stale_source =
+                nightly::installed_source(row).is_some() && !self.nightly_catalogue_current();
+            let off = busy || stale_source;
+            let b = button(
                 "alt-project-update",
                 trf(
                     "Update {from} → {to}",
                     &[("from", &row.version), ("to", to)],
                 ),
+                Look::new(Style::Primary, Size::Large).disabled(off),
             )
-            .w_full()
-            .h(px(tokens::ACTION));
-            let stale_source =
-                nightly::installed_source(row).is_some() && !self.nightly_catalogue_current();
-            if busy || stale_source {
-                dim(b).into_any_element()
+            .w_full();
+            if off {
+                b.into_any_element()
             } else {
                 let row = row.clone();
                 b.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {

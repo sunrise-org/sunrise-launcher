@@ -3,7 +3,7 @@ use super::super::project::look::{action_column, card, head, note, section};
 use super::super::project::project_frame;
 use super::*;
 use crate::mods_page::install::{stage_label, SourcePicks};
-use crate::widgets::button::primary;
+use crate::widgets::button::{button, Look, Size, Style};
 use crate::widgets::check::{checkbox, tick_of, Tick};
 use crate::widgets::chip::{self, tag};
 use std::collections::BTreeSet;
@@ -284,16 +284,16 @@ impl Launcher {
             1 => tr("Add 1 mod").into(),
             count => trf("Add {count} mods", &[("count", &count.to_string())]),
         };
-        let action = primary("nightly-collection-build", label)
-            .w_full()
-            .h(px(tokens::ACTION));
-        let action = if can_start && picked > 0 {
+        let off = !(can_start && picked > 0);
+        let look = Look::new(Style::Primary, Size::Large).disabled(off);
+        let action = button("nightly-collection-build", label, look).w_full();
+        let action = if off {
+            action
+        } else {
             action.on_click(cx.listener(|this, _, _, cx| {
                 this.add_source_collection();
                 cx.notify();
             }))
-        } else {
-            dim(action)
         };
         let action_col = action_column()
             .child(action)

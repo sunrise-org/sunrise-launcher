@@ -4,7 +4,7 @@
 //! a stop leaves no profile behind.
 use super::copy_box::{is_on, slot};
 use super::*;
-use crate::widgets::button::{link, secondary};
+use crate::widgets::button::{button, link, Look, Size, Style};
 use crate::widgets::check::{checkbox, Tick};
 use crate::widgets::focus::Reach;
 use gpui::AnimationExt as _;
@@ -378,23 +378,25 @@ impl Launcher {
                         &[("name", &job.name)],
                     ))),
             )
-            .child(
-                secondary(
-                    "new-import-stop",
-                    if stopping {
-                        tr("Stopping…")
-                    } else {
-                        tr("Stop")
-                    },
-                )
-                .when(stopping, |d| d.opacity(0.45))
-                .on_click(cx.listener(|this, _, _, cx| {
-                    if let Some(job) = &this.instances.importing {
-                        job.cancel.stop();
-                    }
-                    cx.notify();
-                })),
-            );
+            .child({
+                let look = Look::new(Style::Secondary, Size::Medium).disabled(stopping);
+                let label = if stopping {
+                    tr("Stopping…")
+                } else {
+                    tr("Stop")
+                };
+                let stop = button("new-import-stop", label, look);
+                if stopping {
+                    stop
+                } else {
+                    stop.on_click(cx.listener(|this, _, _, cx| {
+                        if let Some(job) = &this.instances.importing {
+                            job.cancel.stop();
+                        }
+                        cx.notify();
+                    }))
+                }
+            });
         Some(
             div()
                 .flex()

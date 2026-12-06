@@ -146,7 +146,7 @@ impl Launcher {
                     .flex()
                     .w(px(if compact { 132. } else { PLAY_WIDTH }
                         + 8.
-                        + tokens::PLAY))
+                        + tokens::ACTION))
                     .child(
                         div()
                             .flex_none()
@@ -167,7 +167,7 @@ impl Launcher {
         // Where the header stands. On a middle, the name, Play and the build stand there; the
         // window's middle (the top bar's search is there too) leaves, where it would give them too
         // little room on a side, for the banner's middle.
-        let controls_width = if compact { 132. } else { PLAY_WIDTH } + 8. + tokens::PLAY;
+        let controls_width = if compact { 132. } else { PLAY_WIDTH } + 8. + tokens::ACTION;
         let centre = match align {
             HeaderAlign::CenterWindow => {
                 centre_in_banner(self.window_width / 2. - banner_left, banner_width)
@@ -442,13 +442,10 @@ impl Launcher {
             } else {
                 tr("Stop").into()
             };
-            let look = Look::new(Style::Secondary, Size::Medium).disabled(stopping);
+            let look = Look::new(Style::Secondary, Size::Large).disabled(stopping);
             let stop = button("alt-play", label, look)
-                .h(px(tokens::PLAY))
                 .min_w(px(if compact { 132. } else { PLAY_WIDTH }))
-                .px(px(if compact { 12. } else { 20. }))
-                .text_size(px(tokens::LEAD))
-                .font_weight(FontWeight::SEMIBOLD);
+                .when(compact, |d| d.px(px(12.)));
             return if stopping {
                 stop
             } else {
@@ -465,7 +462,7 @@ impl Launcher {
         );
         let queued = matches!(view.main, Main::RegistryInstall(..)) && self.registry_play_queued();
         let enabled = view.enabled && !queued;
-        let look = Look::new(Style::Primary, Size::Medium).disabled(!enabled);
+        let look = Look::new(Style::Primary, Size::Large).disabled(!enabled);
         // Figma: the play glyph before the label, while Play (or Sign in & play) is what it does.
         // Signed out, the button says Sign in, with the account's glyph.
         let signing_in = view.main == Main::SignIn;
@@ -489,11 +486,8 @@ impl Launcher {
             _ => label,
         };
         let play = button("alt-play", label, look)
-            .h(px(tokens::PLAY))
             .min_w(px(if compact { 132. } else { PLAY_WIDTH }))
-            .px(px(if compact { 12. } else { 20. }))
-            .text_size(px(tokens::LEAD))
-            .font_weight(FontWeight::SEMIBOLD)
+            .when(compact, |d| d.px(px(12.)))
             // Nothing is added to the page: signed out, the tooltip says Play signs in first.
             .when_some(
                 view.main
@@ -524,7 +518,7 @@ impl Launcher {
             Style::Secondary,
             self.ui.sheet == Some(Sheet::ProfileMenu),
         )
-        .size(px(tokens::PLAY))
+        .size(px(tokens::ACTION))
         .debug_selector(|| "home-profile-menu".into())
         .child(
             gpui::canvas(

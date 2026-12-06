@@ -12,7 +12,7 @@ mod wheel_bench;
 use super::*;
 use crate::line_edit::{self, LineEdit};
 use crate::paint::palette;
-use crate::widgets::button::{primary, secondary};
+use crate::widgets::button::{button, secondary, Look, Size, Style};
 use std::{
     path::PathBuf,
     rc::Rc,
@@ -326,8 +326,10 @@ impl Launcher {
                 }
                 _ => tr("Reinstall for this architecture").to_owned(),
             };
-            let button = secondary("alt-versions-reinstall", label);
-            Some(if self.can_repair_now(&tag) {
+            let can = self.can_repair_now(&tag);
+            let look = Look::new(Style::Secondary, Size::Medium).disabled(!can);
+            let button = button("alt-versions-reinstall", label, look);
+            Some(if can {
                 button.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     // Recheck the exact offer and the active jobs at click.
                     if this.can_repair_now(&tag) {
@@ -339,7 +341,7 @@ impl Launcher {
                     cx.notify();
                 }))
             } else {
-                button.opacity(0.45).cursor_default().tab_stop(false)
+                button
             })
         });
         let idle = !self.launch_busy() && !self.any_game();
@@ -395,27 +397,29 @@ impl Launcher {
                 Some(VersionAction::Prepare) => {
                     plan = Some(tr("Prepare this build first."));
                     let target = tag.clone();
-                    let b = secondary("alt-versions-prepare", tr("Prepare"));
+                    let look = Look::new(Style::Secondary, Size::Medium).disabled(!idle);
+                    let b = button("alt-versions-prepare", tr("Prepare"), look);
                     cache_action = Some(if idle {
                         b.on_click(cx.listener(move |this, _, _, cx| {
                             this.prepare_version(target.clone());
                             cx.notify();
                         }))
                     } else {
-                        b.opacity(0.45).tab_stop(false)
+                        b
                     });
                 }
                 Some(VersionAction::Download) => {
                     if let Some(release) = self.release_to_install(tag) {
                         plan = Some(tr("Download this build first."));
-                        let b = secondary("alt-versions-download", tr("Download"));
+                        let look = Look::new(Style::Secondary, Size::Medium).disabled(!idle);
+                        let b = button("alt-versions-download", tr("Download"), look);
                         cache_action = Some(if idle {
                             b.on_click(cx.listener(move |this, _, _, cx| {
                                 this.download_for_switch(&release);
                                 cx.notify();
                             }))
                         } else {
-                            b.opacity(0.45).tab_stop(false)
+                            b
                         });
                     }
                 }
@@ -423,13 +427,14 @@ impl Launcher {
             }
         }
         let keep = pick.as_deref().map(|tag| {
-            let keep = primary("alt-versions-keep", confirm_label(tag, current));
+            let look = Look::new(Style::Primary, Size::Medium).disabled(keep_tag.is_none());
+            let keep = button("alt-versions-keep", confirm_label(tag, current), look);
             match keep_tag {
                 Some(tag) => keep.on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                     this.begin_switch(tag.clone(), choice);
                     cx.notify();
                 })),
-                None => keep.opacity(0.45).cursor_default().tab_stop(false),
+                None => keep,
             }
         });
         let all = Rc::clone(&list);

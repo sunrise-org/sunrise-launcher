@@ -4,7 +4,7 @@ use super::selection::{bar, Gesture, PackOp};
 use super::ui::{c, card, dim, muted, note};
 use super::*;
 use crate::paint::palette;
-use crate::widgets::button::{primary, secondary};
+use crate::widgets::button::{button, primary, Look, Size, Style};
 use crate::widgets::check::{checkbox, switch, Tick};
 use crate::widgets::feedback::empty_state_icon;
 use gpui::ExternalPaths;
@@ -204,18 +204,27 @@ impl Launcher {
             Kind::Resource => (Some(tr("Higher packs win.")), tr("Or drop a .zip here.")),
             Kind::Shader => (None, tr("Or drop a .zip here.")),
         };
-        let add = secondary("alt-pack-import", tr("Import from file…"));
+        let add = button(
+            "alt-pack-import",
+            tr("Import from file…"),
+            Look::new(Style::Secondary, Size::Medium).disabled(!editable),
+        );
         let add = if editable {
             let dest = home.clone();
             add.on_click(
                 cx.listener(move |this, _, _, cx| this.import_pack(dest.clone(), kind, cx)),
             )
         } else {
-            dim(add)
+            add
         };
         let folder = home.join(kind.folder());
-        let open = secondary("alt-pack-folder", tr("Open folder"));
-        let open = if folder.is_dir() || editable {
+        let opens = folder.is_dir() || editable;
+        let open = button(
+            "alt-pack-folder",
+            tr("Open folder"),
+            Look::new(Style::Secondary, Size::Medium).disabled(!opens),
+        );
+        let open = if opens {
             open.on_click(cx.listener(move |this, _, _, cx| {
                 match std::fs::create_dir_all(&folder) {
                     Ok(()) => crate::toast::open(cx, &folder),
@@ -224,7 +233,7 @@ impl Launcher {
                 cx.notify();
             }))
         } else {
-            dim(open)
+            open
         };
         let header = div()
             .flex()
@@ -357,9 +366,10 @@ impl Launcher {
                     else {
                         continue;
                     };
-                    let b = secondary(
+                    let b = button(
                         SharedString::from(format!("alt-order-{index}-{adjacent:?}")),
                         label,
+                        Look::new(Style::Secondary, Size::Medium).disabled(!editable),
                     );
                     let (file, neighbor, dest) =
                         (pack.file.clone(), neighbor.file.clone(), home.clone());
@@ -371,19 +381,20 @@ impl Launcher {
                             cx.notify();
                         }))
                     } else {
-                        dim(b)
+                        b
                     });
                 }
             }
             let key = (kind, pack.file.clone());
             let confirm = self.game_packs.confirm_remove.as_ref() == Some(&key);
-            let remove = secondary(
+            let remove = button(
                 format!("alt-pack-remove-{}", index),
                 if confirm {
                     tr("Move to trash?")
                 } else {
                     tr("Remove")
                 },
+                Look::new(Style::Secondary, Size::Medium).disabled(!editable),
             );
             let remove = if editable {
                 let dest = home.clone();
@@ -419,7 +430,7 @@ impl Launcher {
                     cx.notify();
                 }))
             } else {
-                dim(remove)
+                remove
             };
             let (order, file) = (order.clone(), pack.file.clone());
             list = list.child(row.child(remove).on_click(cx.listener(

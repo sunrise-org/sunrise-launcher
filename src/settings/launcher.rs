@@ -1,6 +1,6 @@
 //! Settings › Launcher: language, network and this version.
 use super::*;
-use crate::widgets::button::{primary, secondary};
+use crate::widgets::button::{button, primary, secondary, Look, Size, Style};
 use crate::widgets::dropdown::{Dropdown, Item};
 use crate::widgets::feedback::{dismissible, Tone};
 
@@ -205,7 +205,11 @@ impl Launcher {
         } else if self.checking_updates {
             (
                 String::new(),
-                Some(off(secondary("alt-launcher-check", tr("Checking…")))),
+                Some(button(
+                    "alt-launcher-check",
+                    tr("Checking…"),
+                    Look::new(Style::Secondary, Size::Medium).disabled(true),
+                )),
                 false,
             )
         } else {

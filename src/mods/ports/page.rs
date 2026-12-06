@@ -1,7 +1,7 @@
 //! The Installed and project pages' competing-ports views.
 
 use super::*;
-use crate::widgets::button::secondary;
+use crate::widgets::button::{button, Look, Size, Style};
 
 impl Launcher {
     pub(crate) fn refresh_mods_after_port_switch(
@@ -103,12 +103,13 @@ fn other_port_row(port: OtherPortOption, busy: bool, cx: &mut Context<Launcher>)
         PortAction::Installed => Some(muted(tr("Installed")).into_any_element()),
         PortAction::Unavailable => None,
         PortAction::Install => {
-            let button = secondary(
+            let button = button(
                 format!("other-port-install-{}", port.project_id),
                 tr("Install"),
+                Look::new(Style::Secondary, Size::Medium).disabled(busy),
             );
             Some(if busy {
-                dim(button).into_any_element()
+                button.into_any_element()
             } else {
                 button
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
@@ -119,12 +120,13 @@ fn other_port_row(port: OtherPortOption, busy: bool, cx: &mut Context<Launcher>)
             })
         }
         PortAction::Switch(request) => {
-            let button = secondary(
+            let button = button(
                 format!("other-port-switch-{}", port.project_id),
                 tr("Switch to this port"),
+                Look::new(Style::Secondary, Size::Medium).disabled(busy),
             );
             Some(if busy {
-                dim(button).into_any_element()
+                button.into_any_element()
             } else {
                 button
                     .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
