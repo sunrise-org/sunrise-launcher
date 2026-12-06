@@ -179,17 +179,43 @@ impl Launcher {
             .child(Self::section(crate::i18n::tr_key("Your skins"), ""))
             .child(tiles)
             // Files that couldn't be added, beside the one that was (chosen, with its tile).
-            .children(
-                self.skins
-                    .added
-                    .iter()
-                    .map(|why| banner(Tone::Danger, why.clone(), None)),
-            )
+            .children(self.skins.added.iter().enumerate().map(|(i, why)| {
+                dismissible(
+                    Tone::Danger,
+                    why.clone(),
+                    None,
+                    ("skins-added-dismiss", i),
+                    cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        if i < this.skins.added.len() {
+                            this.skins.added.remove(i);
+                        }
+                        cx.notify();
+                    }),
+                )
+            }))
             .when_some(self.skins.library_error.clone(), |d, why| {
-                d.child(banner(Tone::Danger, why, None))
+                d.child(dismissible(
+                    Tone::Danger,
+                    why,
+                    None,
+                    "skins-library-error-dismiss",
+                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.skins.library_error = None;
+                        cx.notify();
+                    }),
+                ))
             })
             .when_some(self.skins.keep_error.clone(), |d, why| {
-                d.child(banner(Tone::Danger, why, None))
+                d.child(dismissible(
+                    Tone::Danger,
+                    why,
+                    None,
+                    "skins-keep-error-dismiss",
+                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.skins.keep_error = None;
+                        cx.notify();
+                    }),
+                ))
             })
     }
 
@@ -367,12 +393,28 @@ impl Launcher {
                 },
             ))
         };
+        // Derived from the capes that can't be read: hidden for this text, with Try again or
+        // Sign in again left on its own.
+        let text: SharedString = why.to_owned().into();
+        let notice = (!self.ui.dismissed.hides("capes-problem", &text)).then(|| {
+            let hidden = text.clone();
+            dismissible(
+                Tone::Danger,
+                text,
+                None,
+                "capes-problem-dismiss",
+                cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.ui.dismissed.hide("capes-problem", hidden.clone());
+                    cx.notify();
+                }),
+            )
+        });
         div()
             .flex()
             .flex_wrap()
             .items_center()
             .gap(px(12.))
-            .child(banner(Tone::Danger, why.to_owned(), None))
+            .children(notice)
             .child(action)
     }
 

@@ -2,7 +2,7 @@
 use super::*;
 use crate::widgets::button::{primary, secondary};
 use crate::widgets::dropdown::{Dropdown, Item};
-use crate::widgets::feedback::{banner, Tone};
+use crate::widgets::feedback::{dismissible, Tone};
 
 impl Launcher {
     pub(super) fn settings_launcher(&mut self, cx: &mut Context<Self>) -> Div {
@@ -87,7 +87,16 @@ impl Launcher {
                 .flex_col()
                 .gap(px(10.))
                 .child(proxy)
-                .child(banner(Tone::Danger, why, None)),
+                .child(dismissible(
+                    Tone::Danger,
+                    why,
+                    None,
+                    "settings-proxy-error-dismiss",
+                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.ui.settings.proxy_error = None;
+                        cx.notify();
+                    }),
+                )),
             None => proxy,
         };
         let version = self.launcher_update_row(cx);
@@ -131,11 +140,24 @@ impl Launcher {
             self.updates.launcher_error,
             Some(backend::LauncherCheckError::Rejected { .. })
         );
-        let verification_error = || {
-            banner(
+        // A derived notice: it has no message field to clear (clearing `launcher_error` would make
+        // the row say "Up to date" after a failed check), so it is hidden for its shown text.
+        let verification: SharedString = tr("The launcher update could not be verified.").into();
+        let show_verification =
+            rejected && !self.ui.dismissed.hides("launcher-verify", &verification);
+        let verification_dismissed = verification.clone();
+        let verification_error = |cx: &mut Context<Self>| {
+            dismissible(
                 Tone::Danger,
-                tr("The launcher update could not be verified."),
+                verification.clone(),
                 None,
+                "launcher-update-verify-dismiss",
+                cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.ui
+                        .dismissed
+                        .hide("launcher-verify", verification_dismissed.clone());
+                    cx.notify();
+                }),
             )
         };
         let (about, action, bad) = if let Some(offer) = &offer {
@@ -209,11 +231,27 @@ impl Launcher {
         let mut words = div().flex().flex_col().gap(px(2.));
         words = words.child(div().font_weight(FontWeight::SEMIBOLD).child(title));
         if !about.is_empty() {
-            words = words.child(if bad {
-                banner(Tone::Danger, about, None)
+            if bad {
+                // The danger strip covers an offer that failed or is stuck as well as a check
+                // error, so it is derived: hidden for this text, and then nothing is drawn in its
+                // place (in particular not "Up to date").
+                let text: SharedString = about.into();
+                if !self.ui.dismissed.hides("launcher-update", &text) {
+                    let dismissed = text.clone();
+                    words = words.child(dismissible(
+                        Tone::Danger,
+                        text,
+                        None,
+                        "launcher-update-dismiss",
+                        cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            this.ui.dismissed.hide("launcher-update", dismissed.clone());
+                            cx.notify();
+                        }),
+                    ));
+                }
             } else {
-                hint(about)
-            });
+                words = words.child(hint(about));
+            }
         }
         div()
             .flex()
@@ -223,7 +261,7 @@ impl Launcher {
                 words
                     .flex_1()
                     .min_w_0()
-                    .children(rejected.then(verification_error)),
+                    .children(show_verification.then(|| verification_error(cx))),
             )
             .child(
                 div()

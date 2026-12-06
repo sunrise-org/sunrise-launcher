@@ -7,7 +7,7 @@ use crate::settings::hint;
 use crate::sheets::{frame, title};
 use crate::widgets::button::{button, secondary, Look, Size, Style};
 use crate::widgets::check::switch;
-use crate::widgets::feedback::{banner, Tone};
+use crate::widgets::feedback::{dismissible, Tone};
 use gpui::rgb;
 use sunrise_launcher::i18n::tr_key;
 
@@ -128,7 +128,20 @@ impl Launcher {
             .flex()
             .flex_col()
             .gap(px(16.))
-            .children(error.map(|e| banner(Tone::Danger, e, None)))
+            .children(error.map(|e| {
+                dismissible(
+                    Tone::Danger,
+                    e,
+                    None,
+                    "launch-error-dismiss",
+                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                        if let Some(panel) = this.launch.as_mut() {
+                            panel.error = None;
+                        }
+                        cx.notify();
+                    }),
+                )
+            }))
             .child(
                 div()
                     .flex()

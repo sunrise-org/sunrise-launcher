@@ -3,7 +3,7 @@
 use super::*;
 use crate::widgets::button::secondary;
 use crate::widgets::check::switch;
-use crate::widgets::feedback::{banner, Tone};
+use crate::widgets::feedback::{dismissible, Tone};
 use gpui::SharedString;
 use sunrise_launcher::appearance::{self, Behind};
 use sunrise_launcher::theme_files::{self, Entry};
@@ -33,14 +33,38 @@ impl Launcher {
         let said = state
             .error
             .clone()
-            .map(|t| banner(Tone::Danger, t, None))
+            .map(|t| {
+                dismissible(
+                    Tone::Danger,
+                    t,
+                    None,
+                    "appearance-error-dismiss",
+                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.ui.settings.appearance.error = None;
+                        cx.notify();
+                    }),
+                )
+            })
             .or_else(|| state.note.clone().map(hint));
-        let gone = missing.then(|| {
-            banner(Tone::Danger, trf(
-                "The chosen theme, {id}, can't be read. Dawn is shown until it is repaired: fix its file, then press Reload.",
-                &[("id", self.settings.theme.as_deref().unwrap_or_default())],
-            ), None)
-        });
+        let missing_text: SharedString = trf(
+            "The chosen theme, {id}, can't be read. Dawn is shown until it is repaired: fix its file, then press Reload.",
+            &[("id", self.settings.theme.as_deref().unwrap_or_default())],
+        )
+        .into();
+        let gone =
+            (missing && !self.ui.dismissed.hides("theme-missing", &missing_text)).then(|| {
+                let dismissed = missing_text.clone();
+                dismissible(
+                    Tone::Danger,
+                    missing_text,
+                    None,
+                    "theme-missing-dismiss",
+                    cx.listener(move |this, _: &ClickEvent, _, cx| {
+                        this.ui.dismissed.hide("theme-missing", dismissed.clone());
+                        cx.notify();
+                    }),
+                )
+            });
         div()
             .flex()
             .flex_col()

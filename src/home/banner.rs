@@ -6,7 +6,7 @@ use crate::home_fit::Fit;
 use crate::launch_state::{Act, Main, View};
 use crate::sheets::Sheet;
 use crate::widgets::button::{button, icon_button_opening, Look, Size, Style};
-use crate::widgets::feedback::{banner_button, Banner, Tone};
+use crate::widgets::feedback::{banner_button, Banner, Dismissed, Tone};
 use gpui::rgb;
 use sunrise_launcher::backend::HeaderAlign;
 
@@ -64,7 +64,14 @@ impl Launcher {
         // not bring those mods back. A problem still shows.
         let needs = matches!(fit.as_deref(), Some(Fit::Needs(_)));
         let state = (!needs || state_tone(&view).is_some_and(|tone| tone != Tone::Info))
-            .then(|| profile_state(&view, crate::home::tabs::error_log(&facts), cx))
+            .then(|| {
+                profile_state(
+                    &view,
+                    crate::home::tabs::error_log(&facts),
+                    &self.ui.dismissed,
+                    cx,
+                )
+            })
             .flatten();
         let inset = if compact { 16. } else { INSET };
         div()
@@ -74,7 +81,7 @@ impl Launcher {
             .child(banner)
             .children(self.play_status_line(inset))
             .children(state)
-            .children(fit_strip(fit, cx))
+            .children(fit_strip(fit, &self.ui.dismissed, cx))
     }
 
     /// One short line under the banner while a build downloads or prepares: a switch's own
@@ -827,16 +834,29 @@ fn recovering(view: &View) -> bool {
 fn profile_state(
     view: &View,
     log: Option<crate::home::tabs::LogSource>,
+    dismissed: &Dismissed,
     cx: &mut Context<Launcher>,
 ) -> Option<Div> {
     let tone = state_tone(view);
     let act = view.act.clone().filter(|act| *act != Act::StopBuild);
-    if let Some((tone, said)) = tone.zip(view.said.clone()) {
-        let mut strip = Banner::new(tone, said);
+    let banner = tone.zip(view.said.clone()).and_then(|(tone, said)| {
+        if tone == Tone::Danger {
+            Some(Banner::new(tone, said).dismiss(
+                "home-play-failure-dismiss",
+                cx.listener(|this, _, _, cx| {
+                    this.dismiss_play_failure();
+                    cx.notify();
+                }),
+            ))
+        } else {
+            derived_banner("home-state", tone, said, dismissed, cx)
+        }
+    });
+    if let Some(mut strip) = banner {
         if let Some(act) = act {
             strip = strip.action(act_button(act, cx));
         }
-        if let Some(source) = log.filter(|_| tone == Tone::Danger) {
+        if let Some(source) = log.filter(|_| tone == Some(Tone::Danger)) {
             strip = strip.action(banner_button("alt-view-logs", tr("View logs")).on_click(
                 cx.listener(move |this, _, _, cx| {
                     this.show_logs(source);
@@ -868,7 +888,11 @@ fn act_button(act: Act, cx: &mut Context<Launcher>) -> Stateful<Div> {
 
 /// The mods' fit, when the profile's own build leaves some of them out: the build that has them
 /// all, with Switch to it; or that none has, with which builds fit and what each lacks.
-fn fit_strip(fit: Option<std::sync::Arc<Fit>>, cx: &mut Context<Launcher>) -> Option<Div> {
+fn fit_strip(
+    fit: Option<std::sync::Arc<Fit>>,
+    dismissed: &Dismissed,
+    cx: &mut Context<Launcher>,
+) -> Option<Div> {
     match fit.as_deref()? {
         Fit::Needs(tag) => {
             let tag = tag.clone();
@@ -883,7 +907,8 @@ fn fit_strip(fit: Option<std::sync::Arc<Fit>>, cx: &mut Context<Launcher>) -> Op
                 cx.notify();
             }));
             let said = trf("Your mods have releases for {build}", &[("build", &build)]);
-            Some(Banner::new(Tone::Info, said).action(switch).build())
+            let banner = derived_banner("home-fit", Tone::Info, said, dismissed, cx)?;
+            Some(banner.action(switch).build())
         }
         Fit::Blocked { .. } => {
             let details = banner_button("home-fit-details", tr("Which builds fit")).on_click(
@@ -896,7 +921,28 @@ fn fit_strip(fit: Option<std::sync::Arc<Fit>>, cx: &mut Context<Launcher>) -> Op
                 }),
             );
             let said = tr("No build has a release of every mod you use");
-            Some(Banner::new(Tone::Warning, said).action(details).build())
+            let banner = derived_banner("home-fit", Tone::Warning, said, dismissed, cx)?;
+            Some(banner.action(details).build())
         }
     }
+}
+
+fn derived_banner(
+    key: &'static str,
+    tone: Tone,
+    said: impl Into<SharedString>,
+    dismissed: &Dismissed,
+    cx: &mut Context<Launcher>,
+) -> Option<Banner> {
+    let said = said.into();
+    if dismissed.hides(key, &said) {
+        return None;
+    }
+    Some(Banner::new(tone, said.clone()).dismiss(
+        key,
+        cx.listener(move |this, _, _, cx| {
+            this.ui.dismissed.hide(key, said.clone());
+            cx.notify();
+        }),
+    ))
 }

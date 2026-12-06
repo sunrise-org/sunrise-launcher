@@ -1,6 +1,30 @@
 use super::*;
 
 #[test]
+fn a_dismissed_notice_stays_hidden_for_the_same_key_and_text() {
+    let mut dismissed = Dismissed::default();
+    let text = SharedString::from("Try again later");
+    assert!(!dismissed.hides("install", &text));
+    dismissed.hide("install", text.clone());
+    assert!(dismissed.hides("install", &text));
+}
+
+#[test]
+fn a_dismissed_notice_is_shown_when_its_text_changes() {
+    let mut dismissed = Dismissed::default();
+    dismissed.hide("install", "Try again later".into());
+    assert!(!dismissed.hides("install", &"Check the game folder".into()));
+}
+
+#[test]
+fn dismissing_a_notice_does_not_hide_the_same_text_under_another_key() {
+    let mut dismissed = Dismissed::default();
+    let text = SharedString::from("Try again later");
+    dismissed.hide("install", text.clone());
+    assert!(!dismissed.hides("update", &text));
+}
+
+#[test]
 fn a_bar_never_drops_below_a_sliver_and_never_passes_full() {
     assert_eq!(clamp_fraction(0.), 0.02);
     assert_eq!(clamp_fraction(0.5), 0.5);
@@ -46,4 +70,14 @@ fn a_title_of_several_lines_is_a_title_and_a_detail() {
     assert_eq!((title.as_ref(), detail.as_deref()), ("One line", None));
     let (title, detail) = split_title("A\nB".into(), Some("given".into()));
     assert_eq!((title.as_ref(), detail.as_deref()), ("A\nB", Some("given")));
+}
+
+#[test]
+fn forgetting_a_key_shows_its_notices_again_and_keeps_the_others() {
+    let mut dismissed = Dismissed::default();
+    dismissed.hide("game-running", "The game is running".into());
+    dismissed.hide("home-state", "An update waits".into());
+    dismissed.forget("game-running");
+    assert!(!dismissed.hides("game-running", &"The game is running".into()));
+    assert!(dismissed.hides("home-state", &"An update waits".into()));
 }

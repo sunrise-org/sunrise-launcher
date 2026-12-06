@@ -4,6 +4,7 @@
 //! after a failed delete, a profile switch or a restart; an entry goes only once its paste is gone.
 use super::tail::plain_error;
 use super::*;
+use crate::widgets::feedback::dismissible;
 use sunrise_launcher::game_log::store;
 
 /// A shared log in the list: its entry, whether a delete is running and why the last one failed.
@@ -217,10 +218,18 @@ impl Launcher {
             );
         }
         let sending = logs.sharing.then(|| muted(tr("Sending…")));
-        let error = logs
-            .share_error
-            .as_ref()
-            .map(|e| banner(Tone::Danger, e.clone(), None));
+        let error = logs.share_error.as_ref().map(|e| {
+            dismissible(
+                Tone::Danger,
+                e.clone(),
+                None,
+                "home-logs-share-dismiss",
+                cx.listener(|this, _, _, cx| {
+                    this.ui.home.tabs.logs.share_error = None;
+                    cx.notify();
+                }),
+            )
+        });
         match (sending, error) {
             (None, None) => None,
             (sending, error) => Some(column().children(sending).children(error)),

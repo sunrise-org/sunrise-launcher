@@ -77,6 +77,10 @@ impl Launcher {
         }
         self.refresh_home_inventory(cx);
         let view = self.launch_facts().view();
+        // A hidden "The game is running" stays hidden for that run only.
+        if view.main != Main::Stop {
+            self.ui.dismissed.forget(GAME_RUNNING);
+        }
         if covered && view.main.under_way() {
             return None;
         }
@@ -95,13 +99,21 @@ impl Launcher {
                     .child(div().flex_1().min_w_0().truncate().child(said))
             });
         };
-        let id = match act {
-            StripAct::Act(Act::StopBuild) => "alt-strip-stop-build",
-            StripAct::StopGame => "alt-strip-stop",
-            StripAct::StopInstall => "alt-strip-stop-install",
-            StripAct::Stop(_) => "alt-strip-stop-work",
-            StripAct::Act(_) => "alt-strip-fix",
-            StripAct::Home => "alt-strip-home",
+        let held = !view.failed && act == StripAct::Act(Act::Resolve);
+        if held && self.ui.dismissed.hides("home-state", &says) {
+            return Some(div().flex().justify_end().child(strip_action(act, cx)));
+        }
+        if act == StripAct::StopGame && self.ui.dismissed.hides(GAME_RUNNING, &says) {
+            return None;
+        }
+        let dismiss = if held {
+            Some(held_update_dismiss(says.clone(), cx))
+        } else if view.failed && !view.main.under_way() {
+            Some(play_failure_dismiss(cx))
+        } else if act == StripAct::StopGame {
+            Some(game_running_hide(says.clone(), cx))
+        } else {
+            None
         };
         let stopping_install = (act == StripAct::StopInstall && self.registry_install_stopping())
             || (matches!(act, StripAct::Stop(_)) && view.stopping);
@@ -135,16 +147,56 @@ impl Launcher {
                 .child(div().flex_none().size(px(8.)).rounded_full().bg(rgb(mark)))
                 .child(div().flex_1().min_w_0().child(line))
                 .children(bar)
-                .when(!stopping_install, |d| {
-                    d.child(secondary(id, act.label()).on_click(cx.listener(
-                        move |this, _, _, cx| {
-                            this.strip_act(&act);
-                            cx.notify();
-                        },
-                    )))
-                }),
+                .children((!stopping_install).then(|| strip_action(act, cx)))
+                .children(dismiss),
         )
     }
+}
+
+fn strip_action(act: StripAct, cx: &mut Context<Launcher>) -> Stateful<Div> {
+    let id = match act {
+        StripAct::Act(Act::StopBuild) => "alt-strip-stop-build",
+        StripAct::StopGame => "alt-strip-stop",
+        StripAct::StopInstall => "alt-strip-stop-install",
+        StripAct::Stop(_) => "alt-strip-stop-work",
+        StripAct::Act(_) => "alt-strip-fix",
+        StripAct::Home => "alt-strip-home",
+    };
+    secondary(id, act.label()).on_click(cx.listener(move |this, _, _, cx| {
+        this.strip_act(&act);
+        cx.notify();
+    }))
+}
+
+fn held_update_dismiss(said: SharedString, cx: &mut Context<Launcher>) -> Stateful<Div> {
+    secondary("held-update-dismiss", tr("Dismiss")).on_click(cx.listener(move |this, _, _, cx| {
+        this.ui.dismissed.hide("home-state", said.clone());
+        cx.notify();
+    }))
+}
+
+/// The key a hidden "The game is running" is kept under until the game stops.
+const GAME_RUNNING: &str = "game-running";
+
+/// A quiet × that hides the running game's line until the game stops; Stop is on Home too.
+fn game_running_hide(said: SharedString, cx: &mut Context<Launcher>) -> Stateful<Div> {
+    use crate::widgets::button::{icon_only, Look, Size, Style};
+    icon_only(
+        "alt-strip-hide",
+        Look::new(Style::Ghost, Size::Small).icon("cancel-01"),
+    )
+    .tooltip(crate::widgets::tooltip::tip(tr("Hide")))
+    .on_click(cx.listener(move |this, _, _, cx| {
+        this.ui.dismissed.hide(GAME_RUNNING, said.clone());
+        cx.notify();
+    }))
+}
+
+fn play_failure_dismiss(cx: &mut Context<Launcher>) -> Stateful<Div> {
+    secondary("alt-strip-dismiss", tr("Dismiss")).on_click(cx.listener(|this, _, _, cx| {
+        this.dismiss_play_failure();
+        cx.notify();
+    }))
 }
 
 /// The strip's own plate: one row, as wide as it is given.

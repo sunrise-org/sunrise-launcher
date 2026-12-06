@@ -50,6 +50,24 @@ pub(super) fn notice(text: &str) -> Div {
         .child(div().flex_1().min_w_0().child(text.to_string()))
 }
 
+/// [`notice`] with a quiet dismiss button on its right.
+pub(super) fn dismissible_notice(
+    text: &str,
+    id: impl Into<ElementId>,
+    on_dismiss: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Div {
+    use crate::widgets::button::icon_only;
+    use crate::widgets::button::{Look, Size, Style};
+    use crate::widgets::tooltip::tip;
+    notice(text).child(
+        div().flex_none().child(
+            icon_only(id, Look::new(Style::Ghost, Size::Small).icon("cancel-01"))
+                .tooltip(tip(tr("Dismiss")))
+                .on_click(on_dismiss),
+        ),
+    )
+}
+
 /// The ring: a faint circle with a quarter of it in the accent, turning for as long as it is
 /// shown (held back while the system saves power), and still under reduced motion.
 fn spinner() -> AnyElement {

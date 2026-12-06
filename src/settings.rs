@@ -4,7 +4,7 @@ use super::*;
 use crate::paint::palette;
 use crate::widgets::check::switch;
 use crate::widgets::choice::choices;
-use crate::widgets::feedback::{banner, Tone};
+use crate::widgets::feedback::{dismissible, Tone};
 use crate::widgets::focus::Reach as _;
 use crate::widgets::nav::nav_row;
 use gpui::rgb;
@@ -403,7 +403,7 @@ impl Launcher {
             Section::Launcher => self.settings_launcher(cx),
             Section::Help => self.settings_help(cx),
         };
-        let pane = self.settings_pane(section, body, folded);
+        let pane = self.settings_pane(section, body, folded, cx);
         div()
             .size_full()
             .flex()
@@ -452,7 +452,13 @@ impl Launcher {
 
     /// The open section on the right: its title, the warning about a data
     /// folder that did not open, then its groups.
-    fn settings_pane(&self, section: Section, body: Div, folded: bool) -> Div {
+    fn settings_pane(
+        &self,
+        section: Section,
+        body: Div,
+        folded: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
         div()
             .when(!folded, |d| d.flex_1())
             .when(folded, |d| d.w_full())
@@ -472,7 +478,18 @@ impl Launcher {
                 self.location_error
                     .clone()
                     .filter(|_| section != Section::Storage)
-                    .map(|why| banner(Tone::Danger, why, None)),
+                    .map(|why| {
+                        dismissible(
+                            Tone::Danger,
+                            why,
+                            None,
+                            "settings-location-dismiss",
+                            cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.location_error = None;
+                                cx.notify();
+                            }),
+                        )
+                    }),
             )
             .child(body)
     }

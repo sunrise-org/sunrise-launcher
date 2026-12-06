@@ -3,7 +3,7 @@
 //! shelves of tiles for the skins, the capes and the game's default skins.
 use super::*;
 use crate::widgets::button::{danger, secondary};
-use crate::widgets::feedback::{banner, empty_state_icon, progress, Tone};
+use crate::widgets::feedback::{banner, dismissible, empty_state_icon, progress, Tone};
 
 mod shelves;
 mod stage;
@@ -343,10 +343,27 @@ impl Launcher {
                 .flex_col()
                 .gap(px(8.))
                 .children(writing)
-                .children(self.skins.said.iter().map(|line| match line.clone() {
-                    Ok(done) => crate::settings::hint(done),
-                    Err(why) => banner(Tone::Danger, why, None),
-                }))
+                .children(
+                    self.skins
+                        .said
+                        .iter()
+                        .enumerate()
+                        .map(|(i, line)| match line.clone() {
+                            Ok(done) => crate::settings::hint(done),
+                            Err(why) => dismissible(
+                                Tone::Danger,
+                                why,
+                                None,
+                                ("skins-said-dismiss", i),
+                                cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                    if i < this.skins.said.len() {
+                                        let _ = this.skins.said.remove(i);
+                                    }
+                                    cx.notify();
+                                }),
+                            ),
+                        }),
+                )
                 .children(ask),
         )
     }

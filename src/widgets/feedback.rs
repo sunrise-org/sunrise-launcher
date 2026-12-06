@@ -1,13 +1,15 @@
 //! Feedback: the banner (warning, info, danger, success), the progress bar, the empty state and the toast card.
 use super::*;
 
-use super::button::{button, Look, Size, Style};
+use super::button::{button, icon_only, Look, Size, Style};
 use super::focus::{c, mix};
+use super::tooltip::tip;
 use crate::motion;
 use crate::paint::{palette, Palette};
 use crate::tokens::{r, BODY, HEADING, LABEL, R_CARD, R_CONTROL, R_SMALL};
 use crate::widgets::icons::line as icon;
 use gpui::{Animation, AnimationExt, FontWeight, Hsla, IntoElement};
+use std::collections::HashSet;
 use std::time::Duration;
 
 /// What the feedback says, and so its colour and icon.
@@ -56,6 +58,25 @@ const MAX_ACTIONS: usize = 2;
 
 /// A banner's height at least: one line of title, or a title and a line of detail.
 const BANNER_HEIGHT: f32 = 44.;
+
+/// Notices dismissed during this launcher session, keyed by their source and text.
+#[derive(Default)]
+pub(crate) struct Dismissed(HashSet<(&'static str, SharedString)>);
+
+impl Dismissed {
+    pub(crate) fn hides(&self, key: &'static str, text: &SharedString) -> bool {
+        self.0.contains(&(key, text.clone()))
+    }
+
+    pub(crate) fn hide(&mut self, key: &'static str, text: SharedString) {
+        self.0.insert((key, text));
+    }
+
+    /// Shows every notice under `key` again: what it said is over, so the next one is new.
+    pub(crate) fn forget(&mut self, key: &'static str) {
+        self.0.retain(|(k, _)| *k != key);
+    }
+}
 
 /// `text` with the home folder `home` written as `~`, as the mockup writes folders. Only a whole
 /// folder name counts, so `/home/danielle/x` is not touched by `/home/daniel`.
@@ -156,6 +177,21 @@ impl Banner {
         self
     }
 
+    /// A quiet close button at the end of the strip.
+    pub(crate) fn dismiss(
+        mut self,
+        id: impl Into<ElementId>,
+        on_dismiss: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    ) -> Self {
+        self.dismiss = Some(
+            icon_only(id, Look::new(Style::Ghost, Size::Small).icon("cancel-01"))
+                .tooltip(tip(tr("Dismiss")))
+                .on_click(on_dismiss)
+                .into_any_element(),
+        );
+        self
+    }
+
     pub(crate) fn build(self) -> Div {
         let p = palette();
         let ink: Hsla = c(self.tone.colour(&p));
@@ -198,7 +234,8 @@ impl Banner {
             .items_center()
             .gap(px(12.))
             .px(px(14.))
-            .py(px(8.))
+            // The 28 px dismiss button and the border fit in the 44 px strip.
+            .py(px(if self.dismiss.is_some() { 7. } else { 8. }))
             .rounded(r(R_CONTROL))
             .border_1()
             .border_color(ink.opacity(0.3))
@@ -233,13 +270,29 @@ pub(crate) fn banner(
     title: impl Into<SharedString>,
     body: Option<SharedString>,
 ) -> Div {
-    let (title, body) = split_title(title.into(), body);
+    banner_with_body(tone, title.into(), body).build()
+}
+
+/// A notice strip with a quiet dismiss button.
+pub(crate) fn dismissible(
+    tone: Tone,
+    title: impl Into<SharedString>,
+    body: Option<SharedString>,
+    id: impl Into<ElementId>,
+    on_dismiss: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Div {
+    banner_with_body(tone, title.into(), body)
+        .dismiss(id, on_dismiss)
+        .build()
+}
+
+fn banner_with_body(tone: Tone, title: SharedString, body: Option<SharedString>) -> Banner {
+    let (title, body) = split_title(title, body);
     let strip = Banner::new(tone, title);
-    let strip = match body {
+    match body {
         Some(body) => strip.note(body),
         None => strip,
-    };
-    strip.build()
+    }
 }
 
 /// A thin track with a fill: `fraction` of the way (`None`: no known end, so a 30 % segment

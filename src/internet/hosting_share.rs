@@ -5,7 +5,7 @@ use super::*;
 use crate::paint::palette;
 use crate::settings::{hint, off};
 use crate::widgets::button::secondary;
-use crate::widgets::feedback::{banner, Tone};
+use crate::widgets::feedback::{dismissible, Tone};
 use gpui::rgb;
 
 fn link(id: &'static str, name: &'static str, url: &'static str) -> Stateful<Div> {
@@ -155,7 +155,7 @@ impl Launcher {
                     )))
                     .children((!why.is_empty()).then(|| hint(why)))
                     .child(actions(open, check));
-                return self.share_message(panel);
+                return self.share_message(panel, cx);
             }
             Some(State::SignedOut { auth_url }) => {
                 let sign_in = self.share_button(
@@ -186,7 +186,7 @@ impl Launcher {
                         ))
                     }))
                     .child(actions(sign_in, check));
-                return self.share_message(panel);
+                return self.share_message(panel, cx);
             }
             Some(State::Running(_)) => {}
         }
@@ -251,13 +251,22 @@ impl Launcher {
             .child(hint(tr(
                 "Sunrise never turns on Funnel: the server isn't put on the public internet, only shared with the people you invite.",
             )));
-        self.share_message(panel)
+        self.share_message(panel, cx)
     }
 
-    fn share_message(&self, panel: Div) -> Div {
+    fn share_message(&self, panel: Div, cx: &mut Context<Self>) -> Div {
         match &self.internet.message {
             Some(Ok(m)) => panel.child(hint(m.clone())),
-            Some(Err(e)) => panel.child(banner(Tone::Danger, e.clone(), None)),
+            Some(Err(e)) => panel.child(dismissible(
+                Tone::Danger,
+                e.clone(),
+                None,
+                "share-message-dismiss",
+                cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.internet.message = None;
+                    cx.notify();
+                }),
+            )),
             None => panel,
         }
     }
@@ -319,9 +328,25 @@ impl Launcher {
         let idle = !self.internet.busy;
         match &self.internet.policy {
             Some(Ok((policy, _))) if tailscale::shares_entire_computer(policy) => {
-                d = d.child(banner(Tone::Danger, tr(
+                let text: SharedString = tr(
                     "Friends you share this computer with can reach all of it, not only Minecraft.",
-                ), None));
+                )
+                .into();
+                if !self.ui.dismissed.hides("tailscale-policy", &text) {
+                    let dismissed = text.clone();
+                    d = d.child(dismissible(
+                        Tone::Danger,
+                        text,
+                        None,
+                        "share-policy-warning-dismiss",
+                        cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            this.ui
+                                .dismissed
+                                .hide("tailscale-policy", dismissed.clone());
+                            cx.notify();
+                        }),
+                    ));
+                }
             }
             Some(Err(e)) => {
                 d = d.child(hint(trf(
@@ -432,7 +457,22 @@ impl Launcher {
                     );
                 }
             }
-            Some(Err(e)) => d = d.child(banner(Tone::Danger, e, None)),
+            Some(Err(e)) => {
+                let text: SharedString = e.into();
+                if !self.ui.dismissed.hides("invites-error", &text) {
+                    let dismissed = text.clone();
+                    d = d.child(dismissible(
+                        Tone::Danger,
+                        text,
+                        None,
+                        "share-invites-error-dismiss",
+                        cx.listener(move |this, _: &ClickEvent, _, cx| {
+                            this.ui.dismissed.hide("invites-error", dismissed.clone());
+                            cx.notify();
+                        }),
+                    ));
+                }
+            }
             None => {}
         }
 

@@ -2,7 +2,7 @@
 use crate::settings::{group, hint, off, row};
 use crate::widgets::button::secondary;
 use crate::widgets::check::switch;
-use crate::widgets::feedback::{banner, Tone};
+use crate::widgets::feedback::{dismissible, Tone};
 use std::sync::Arc;
 use sunrise_launcher::backend::{
     version_storage::{self, Build, InUse, SizeUnavailable},
@@ -527,12 +527,18 @@ impl Launcher {
                 ));
             }
         }
-        card.extend(
-            self.storage_builds
-                .remove_error
-                .clone()
-                .map(|t| banner(Tone::Danger, t, None)),
-        );
+        card.extend(self.storage_builds.remove_error.clone().map(|t| {
+            dismissible(
+                Tone::Danger,
+                t,
+                None,
+                "storage-build-remove-error-dismiss",
+                cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.storage_builds.remove_error = None;
+                    cx.notify();
+                }),
+            )
+        }));
         div()
             .flex()
             .flex_col()
@@ -564,7 +570,16 @@ impl Launcher {
         if let Some(note) = &self.storage_builds.import_notice {
             rows.push(match note {
                 Ok(note) => hint(note.clone()),
-                Err(error) => banner(Tone::Danger, error.clone(), None),
+                Err(error) => dismissible(
+                    Tone::Danger,
+                    error.clone(),
+                    None,
+                    "storage-build-import-error-dismiss",
+                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.storage_builds.import_notice = None;
+                        cx.notify();
+                    }),
+                ),
             });
         }
         rows.push(row(

@@ -43,6 +43,21 @@ impl Launcher {
         self.resume_play(intent);
     }
 
+    /// Clear the notices that can make the selected profile's Play view report failure.
+    pub(crate) fn dismiss_play_failure(&mut self) {
+        let facts = self.launch_facts();
+        self.clear_profile_notices();
+        self.native_error = None;
+        self.ui.no_build_match = false;
+        if facts.install_recovery.is_some() {
+            self.play_install_recovery = None;
+        }
+        if facts.build_result.is_some() {
+            self.mods_state.build = None;
+            self.play_retry = None;
+        }
+    }
+
     /// Whether Play has an account to play with: one is chosen and its sign-in still holds (the
     /// chip says "Signed out" otherwise), or the developer's offline Play is on.
     pub(crate) fn account_ready(&self) -> bool {

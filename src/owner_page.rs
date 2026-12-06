@@ -215,14 +215,41 @@ impl Launcher {
             Shown::Working(what) => body
                 .children(code::last().map(|old| code::chip(code::Chip::Used(old))))
                 .child(status::waiting(tr(what))),
-            Shown::Error(e) => body
-                .children(
+            Shown::Error(e) => {
+                let text: SharedString = e.to_string().into();
+                let hidden = !configured && self.ui.dismissed.hides("owner-not-configured", &text);
+                let notice = (!hidden).then(|| {
+                    if configured {
+                        status::dismissible_notice(
+                            e,
+                            "owner-notice-dismiss",
+                            cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.sign_in_state = None;
+                                cx.notify();
+                            }),
+                        )
+                    } else {
+                        let dismissed = text.clone();
+                        status::dismissible_notice(
+                            e,
+                            "owner-notice-dismiss",
+                            cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                this.ui
+                                    .dismissed
+                                    .hide("owner-not-configured", dismissed.clone());
+                                cx.notify();
+                            }),
+                        )
+                    }
+                });
+                body.children(
                     code::last()
                         .filter(|_| configured)
                         .map(|old| code::chip(code::Chip::Dead(old))),
                 )
-                .child(status::notice(e))
-                .children(configured.then(|| self.owner_sign_in_button(cx))),
+                .children(notice)
+                .children(configured.then(|| self.owner_sign_in_button(cx)))
+            }
             Shown::Idle => body.child(self.owner_sign_in_button(cx)),
         }
     }

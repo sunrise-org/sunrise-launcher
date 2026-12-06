@@ -325,6 +325,13 @@ impl Launcher {
                         cx.notify();
                     },
                 )),
+            )
+            .dismiss(
+                "settings-save-dismiss",
+                cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.settings_save_error = None;
+                    cx.notify();
+                }),
             );
         Some(
             div()

@@ -2,7 +2,7 @@
 use super::*;
 use crate::settings::{hint, off, path_line, row_with};
 use crate::widgets::button::{primary, secondary};
-use crate::widgets::feedback::{banner, Banner, Tone};
+use crate::widgets::feedback::{dismissible, Banner, Tone};
 
 fn env_value(key: &str) -> Option<String> {
     std::env::var_os(key)
@@ -52,16 +52,24 @@ fn environment_blocked() -> bool {
 }
 
 /// Why Move… can't be used now, as a calm notice: it is a state of the machine, not a failure.
-fn blocked_notice(why: String) -> Div {
+fn blocked_notice(why: String, cx: &mut Context<Launcher>) -> Div {
+    let text: SharedString = why.clone().into();
+    let dismiss = cx.listener(move |this, _: &ClickEvent, _, cx| {
+        this.ui.dismissed.hide("location-blocked", text.clone());
+        cx.notify();
+    });
     if environment_blocked() {
         Banner::new(
             Tone::Warning,
             tr("Data folders are set from outside the launcher"),
         )
         .note(why)
+        .dismiss("location-blocked-dismiss", dismiss)
         .build()
     } else {
-        banner(Tone::Info, why, None)
+        Banner::new(Tone::Info, why)
+            .dismiss("location-blocked-dismiss", dismiss)
+            .build()
     }
 }
 
@@ -264,6 +272,15 @@ impl Launcher {
             .location_error
             .clone()
             .filter(|error| blocked.as_ref() != Some(error));
+        let blocked_notice = blocked
+            .clone()
+            .filter(|why| {
+                !self
+                    .ui
+                    .dismissed
+                    .hides("location-blocked", &SharedString::from(why.clone()))
+            })
+            .map(|why| blocked_notice(why, cx));
         body = body
             .child(hint(tr(
                 "Moves all launcher, game and build data, including settings, worlds, profiles and installed versions. Choose an empty folder with enough free space.",
@@ -271,9 +288,20 @@ impl Launcher {
             .child(hint(tr(
                 "The launcher closes while your data is copied and verified, then reopens. Old folders are kept and still use disk space until you verify the move and remove them yourself.",
             )))
-            .children(blocked.map(blocked_notice))
+            .children(blocked_notice)
             .children(self.location_note.clone().map(hint))
-            .children(error.map(|t| banner(Tone::Danger, t, None)));
+            .children(error.map(|t| {
+                dismissible(
+                    Tone::Danger,
+                    t,
+                    None,
+                    "location-error-dismiss",
+                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.location_error = None;
+                        cx.notify();
+                    }),
+                )
+            }));
         if sunrise_launcher::data_location::startup_error().is_some() {
             body = body.child(
                 div()
