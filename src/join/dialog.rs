@@ -24,18 +24,14 @@ fn close_server_menu(this: &mut Launcher) {
 }
 
 impl Launcher {
-    /// The layer over the page for what is open on Home's Servers tab: a hosted server's menu or
-    /// dialog, or a saved or featured one's.
+    /// The open server menu or dialog on the profile's Servers tab or in Hosting.
     pub(crate) fn server_action_sheet(
         &self,
         window: &Window,
         cx: &mut Context<Self>,
     ) -> Option<Stateful<Div>> {
         match self.ui.page {
-            Page::Home if self.home_on_servers() => self
-                .host_sheet(window, cx)
-                .or_else(|| self.saved_servers_sheet(window, cx)),
-            // A hosted server's own page asks the same question its card's menu does.
+            Page::Home if self.home_on_servers() => self.saved_servers_sheet(window, cx),
             Page::Hosting => self.host_sheet(window, cx),
             _ => None,
         }

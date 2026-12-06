@@ -1,6 +1,6 @@
 //! The sidebar's own rows: the account at the top, a slim Settings row and the search under it,
-//! and at the foot the two places that aren't a profile (Browse, Skins) and the button that folds
-//! the sidebar. Help & community is a section of
+//! and at the foot Browse, Skins, Hosting and the button that folds the sidebar.
+//! Help & community is a section of
 //! Settings. Each row keeps its icon in the folded sidebar's column and its height as the
 //! sidebar eases; only its words fade. Folded, the name is the tooltip.
 use super::*;
@@ -8,10 +8,12 @@ use crate::sheets::Sheet;
 use crate::widgets::focus::Reach;
 use gpui::FontWeight;
 
-/// The account row's height and a slim row's (Settings, the places, the fold button). Each is the
+/// The account row's height and a slim row's (Settings, the fold button). Each is the
 /// same folded and open, so nothing moves.
 const ACCOUNT: f32 = 36.;
 const SLIM: f32 = 32.;
+/// A place's row: taller than a slim row so it is easy to hit.
+const PLACE: f32 = 44.;
 /// The face (or Microsoft's mark) in the account block.
 const FACE: f32 = 20.;
 
@@ -23,7 +25,7 @@ struct Place {
     page: Page,
 }
 
-const PLACES: [Place; 2] = [
+const PLACES: [Place; 3] = [
     Place {
         id: "nav-discover",
         icon: "compass-01",
@@ -35,6 +37,12 @@ const PLACES: [Place; 2] = [
         icon: "t-shirt",
         name: crate::i18n::tr_key("Skins"),
         page: Page::Skins,
+    },
+    Place {
+        id: "nav-hosting",
+        icon: "server-stack",
+        name: crate::i18n::tr_key("Hosting"),
+        page: Page::Hosting,
     },
 ];
 
@@ -178,7 +186,7 @@ impl Launcher {
             }))
     }
 
-    /// The places at the foot: Browse and Skins, then the
+    /// The places at the foot: Browse, Skins and Hosting, then the
     /// button that folds or opens the sidebar (Ctrl+B does the same).
     pub(super) fn places(&mut self, open: f32, cx: &mut Context<Self>) -> Div {
         let active = self.ui.page.active_tab();
@@ -200,7 +208,11 @@ impl Launcher {
             column = column.child(
                 place_row(place, open, selected, !selected && !below_selected).on_click(
                     cx.listener(move |this, _, _, cx| {
-                        this.navigate(page);
+                        if page == Page::Hosting {
+                            this.show_hosting_list();
+                        } else {
+                            this.navigate(page);
+                        }
                         cx.notify();
                     }),
                 ),
@@ -277,7 +289,7 @@ fn fold_row(
 /// the icon fading as the sidebar folds; folded, the name is its tooltip.
 fn place_row(place: &Place, open: f32, selected: bool, rule: bool) -> Stateful<Div> {
     let p = palette();
-    let icon = crate::widgets::icons::line(place.icon, 20., crate::widgets::focus::c(p.accent_ink));
+    let icon = crate::widgets::icons::line(place.icon, 22., crate::widgets::focus::c(p.accent_ink));
     let label = div()
         .flex()
         .items_center()
@@ -295,10 +307,10 @@ fn place_row(place: &Place, open: f32, selected: bool, rule: bool) -> Stateful<D
         )
         .child(crate::widgets::icons::line(
             "arrow-right-01",
-            14.,
+            16.,
             crate::widgets::focus::c(p.chrome_muted),
         ));
-    fold_row(place.id, SLIM, open, icon, label)
+    fold_row(place.id, PLACE, open, icon, label)
         .reach()
         .when(rule, |d| d.border_t_1().border_color(rgb(p.divider)))
         .when(selected, |d| d.bg(rgb(p.selected)))

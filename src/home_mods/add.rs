@@ -16,7 +16,7 @@ impl Launcher {
             move |this, _: &ClickEvent, _, cx| {
                 match collection.pack_kind() {
                     Some(kind) => this.add_pack_files(kind, cx),
-                    None => this.add_smod_file(cx),
+                    None => this.add_smod_file(),
                 }
                 cx.notify();
             },

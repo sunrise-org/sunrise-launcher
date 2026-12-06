@@ -64,17 +64,6 @@ fn select_all_takes_only_what_is_shown() {
 }
 
 #[test]
-fn the_toggle_selects_all_then_clears() {
-    let rows = order(&["a", "b"]);
-    let mut selection = Selection::default();
-    selection.click(&rows, "a", false);
-    selection.toggle_all(&rows);
-    assert_eq!(selection.len(), 2);
-    selection.toggle_all(&rows);
-    assert!(selection.is_empty());
-}
-
-#[test]
 fn nothing_shown_is_never_all_selected() {
     assert!(!Selection::default().all_of(&[]));
 }

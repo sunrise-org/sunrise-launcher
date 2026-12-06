@@ -394,20 +394,18 @@ impl Launcher {
         if ticks.is_empty() {
             return None;
         }
-        let toggle = bar::link(
-            "join-pick-all",
-            if ticks.all_of(order) {
-                tr("Clear")
-            } else {
-                tr("Select all")
-            },
-        )
-        .on_click({
+        let clear = cx.listener(|this, _: &ClickEvent, _, cx| {
+            this.multiplayer.picks.clear();
+            cx.notify();
+        });
+        let select_all = (!ticks.all_of(order)).then(|| {
             let order = order.clone();
-            cx.listener(move |this, _: &ClickEvent, _, cx| {
-                this.multiplayer.picks.toggle_all(&order);
-                cx.notify();
-            })
+            bar::select_all("join-pick-all").on_click(cx.listener(
+                move |this, _: &ClickEvent, _, cx| {
+                    this.multiplayer.picks.select_all(&order);
+                    cx.notify();
+                },
+            ))
         });
         let remove = bar::action("join-pick-remove", tr("Remove…"), true, true).on_click(
             cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -417,7 +415,8 @@ impl Launcher {
         );
         Some(bar::bar(
             ticks.len(),
-            toggle,
+            clear,
+            select_all,
             vec![remove.into_any_element()],
         ))
     }

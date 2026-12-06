@@ -147,24 +147,28 @@ impl Launcher {
         if ticks.is_empty() {
             return None;
         }
-        let toggle = bar::link(
-            "home-worlds-pick-all",
-            if ticks.all_of(order) {
-                tr("Clear")
-            } else {
-                tr("Select all")
-            },
-        )
-        .on_click({
+        let clear = cx.listener(|this, _: &ClickEvent, _, cx| {
+            this.home_worlds_pick().clear();
+            cx.notify();
+        });
+        let select_all = (!ticks.all_of(order)).then(|| {
             let order = order.clone();
-            cx.listener(move |this, _: &ClickEvent, _, cx| {
-                this.home_worlds_pick().toggle_all(&order);
-                cx.notify();
-            })
+            bar::select_all("home-worlds-pick-all").on_click(cx.listener(
+                move |this, _: &ClickEvent, _, cx| {
+                    this.home_worlds_pick().select_all(&order);
+                    cx.notify();
+                },
+            ))
         });
         let locked = self.world_lock();
         let usable = locked.is_none();
-        let copy = bar::action("home-worlds-copy", tr("Duplicate"), usable, false);
+        let copy = bar::action_with(
+            "home-worlds-copy",
+            tr("Duplicate"),
+            Some("copy-01"),
+            usable,
+            false,
+        );
         let delete = bar::action("home-worlds-delete", tr("Delete…"), usable, true);
         let (copy, delete) = match locked {
             Some(why) => (
@@ -184,7 +188,8 @@ impl Launcher {
         };
         Some(bar::bar(
             ticks.len(),
-            toggle,
+            clear,
+            select_all,
             vec![copy.into_any_element(), delete.into_any_element()],
         ))
     }

@@ -13,7 +13,6 @@ impl Launcher {
             Err(why) => {
                 self.github.stage = Stage::Failed {
                     error: FormError::new(tr("Enter a GitHub link."), why),
-                    expanded: false,
                     from_choose: false,
                 };
                 return;
@@ -70,11 +69,7 @@ impl Launcher {
                     }
                 }
                 Err(error) => {
-                    self.github.stage = Stage::Failed {
-                        error,
-                        expanded: false,
-                        from_choose,
-                    };
+                    self.github.stage = Stage::Failed { error, from_choose };
                 }
             }
             return true;
@@ -127,7 +122,6 @@ impl Launcher {
             Ok(Err(error)) => {
                 self.github.stage = Stage::Failed {
                     error,
-                    expanded: false,
                     from_choose: false,
                 };
             }
@@ -135,7 +129,6 @@ impl Launcher {
             Err(std::sync::mpsc::TryRecvError::Disconnected) => {
                 self.github.stage = Stage::Failed {
                     error: FormError::transport(tr("GitHub lookup stopped.").into()),
-                    expanded: false,
                     from_choose: false,
                 };
             }
@@ -231,7 +224,7 @@ impl Launcher {
     }
 
     pub(super) fn github_retry(&mut self) {
-        let Stage::InstallFailed(failure, _) = &self.github.stage else {
+        let Stage::InstallFailed(failure) = &self.github.stage else {
             return;
         };
         let retry = failure.retry.clone();

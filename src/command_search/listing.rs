@@ -54,8 +54,11 @@ pub(crate) enum Target {
     HostServer,
     /// A profile, by its id.
     Profile(String),
-    /// A world of the selected profile: Home, where it is played from.
-    World,
+    /// A world of the selected profile, by game home and save folder.
+    World {
+        home: PathBuf,
+        folder: String,
+    },
     /// An installed mod, by its name: Mods › Installed, showing it.
     Mod(String),
     Pack(PackKind, String),
@@ -169,15 +172,16 @@ pub(crate) fn destinations() -> Vec<Entry> {
             target: Target::SavedServers,
             ..Entry::page(tr("Servers").to_string(), "globe", Page::Home)
         },
+        Entry::page(tr("Hosting").to_string(), "server", Page::Hosting),
         Entry {
             target: Target::HostServer,
             ..Entry::page(
                 under(
-                    crate::i18n::tr_key("Servers"),
+                    crate::i18n::tr_key("Hosting"),
                     crate::i18n::tr_key("Host a server"),
                 ),
                 "server",
-                Page::Home,
+                Page::Hosting,
             )
         },
         Entry::page(tr("Skins").to_string(), "shirt", Page::Skins),
@@ -281,12 +285,18 @@ fn common_settings() -> Vec<Entry> {
     ]
 }
 
-/// The key held with a letter for the launcher's shortcuts, as its platform names it.
-pub(super) fn keys(letter: &str) -> String {
-    if cfg!(target_os = "macos") {
-        format!("⌘{letter}")
-    } else {
-        format!("Ctrl {letter}")
+pub(super) enum Shortcut {
+    Command(&'static str),
+    Play,
+}
+
+/// A shortcut as its platform names it.
+pub(super) fn keys(shortcut: Shortcut) -> String {
+    match (shortcut, cfg!(target_os = "macos")) {
+        (Shortcut::Command(letter), true) => format!("⌘{letter}"),
+        (Shortcut::Command(letter), false) => format!("Ctrl {letter}"),
+        (Shortcut::Play, true) => format!("⇧{}", tr("Enter")),
+        (Shortcut::Play, false) => tr("Shift+Enter").to_string(),
     }
 }
 
@@ -304,7 +314,7 @@ pub(crate) fn shortcuts() -> Vec<Entry> {
     .map(|(label, letter, target, icon)| Entry {
         group: Group::Shortcuts,
         label: tr(label).to_string(),
-        hint: keys(letter),
+        hint: keys(Shortcut::Command(letter)),
         target,
         art: Art::Glyph(icon),
         quiet: false,

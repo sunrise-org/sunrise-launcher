@@ -1,5 +1,8 @@
 use super::*;
 
+#[cfg(test)]
+mod tests;
+
 impl Launcher {
     pub(super) fn frame_key_capture(
         &mut self,
@@ -45,6 +48,14 @@ impl Launcher {
         cx: &mut Context<Self>,
     ) {
         match ev.keystroke.key.as_str() {
+            // Let the focused control handle a typed slash before offering it to Browse.
+            "/" if matches!(self.ui.page, Page::Discover | Page::PackFind)
+                && slash_focuses_search(
+                    self.discover_search_focused(window),
+                    self.discover_layer_open(),
+                    ev.keystroke.modifiers,
+                )
+                && self.focus_browse_search(window, cx) => {}
             "tab" => {
                 if ev.keystroke.modifiers.shift {
                     window.focus_prev(cx)
@@ -73,4 +84,8 @@ impl Launcher {
         cx.stop_propagation();
         cx.notify();
     }
+}
+
+fn slash_focuses_search(editing: bool, layer_open: bool, modifiers: gpui::Modifiers) -> bool {
+    !editing && !layer_open && !modifiers.modified()
 }

@@ -3,18 +3,14 @@
 use super::*;
 
 impl Launcher {
-    /// Add file on Home's Mods tab: opens Add from source and goes straight to its `.smod`
-    /// picker, so the file is read, warned about as unreviewed code and installed the way every
-    /// local file is.
-    /// "Add file": the source sheet, set to a local .smod file. The file picker opens only
-    /// once the player presses Continue, after reading the sheet's warning.
-    /// Add file: the file picker at once, the dialog behind it for what comes after the pick.
-    pub(crate) fn add_smod_file(&mut self, cx: &mut Context<Self>) {
+    /// Add file on Home's Mods tab: the Add from source sheet, set to a local `.smod` file. The
+    /// file picker opens only once the player presses Continue, after reading the sheet's
+    /// warning, so it never stands over a choice not made yet.
+    pub(crate) fn add_smod_file(&mut self) {
         self.open_add_from_source();
         if self.ui.sheet == Some(Sheet::GithubAdd) && matches!(self.github.stage, Stage::Choose(_))
         {
             self.github.stage = Stage::Choose(SourceChoice::LocalFile);
-            self.pick_local_smod(cx);
         }
     }
 

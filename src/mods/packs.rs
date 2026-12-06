@@ -501,21 +501,19 @@ impl Launcher {
         if ticked.is_empty() {
             return None;
         }
-        let toggle = {
+        let clear = cx.listener(|this, _: &ClickEvent, _, cx| {
+            this.mods_state.pack_selection.clear();
+            cx.notify();
+        });
+        let select_all = (!ticked.all_of(order.as_slice())).then(|| {
             let order = order.clone();
-            bar::link(
-                "alt-pack-pick-all",
-                if ticked.all_of(order.as_slice()) {
-                    tr("Clear")
-                } else {
-                    tr("Select all")
+            bar::select_all("alt-pack-pick-all").on_click(cx.listener(
+                move |this, _: &ClickEvent, _, cx| {
+                    this.mods_state.pack_selection.select_all(&order);
+                    cx.notify();
                 },
-            )
-            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                this.mods_state.pack_selection.toggle_all(&order);
-                cx.notify();
-            }))
-        };
+            ))
+        });
         let mut actions: Vec<AnyElement> = Vec::new();
         let mut push = |id: &'static str, label: String, op: PackOp| {
             let home = home.to_owned();
@@ -545,7 +543,7 @@ impl Launcher {
             },
             PackOp::Remove,
         );
-        Some(bar::bar(ticked.len(), toggle, actions))
+        Some(bar::bar(ticked.len(), clear, select_all, actions))
     }
 
     /// Does `op` to the ticked packs. Remove asks once first: the same press on the same ticks

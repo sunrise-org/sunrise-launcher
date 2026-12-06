@@ -40,7 +40,6 @@ impl Page {
         match self {
             Self::Project => Self::Discover,
             Self::PackFind | Self::PackProject => Self::Packs,
-            Self::Hosting => Self::Home,
             other => other,
         }
     }
@@ -103,6 +102,7 @@ impl Page {
 pub(crate) struct State {
     pub page: Page,
     pub back: History,
+    pub dismissed: crate::widgets::feedback::Dismissed,
     pub home: crate::home::HomeState,
     pub backdrop: crate::backdrop::Backdrop,
     pub sheet: Option<Sheet>,

@@ -1,5 +1,5 @@
 //! The hosted server's banner, built as the profile's is: the theme's banner design behind it,
-//! the way back to the profile's Servers in its top-left corner, and in its middle the server's
+//! the way back to Hosting in its top-left corner, and in its middle the server's
 //! picture and name, how it is doing, its main actions and the game build it runs.
 use super::widgets::*;
 use super::*;
@@ -72,16 +72,11 @@ impl Launcher {
             .child(self.host_back_link(cx))
     }
 
-    /// "‹ Sunrise · Servers" in the banner's top-left corner: back to the profile's Servers
-    /// section, where the server's card is.
+    /// Back to the Hosting list.
     fn host_back_link(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let p = palette();
-        let said = match self.selected_instance() {
-            Some(instance) => trf("{profile} · Servers", &[("profile", &instance.name)]),
-            None => tr("Servers").to_string(),
-        };
         div()
-            .id("host-back-home")
+            .id("host-back-hosting")
             .reach()
             .absolute()
             .left(px(18.))
@@ -101,7 +96,7 @@ impl Launcher {
                 14.,
                 crate::widgets::focus::c(p.muted),
             ))
-            .child(said)
+            .child(tr("Hosting"))
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                 this.leave_hosted();
                 cx.notify();

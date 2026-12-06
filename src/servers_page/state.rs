@@ -204,10 +204,11 @@ impl Servers {
         }
     }
 
-    /// Shuts the hosted servers' menu and dialog, as the tab or page is left.
+    /// Shuts Hosting's menu and dialogs as the page is left.
     pub(crate) fn close_layers(&mut self) {
         self.menu = None;
         self.dialog = None;
+        self.create = None;
     }
 
     pub(crate) fn text(&mut self, f: Field) -> &mut LineEdit {
@@ -484,9 +485,9 @@ impl Launcher {
 }
 
 impl Servers {
-    /// A Host dialog (rename, delete) is up.
+    /// A Hosting dialog (create, rename or delete) is up.
     pub(crate) fn dialog_open(&self) -> bool {
-        self.dialog.is_some()
+        self.create.is_some() || self.dialog.is_some()
     }
 
     /// Closes a server card's "…" menu, as opening any other menu does.

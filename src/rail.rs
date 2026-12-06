@@ -139,8 +139,8 @@ impl Launcher {
     }
 
     /// The sidebar: the account, Settings and the search at the top, the profiles (which take
-    /// the room that is left), then the launcher's update notice when there is one, and Browse
-    /// and Skins at the foot.
+    /// the room that is left), then the launcher's update notice when there is one, and Browse,
+    /// Skins and Hosting at the foot.
     pub(super) fn sidebar(&mut self, cx: &mut Context<Self>) -> Div {
         let open = self.rail_open();
         let p = palette();

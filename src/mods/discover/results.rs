@@ -25,6 +25,7 @@ impl Launcher {
         collections: &[discover_v2::V2Collection],
         shown: &[usize],
         cards: &[discover_v2::V2Card],
+        words: &[String],
         cx: &mut Context<Self>,
     ) -> Div {
         if shown.is_empty() {
@@ -104,7 +105,7 @@ impl Launcher {
             let card = collection_card(
                 ("alt-collection-card", n),
                 members,
-                &collection.name,
+                highlighted_match(&collection.name, words),
                 format!("{meta} · {}", collection.publisher),
                 control,
                 note,
@@ -202,7 +203,7 @@ fn collection_meta(fitting: usize, all: usize, added: usize) -> String {
 fn collection_card(
     id: (&'static str, usize),
     members: Vec<AnyElement>,
-    name: &str,
+    name: AnyElement,
     meta: String,
     control: AnyElement,
     note: Option<String>,
@@ -246,7 +247,7 @@ fn collection_card(
                     div()
                         .font_weight(FontWeight::SEMIBOLD)
                         .truncate()
-                        .child(name.to_owned()),
+                        .child(name),
                 )
                 .child(muted(meta).truncate())
                 .children(note.map(|note| muted(note).truncate())),

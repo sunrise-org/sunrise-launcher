@@ -249,7 +249,7 @@ impl ReleaseVerdict {
     }
 }
 
-pub(super) fn compare_releases_newest_first(a: &Release, b: &Release) -> Ordering {
+pub(in crate::mods) fn compare_releases_newest_first(a: &Release, b: &Release) -> Ordering {
     let va = semver::Version::parse(&a.version).ok();
     let vb = semver::Version::parse(&b.version).ok();
     vb.cmp(&va)
@@ -290,7 +290,7 @@ pub(super) fn release_verdict(
     verdict
 }
 
-pub(super) fn project_fit(
+pub(in crate::mods) fn project_fit(
     index: &Index,
     project: &Project,
     sorted_releases: &[&Release],

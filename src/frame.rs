@@ -26,6 +26,10 @@ impl Launcher {
 
     /// Back: shows the page navigated away from last. Returns whether there was one.
     pub(super) fn go_back(&mut self) -> bool {
+        if self.ui.page == Page::Hosting && self.hosted_open() {
+            self.leave_hosted();
+            return true;
+        }
         // A mod's or pack's page has its own way back (a dependency returns to the mod it was
         // opened from); the rest of the time Back is the history.
         if self.ui.page.is_details() && self.details_go_back() {
@@ -53,8 +57,6 @@ impl Launcher {
                 self.skins_open();
                 self.ui.page = page;
             }
-            // A hosted server's page needs a server: with none open, its list is Home's tab.
-            Page::Hosting if !self.hosted_open() => self.show_saved_servers(),
             _ => self.ui.page = page,
         }
         self.finish_page_change(before);
@@ -167,7 +169,6 @@ impl Launcher {
             Page::Settings => self.settings(window, cx),
             Page::Skins => self.skins_page(window, cx).into_any_element(),
             Page::Home => self.home(window, cx),
-            // The hosted server's page draws its whole self: banner, back link, sections.
             Page::Hosting => self.hosting(cx),
             _ => self.mods(window, cx),
         }
@@ -234,7 +235,7 @@ impl Launcher {
         // What lies over the page, bottom to top. The top one has the keyboard (`modal`).
         crate::widgets::tooltip::tips_layers();
         self.versions_focus(window);
-        let create = (page == Page::Home && self.home_on_servers())
+        let create = (page == Page::Hosting)
             .then(|| self.hosting_create(cx))
             .flatten();
         let sheet = self.live_sheet(window, cx);

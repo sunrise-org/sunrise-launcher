@@ -1,4 +1,4 @@
-//! One hosted server's page (the list of servers is Home's Servers tab): its banner
+//! One hosted server's page within Hosting: its banner
 //! (`banner.rs`), then its sections down the left (`sections.rs`) beside the open one: Overview
 //! (`overview.rs`), Players, Settings and Backups. It is built as the profile page is, so the two
 //! read as one family.
@@ -37,8 +37,7 @@ impl Launcher {
         true
     }
 
-    /// Whether a hosted server's page has a server to show: it opens from a card on Home's
-    /// Servers tab, and the page has nothing without one.
+    /// Whether Hosting has an open server to show.
     pub(crate) fn hosted_open(&self) -> bool {
         self.servers
             .open
@@ -57,14 +56,22 @@ impl Launcher {
             .unwrap_or_default()
     }
 
-    /// Back to Home's Servers tab, where the server's card is.
+    /// Opens Hosting at the list of servers.
+    pub(crate) fn show_hosting_list(&mut self) {
+        if self.servers.open.is_some() {
+            self.leave_hosted();
+        }
+        self.navigate(crate::frame::Page::Hosting);
+    }
+
+    /// Back to the Hosting list, where the server's card is.
     pub(crate) fn leave_hosted(&mut self) {
         self.servers.open = None;
+        self.servers.close_layers();
         self.servers.reset_public_lookup();
         self.servers.polled = None;
         self.servers.problem = None;
         self.servers.note = None;
-        self.show_saved_servers();
     }
 
     /// The whole page: the banner across the top, and under it the sections beside the open
@@ -77,7 +84,7 @@ impl Launcher {
             .clone()
             .filter(|dir| self.servers.list.iter().any(|e| &e.dir == dir));
         let Some(dir) = open else {
-            return div().flex_1().into_any_element();
+            return self.hosting_list(cx).into_any_element();
         };
         let status = self.servers.status();
         let banner = self.host_banner(&dir, &status, cx);
@@ -227,17 +234,33 @@ impl Launcher {
             });
         }
         if status.phase == "unknown" {
-            page.push(notice(
-                palette().warning,
-                tr("The server's status can't be read right now, so Start stays off in case it is already running."),
-                div().child(self.host_button(
-                    "host-status-retry",
-                    tr("Check again"),
-                    true,
-                    cx,
-                    |this, _| this.refresh_hosted(),
-                )),
-            ));
+            let text = tr("The server's status can't be read right now, so Start stays off in case it is already running.");
+            let key_text: SharedString = format!("{}: {text}", dir.display()).into();
+            if !self.ui.dismissed.hides("host-status-unknown", &key_text) {
+                page.push(notice(
+                    palette().warning,
+                    text,
+                    div()
+                        .child(self.host_button(
+                            "host-status-retry",
+                            tr("Check again"),
+                            true,
+                            cx,
+                            |this, _| this.refresh_hosted(),
+                        ))
+                        .child(self.host_button(
+                            "host-status-dismiss",
+                            tr("Dismiss"),
+                            true,
+                            cx,
+                            move |this, _| {
+                                this.ui
+                                    .dismissed
+                                    .hide("host-status-unknown", key_text.clone());
+                            },
+                        )),
+                ));
+            }
         }
         if let Some(doing) = &self.servers.busy {
             let last = self.servers.job_log.back().cloned().unwrap_or_default();
@@ -249,7 +272,17 @@ impl Launcher {
         }
         page.extend(self.host_problem(cx));
         if let Some(note) = self.servers.note.clone() {
-            page.push(notice(palette().success, note, div()));
+            page.push(notice(
+                palette().success,
+                note,
+                div().child(self.host_button(
+                    "host-note-dismiss",
+                    tr("Dismiss"),
+                    true,
+                    cx,
+                    |this, _| this.servers.note = None,
+                )),
+            ));
         }
         if let Some(outcome) = self
             .servers
@@ -262,20 +295,36 @@ impl Launcher {
                 .iter()
                 .map(|k| tr(setting_name(k)).to_string())
                 .collect();
-            page.push(notice(
-                palette().warning,
-                trf(
-                    "Saved. Restart to apply: {settings}.",
-                    &[("settings", &names.join(", "))],
-                ),
-                div().child(self.host_button(
-                    "host-restart-apply",
-                    tr("Restart now"),
-                    idle,
-                    cx,
-                    |this, _| this.restart_server(),
-                )),
-            ));
+            let text = trf(
+                "Saved. Restart to apply: {settings}.",
+                &[("settings", &names.join(", "))],
+            );
+            let key_text: SharedString = format!("{}: {text}", dir.display()).into();
+            if !self.ui.dismissed.hides("host-restart-to-apply", &key_text) {
+                page.push(notice(
+                    palette().warning,
+                    text,
+                    div()
+                        .child(self.host_button(
+                            "host-restart-apply",
+                            tr("Restart now"),
+                            idle,
+                            cx,
+                            |this, _| this.restart_server(),
+                        ))
+                        .child(self.host_button(
+                            "host-restart-dismiss",
+                            tr("Dismiss"),
+                            true,
+                            cx,
+                            move |this, _| {
+                                this.ui
+                                    .dismissed
+                                    .hide("host-restart-to-apply", key_text.clone());
+                            },
+                        )),
+                ));
+            }
         }
         // Room under the notices before the section, only when there are some.
         div()

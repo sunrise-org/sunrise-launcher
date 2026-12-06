@@ -51,11 +51,21 @@ pub(crate) fn search_box(
     key_hint: Option<SharedString>,
     slot: impl IntoElement,
 ) -> Div {
+    search_box_with_icon(focused, key_hint, c(palette().muted), slot)
+}
+
+/// A search field whose magnifier follows the caller's focus styling.
+pub(crate) fn search_box_with_icon(
+    focused: bool,
+    key_hint: Option<SharedString>,
+    icon_color: Hsla,
+    slot: impl IntoElement,
+) -> Div {
     let has_key = key_hint.is_some();
     field_box(focused, false)
         .gap(px(8.))
         .pr(px(if has_key { 6. } else { 12. }))
-        .child(icon("search-01", 16., c(palette().muted)))
+        .child(icon("search-01", 16., icon_color))
         .child(div().flex_1().min_w_0().overflow_hidden().child(slot))
         .when_some(key_hint, |d, key| d.child(key_chip(key)))
 }

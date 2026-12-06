@@ -18,8 +18,8 @@ pub(in crate::mods) struct V2Card {
     /// How many times the project was downloaded, when the registry says.
     pub(in crate::mods) downloads: Option<u64>,
     pub(super) name_lc: String,
-    pub(super) slug_lc: String,
-    pub(super) mod_id_lc: String,
+    pub(in crate::mods) slug_lc: String,
+    pub(in crate::mods) mod_id_lc: String,
     pub(super) summary_lc: String,
     pub(super) authors_lc: String,
     pub(super) repo_lc: String,

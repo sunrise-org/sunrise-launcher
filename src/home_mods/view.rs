@@ -291,16 +291,18 @@ impl Launcher {
             return None;
         }
         let all = ticked.all_of(order);
-        let toggle = bar::link(
-            "home-pick-all",
-            if all { tr("Clear") } else { tr("Select all") },
-        )
-        .on_click({
+        let clear = cx.listener(move |this, _: &ClickEvent, _, cx| {
+            this.home_pick(collection).clear();
+            cx.notify();
+        });
+        let select_all = (!all).then(|| {
             let order = order.clone();
-            cx.listener(move |this, _: &ClickEvent, _, cx| {
-                this.home_pick(collection).toggle_all(&order);
-                cx.notify();
-            })
+            bar::select_all("home-pick-all").on_click(cx.listener(
+                move |this, _: &ClickEvent, _, cx| {
+                    this.home_pick(collection).select_all(&order);
+                    cx.notify();
+                },
+            ))
         });
         let mut actions: Vec<AnyElement> = Vec::new();
         // What the ticked rows allow: a pack's state is on the row; a mod's comes from Installed.
@@ -314,7 +316,7 @@ impl Launcher {
         } else {
             let facts = self.mod_selection_facts(ticked.keys());
             if !facts.ready {
-                return Some(bar::bar(ticked.len(), toggle, actions));
+                return Some(bar::bar(ticked.len(), clear, select_all, actions));
             }
             (facts.on, facts.off, facts.updates, facts.removable)
         };
@@ -362,7 +364,7 @@ impl Launcher {
             };
             push("home-pick-remove", label, ModOp::Remove, true);
         }
-        Some(bar::bar(ticked.len(), toggle, actions))
+        Some(bar::bar(ticked.len(), clear, select_all, actions))
     }
 
     /// Does `op` to the ticked rows as one change. Remove asks once first: the same press on

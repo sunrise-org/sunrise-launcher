@@ -12,6 +12,15 @@ impl Launcher {
             .filter(|snap| snap.home == home && snap.error.is_none())
             .map(|snap| &snap.rows)
     }
+
+    pub(super) fn discover_installed_projects(&self) -> std::collections::HashSet<&str> {
+        self.discover_installed()
+            .into_iter()
+            .flat_map(|rows| &rows.entries)
+            .filter(|entry| entry.in_game_mod_id().is_some())
+            .flat_map(|entry| [entry.project.as_str(), entry.slug.as_str()])
+            .collect()
+    }
 }
 
 impl InstalledRows {

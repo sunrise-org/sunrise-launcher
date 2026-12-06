@@ -534,22 +534,47 @@ impl Launcher {
         if scope == Scope::Data {
             self.data_list(cx);
         }
-        let search = self.discover_search(KindTab::from_scope(scope), focus, window, cx);
+        let tab = KindTab::from_scope(scope);
+        let search_focus = self.discover_search_focus(focus, window, cx);
+        let search = self.discover_search(tab, focus, window, search_focus.field, cx);
         let wide = self.discover_sidebar_shown();
-        // Wide, the search stands in the page's band and the sort at the head of the results;
-        // narrow, both are in the filter row.
-        let (band, filter_row, from) = if wide {
+        let (filter_row, from) = if wide {
             let head = results_head(from, self.pack_sort_menu(cx)).into_any_element();
-            (Some(band_search(search)), None, Some(head))
+            (None, Some(head))
         } else {
-            (
-                Some(band_search(search)),
-                Some(self.pack_filter_bar(cx)),
-                from,
-            )
+            (Some(self.pack_filter_bar(cx)), from)
         };
-        let page = self.discover_shell(KindTab::from_scope(scope), band, cx);
-        let body = self.pack_body(shared.as_deref(), cx);
+        let results = self.pack_results_column(from, shared.as_deref(), cx);
+        let body = if wide {
+            div()
+                .flex_1()
+                .min_h_0()
+                .flex()
+                .gap(px(20.))
+                .child(self.pack_sidebar(cx))
+                .child(results)
+        } else {
+            div()
+                .flex_1()
+                .min_w_0()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .gap(px(14.))
+                .children(filter_row)
+                .child(results)
+        };
+        self.discover_shell(tab, Some(band_search(search, search_focus.field)), body, cx)
+            .into_any_element()
+    }
+
+    fn pack_results_column(
+        &mut self,
+        from: Option<AnyElement>,
+        shared: Option<&str>,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let body = self.pack_body(shared, cx);
         crate::widgets::scrolls::scrolls_with(&self.mods_state.packs.scroll);
         let list = crate::scrollbar::wrap_handle(
             "pack-discover",
@@ -562,31 +587,17 @@ impl Launcher {
                 .child(body),
             &self.theme,
         );
-        let results = div()
+        div()
             .flex_1()
             .min_w_0()
             .min_h_0()
             .flex()
             .flex_col()
             .gap(px(14.))
-            .children(filter_row)
             // Where the packs come from heads the results, as the count line does on Mods, so
             // the filter column stands at the same height on every kind.
             .children(from)
-            .child(list);
-        if !wide {
-            return page.child(results).into_any_element();
-        }
-        page.child(
-            div()
-                .flex_1()
-                .min_h_0()
-                .flex()
-                .gap(px(20.))
-                .child(self.pack_sidebar(cx))
-                .child(results),
-        )
-        .into_any_element()
+            .child(list)
     }
 
     /// What the list shows for the search's state: placeholders, why it failed, nothing found,
@@ -668,11 +679,13 @@ impl Launcher {
             })
             .unwrap_or_default();
         let game = self.mods_game();
+        let words = super::model::discover_v2::query_words(self.mods_state.find.text());
         let seen = Seen {
             game: &game,
             added: &added,
             shared,
             working: self.mods_state.busy.is_some(),
+            words: &words,
         };
         let results = self.mods_state.packs.results.clone();
         let cull = self.mods.pack_discover_list.clone();
@@ -680,6 +693,7 @@ impl Launcher {
             use std::hash::{Hash, Hasher};
             let mut hash = std::collections::hash_map::DefaultHasher::new();
             cols.hash(&mut hash);
+            words.hash(&mut hash);
             for p in &results {
                 (p.source as u8, p.id.as_str()).hash(&mut hash);
             }
@@ -764,6 +778,7 @@ impl Launcher {
                 name: &p.title,
                 author: &p.author,
                 summary: &p.summary,
+                words: seen.words,
             },
             pack_foot(works, label, p.downloads, worlds),
             control,
@@ -783,6 +798,7 @@ struct Seen<'a> {
     added: &'a HashSet<(SourceId, String)>,
     shared: Option<&'a str>,
     working: bool,
+    words: &'a [String],
 }
 
 /// A category pick in the column or the dropdown: `category` (None: all), then search again.

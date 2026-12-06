@@ -13,7 +13,7 @@ pub(in crate::mods) mod look;
 mod page;
 pub(in crate::mods) mod side;
 
-use crate::widgets::feedback::{banner, Tone};
+use crate::widgets::feedback::{dismissible, Tone};
 use look::{action_column, head, muted, note};
 
 #[cfg(test)]
@@ -492,12 +492,23 @@ impl Launcher {
                     .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| cx.open_url(&url)))
             });
         // A source mod is built from code no one at Sunrise has read: said here, on its page.
-        let unreviewed = origin.map(|_| {
-            banner(
+        let unreviewed = origin.and_then(|_| {
+            let title = tr("This mod has not been reviewed");
+            let body: SharedString = tr(sunrise_launcher::github_mods::WARNING).into();
+            let key_text: SharedString = format!("{}: {title}", row.id).into();
+            if self.ui.dismissed.hides("unreviewed", &key_text) {
+                return None;
+            }
+            Some(dismissible(
                 Tone::Warning,
-                tr("This mod has not been reviewed"),
-                Some(tr(sunrise_launcher::github_mods::WARNING).into()),
-            )
+                title,
+                Some(body),
+                "mod-unreviewed-dismiss",
+                cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.ui.dismissed.hide("unreviewed", key_text.clone());
+                    cx.notify();
+                }),
+            ))
         });
         let actions = action_column()
             .child(action)
@@ -508,7 +519,10 @@ impl Launcher {
             )
             .child(installed_controls)
             .children(source_button);
-        let side = self.other_ports_card(&row.id, Some(row), busy, cx);
+        let side = row
+            .entry
+            .as_ref()
+            .and_then(|entry| self.other_ports_card(&entry.project, Some(row), busy, cx));
         self.project_layout(
             "project",
             Layout {

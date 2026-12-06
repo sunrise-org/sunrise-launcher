@@ -2,8 +2,10 @@
 //! picker, the category chips and the sort menu, and the count line above the list.
 use super::*;
 use crate::home::tabs::Collection;
+use crate::motion::{Fade, SEARCH_FOCUS};
 use crate::widgets::button::{button, icon_button, Look, Size, Style};
 use crate::widgets::dropdown::{Dropdown, Item};
+use std::cell::Cell;
 use std::rc::Rc;
 
 /// The kinds Discover browses: mods on Discover itself, and the three pack kinds on Packs.
@@ -17,7 +19,7 @@ pub(in crate::mods) enum KindTab {
 
 /// The scene band across Discover's top.
 const BAND: f32 = 168.;
-/// The band's search field at its widest.
+/// The band's search field at its widest, before focus.
 const BAND_SEARCH: f32 = 600.;
 
 impl KindTab {
@@ -65,18 +67,21 @@ impl KindTab {
     }
 }
 
+/// How far the Discover search field has eased toward focus. Only the field changes: the page
+/// under it stays as it is, since what the player types changes that page.
+#[derive(Clone, Copy)]
+pub(in crate::mods) struct SearchFocus {
+    pub(in crate::mods) field: f32,
+}
+
 impl Launcher {
-    /// The page's head and kind tabs; the filter row (search, sort) and the page's own content
-    /// follow.
-    ///
-    /// The page opens on a band of the theme's scene holding `band` (the search and sort, on a
-    /// window wide enough for the filter column, where the kinds and the profile picker are). On
-    /// a narrower one the band is the scene alone and the old head (title, the profile picker,
-    /// the kind tabs) follows it, so nothing becomes unreachable.
+    /// The scene and its search above the page's controls and results. Narrow windows put the
+    /// title, profile picker and kind tabs below the band too.
     pub(in crate::mods) fn discover_shell(
         &mut self,
         tab: KindTab,
         band: Option<Div>,
+        body: Div,
         cx: &mut Context<Self>,
     ) -> Div {
         let header = (!self.discover_sidebar_shown()).then(|| self.discover_header(tab, cx));
@@ -112,8 +117,17 @@ impl Launcher {
                             .children(band),
                     ),
             )
-            .children(header)
-            .children(self.strip(cx))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .flex()
+                    .flex_col()
+                    .gap(px(14.))
+                    .children(header)
+                    .children(self.strip(cx))
+                    .child(body),
+            )
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|this, _, _, cx| {
@@ -340,21 +354,63 @@ impl Launcher {
             }))
     }
 
+    pub(crate) fn discover_search_focused(&self, window: &Window) -> bool {
+        self.mods_state
+            .find_focus
+            .as_ref()
+            .is_some_and(|focus| focus.is_focused(window))
+    }
+
+    pub(crate) fn discover_layer_open(&self) -> bool {
+        self.layer_open() || self.mods_state.menu.is_some() || self.mods_state.viewer.is_some()
+    }
+
+    /// The field eases toward focus on the search's curve.
+    pub(in crate::mods) fn discover_search_focus(
+        &self,
+        focus: &FocusHandle,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> SearchFocus {
+        let focused = focus.is_focused(window);
+        let state = window.use_state(cx, |_, _| Cell::new(None));
+        let state = state.read(cx);
+        let now = Instant::now();
+        let field = search_fade(state.get(), focused, now);
+        state.set(field);
+        if field.is_some_and(|f| f.moving(now)) {
+            window.request_animation_frame();
+        }
+        SearchFocus {
+            field: field.map_or(0., |f| f.value(now)),
+        }
+    }
+
     /// The search field: the find text, Escape to leave it, Enter to search packs.
     pub(in crate::mods) fn discover_search(
         &self,
         tab: KindTab,
         focus: &FocusHandle,
         window: &Window,
+        progress: f32,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let t = crate::widgets::field::field_theme(self.theme);
         let focused = focus.is_focused(window);
+        let key_hint = (!focused && self.mods_state.find.text().is_empty()).then(|| {
+            if cfg!(target_os = "macos") {
+                tr("⌘F").into()
+            } else {
+                tr("Ctrl F").into()
+            }
+        });
         let packs = tab != KindTab::Mods;
         let placeholder: SharedString = tab.search_placeholder().into();
-        let field = crate::widgets::field::search_box(
+        let p = palette();
+        let field = crate::widgets::field::search_box_with_icon(
             focused,
-            None,
+            key_hint,
+            c(p.muted).blend(c(p.accent).opacity(progress)),
             line_edit::content_with(
                 &self.mods_state.find,
                 &t,
@@ -380,6 +436,14 @@ impl Launcher {
             cx.listener(move |_, _: &ClickEvent, window, cx| {
                 window.focus(&focus, cx);
                 cx.notify();
+            })
+        })
+        .when(focused, |field| {
+            let focus = focus.clone();
+            field.on_mouse_down_out(move |ev, window, cx| {
+                if ev.button == MouseButton::Left && focus.is_focused(window) {
+                    window.blur(cx);
+                }
             })
         })
         .on_key_down(cx.listener(move |this, ev: &KeyDownEvent, window, cx| {
@@ -568,16 +632,49 @@ impl Launcher {
     }
 }
 
-/// The band's search: one tall field across the middle of the band.
-pub(in crate::mods) fn band_search(search: Stateful<Div>) -> Div {
+fn search_fade(last: Option<Fade>, on: bool, now: Instant) -> Option<Fade> {
+    if last.map_or(on, |fade| fade.on != on) {
+        let mut fade = Fade::toward(last, on, now);
+        fade.motion = SEARCH_FOCUS;
+        Some(fade)
+    } else {
+        last
+    }
+}
+
+/// The band's search grows and drops from its resting position as it gains focus.
+pub(in crate::mods) fn band_search(search: Stateful<Div>, progress: f32) -> Div {
+    let p = palette();
+    let accent = c(p.accent);
     let field = search
+        .relative()
+        .top(px(16. * progress))
         .w_full()
         .min_w(px(0.))
-        .max_w(px(BAND_SEARCH))
-        .h(px(46.))
+        .max_w(px(BAND_SEARCH + 120. * progress))
+        .h(px(46. + 6. * progress))
         .pl(px(14.))
         .gap(px(12.))
-        .text_size(px(tokens::BODY));
+        .text_size(px(tokens::BODY))
+        .border_color(c(p.line).blend(accent.opacity(progress)))
+        .when(progress > 0., |d| {
+            d.shadow(vec![
+                gpui::BoxShadow {
+                    color: gpui::black().opacity(0.35 * progress),
+                    offset: gpui::point(px(0.), px(10.)),
+                    blur_radius: px(24.),
+                    spread_radius: px(0.),
+                    inset: false,
+                },
+                gpui::BoxShadow {
+                    color: accent.opacity(0.2 * progress),
+                    offset: gpui::point(px(0.), px(0.)),
+                    blur_radius: px(0.),
+                    spread_radius: px(3.),
+                    inset: false,
+                },
+            ])
+        });
     div().flex().justify_center().w_full().child(field)
 }
 

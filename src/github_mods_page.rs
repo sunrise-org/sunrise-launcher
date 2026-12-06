@@ -317,8 +317,6 @@ struct Pick {
     input: PickInput,
     selected: BTreeSet<String>,
     error: Option<FormError>,
-    /// The error's own words show (Show details).
-    details: bool,
 }
 
 impl Pick {
@@ -332,7 +330,6 @@ impl Pick {
             input,
             selected,
             error: None,
-            details: false,
         }
     }
 
@@ -377,10 +374,9 @@ enum Stage {
     Warn(Box<PendingConfirm>),
     Failed {
         error: FormError,
-        expanded: bool,
         from_choose: bool,
     },
-    InstallFailed(Box<CheckedFailure>, bool),
+    InstallFailed(Box<CheckedFailure>),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -476,7 +472,6 @@ impl Github {
             Err(why) => {
                 self.stage = Stage::Failed {
                     error: FormError::new(tr("Couldn't open the file picker."), why),
-                    expanded: false,
                     from_choose: kind == PickerKind::LocalFile,
                 };
                 None
@@ -585,7 +580,6 @@ impl Launcher {
             Err(error) => {
                 self.github.stage = Stage::Failed {
                     error: FormError::new(tr("Can't start the install"), error),
-                    expanded: false,
                     from_choose: true,
                 };
                 return;
@@ -598,7 +592,7 @@ impl Launcher {
                 .is_some_and(|current| f.retry.target.same_destination(current))
         }) {
             if let Some(failure) = self.github.pending_failure.take() {
-                self.github.stage = Stage::InstallFailed(Box::new(failure), false);
+                self.github.stage = Stage::InstallFailed(Box::new(failure));
                 self.mods.message = None;
             }
         }
@@ -642,7 +636,7 @@ impl Launcher {
                                 failure.retry.target.same_destination(current)
                             }) =>
                         {
-                            Stage::InstallFailed(Box::new(failure), false)
+                            Stage::InstallFailed(Box::new(failure))
                         }
                         _ => {
                             if !local {
@@ -650,7 +644,6 @@ impl Launcher {
                             }
                             Stage::Failed {
                                 error: FormError::new(&line, detail),
-                                expanded: false,
                                 from_choose: local,
                             }
                         }
@@ -702,7 +695,6 @@ impl Launcher {
         if let Err(error) = backend::allow_native_files(digests) {
             self.github.stage = Stage::Failed {
                 error: FormError::new(&error, String::new()),
-                expanded: false,
                 from_choose: false,
             };
             return;
@@ -733,7 +725,6 @@ impl Launcher {
                 if let Err(error) = self.queue_local(input) {
                     self.github.stage = Stage::Failed {
                         error: FormError::new(&error, String::new()),
-                        expanded: false,
                         from_choose: folder.is_none(),
                     };
                 } else {

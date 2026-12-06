@@ -157,6 +157,7 @@ impl Launcher {
         action: AnyElement,
         installed_id: Option<&str>,
         controls: Option<Div>,
+        busy: bool,
         cx: &mut Context<Self>,
     ) -> Div {
         let p = palette();
@@ -211,6 +212,7 @@ impl Launcher {
             .flex_col()
             .gap(px(20.))
             .child(card)
+            .children(self.other_ports_card(&vp.id, None, busy, cx))
             .child(details_list(facts))
             .child(
                 div()

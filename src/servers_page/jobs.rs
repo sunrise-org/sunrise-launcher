@@ -75,11 +75,8 @@ impl Launcher {
 
     /// Called with the launcher's other work: what the background sent, and the next status poll.
     pub(crate) fn servers_tick(&mut self) -> bool {
-        // A server's page shows how friends reach it beside it, whatever the tab; Home's Servers
-        // tab shows each hosted server's status.
+        // Hosting polls every server in the list or just the server whose details are open.
         let on_page = self.ui.page == crate::frame::Page::Hosting;
-        let showing =
-            on_page || (self.ui.page == crate::frame::Page::Home && self.home_on_servers());
         let overview = on_page && self.servers.open.is_some() && self.servers.tab == Tab::Overview;
         let mut changed = self.internet_tick(overview);
         if !overview && self.servers.public_lookup != PublicLookup::Idle {
@@ -89,10 +86,10 @@ impl Launcher {
         while let Ok(event) = self.servers.rx.try_recv() {
             changed |= self.servers_event(event);
         }
-        if !showing || self.servers.polling || !self.servers.loaded {
+        if !on_page || self.servers.polling || !self.servers.loaded {
             return changed;
         }
-        let open = self.servers.open.clone().filter(|_| on_page);
+        let open = self.servers.open.clone();
         let every = if open.is_some() { POLL_OPEN } else { POLL_LIST };
         if self.servers.polled.is_some_and(|at| at.elapsed() < every) {
             return changed;
@@ -201,10 +198,6 @@ impl Launcher {
                             "{name} is ready. Press Start, then give your friends the address below.",
                             &[("name", &entry.name)],
                         ));
-                        // Made from Home's Servers tab: its page opens, where Start is.
-                        if self.ui.page == crate::frame::Page::Home && self.home_on_servers() {
-                            self.navigate(crate::frame::Page::Hosting);
-                        }
                     }
                     Err(p) => {
                         // The dialog was closed while it ran: the page shows the problem, and a
@@ -257,8 +250,11 @@ impl Launcher {
                     .retain(|started| started != &dir);
                 if !s.list.iter().any(|entry| entry.dir == dir) {
                     s.settings_outcomes.remove(&dir);
-                    s.open = None;
-                    s.reset_public_lookup();
+                    if s.open.as_ref() == Some(&dir) {
+                        s.open = None;
+                        s.polled = None;
+                        s.reset_public_lookup();
+                    }
                     self.side_servers = s.list.clone();
                 }
                 match result {
@@ -267,10 +263,6 @@ impl Launcher {
                         say_server_trashed(dir, name, since);
                     }
                     Err(e) => s.problem = Some(Problem::plain(e)),
-                }
-                // Its page is gone with it: back to the tab it was opened from.
-                if self.ui.page == crate::frame::Page::Hosting && self.servers.open.is_none() {
-                    self.show_saved_servers();
                 }
                 true
             }

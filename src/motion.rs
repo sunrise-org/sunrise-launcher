@@ -31,6 +31,13 @@ pub const RAIL: tokens::Motion = tokens::Motion {
     curve: [0.23, 1., 0.32, 1.],
 };
 
+/// Discover's search focus and the results fading beneath it.
+pub const SEARCH_FOCUS: tokens::Motion = tokens::Motion {
+    name: "search-focus",
+    ms: 220,
+    curve: [0.2, 0.8, 0.2, 1.],
+};
+
 /// Whether the player's system asks for reduced motion (or `SUNRISE_LAUNCHER_MOTION=off`).
 pub fn still() -> bool {
     crate::clock::motion() == crate::clock::Motion::Still

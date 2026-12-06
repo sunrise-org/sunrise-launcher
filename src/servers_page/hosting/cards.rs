@@ -1,11 +1,11 @@
-//! The hosted servers on Home's Servers tab: each as a card built as a saved server's and a
+//! The servers on the Hosting page: each as a card built as a saved server's and a
 //! world's are (`join::cards`): a picture, its name over a status line (Survival · Stopped, or
 //! Running with its address and how many play), a Start or Stop icon button and a "…" menu
 //! (`menu.rs`). Pressing a card opens the server's own page.
 use super::widgets::start_off_reason;
 use super::*;
-use crate::join::{group_digits, more_button, section, server_row, RowParts};
-use crate::widgets::button::{icon_button, icon_only, Look, Size, Style};
+use crate::join::{group_digits, more_button, server_row, RowParts};
+use crate::widgets::button::{icon_button, icon_only, primary, Look, Size, Style};
 use crate::widgets::label::name_over;
 
 const ICON: f32 = 40.;
@@ -21,12 +21,6 @@ impl Launcher {
         self.servers.loaded = true;
     }
 
-    /// How many servers this computer hosts.
-    pub(crate) fn hosted_count(&mut self) -> usize {
-        self.load_hosted();
-        self.servers.list.len()
-    }
-
     /// Reads every hosted server's status again at the next tick.
     pub(crate) fn refresh_hosted(&mut self) {
         self.servers.polled = None;
@@ -34,39 +28,67 @@ impl Launcher {
 
     /// Opens the Create a server dialog.
     pub(crate) fn open_host_create(&mut self, cx: &mut Context<Self>) {
+        self.show_hosting_list();
+        self.load_hosted();
         self.close_menus();
         self.open_create(cx);
     }
 
-    /// The "Hosted on this computer" group of the Servers tab: a card for each server `query`
-    /// (lower case, as the tab's search holds it) finds. None while a search finds none, and with
-    /// nothing hosted unless hosting has a problem to say.
-    pub(crate) fn hosted_section(&mut self, query: &str, cx: &mut Context<Self>) -> Option<Div> {
-        self.load_hosted();
+    /// The Hosting page's list and Create action.
+    pub(super) fn hosting_list(&mut self, cx: &mut Context<Self>) -> Div {
+        let p = palette();
+        let inset = if self.host_compact() { 20. } else { 32. };
+        let header = div()
+            .flex()
+            .items_center()
+            .justify_between()
+            .gap(px(12.))
+            .child(
+                div()
+                    .text_size(px(tokens::HERO))
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .child(tr("Hosting")),
+            )
+            .child(
+                primary("hosting-create", tr("Create")).on_click(cx.listener(
+                    |this, _: &ClickEvent, _, cx| {
+                        this.open_host_create(cx);
+                        cx.notify();
+                    },
+                )),
+            );
         let problem = self
             .host_problem(cx)
             .filter(|_| self.servers.create.is_none());
-        // With nothing hosted the group is left out (Host, top right, makes one), unless
-        // hosting has a problem to say.
-        if self.servers.list.is_empty() {
-            let problem = problem.filter(|_| query.is_empty())?;
-            return Some(section(tr("Hosted on this computer"), div().child(problem)));
-        }
-        let body = div().flex().flex_col().gap(px(8.)).children(problem);
         let mut cards = div().flex().flex_col().gap(px(crate::tokens::LIST_GAP));
-        let mut shown = 0;
+        if self.servers.list.is_empty() {
+            cards = cards.child(div().text_color(rgb(p.muted)).child(tr("No server yet.")));
+        }
         for (i, entry) in self.servers.list.clone().into_iter().enumerate() {
-            let name = entry.name.to_lowercase();
-            if !query.split_whitespace().all(|word| name.contains(word)) {
-                continue;
-            }
-            shown += 1;
             cards = cards.child(self.host_card(i, entry.dir, entry.name, cx));
         }
-        if shown == 0 {
-            return None;
-        }
-        Some(section(tr("Hosted on this computer"), body.child(cards)))
+        crate::scrollbar::wrap_page(
+            "hosting-list",
+            div()
+                .id("hosting-list-scroll")
+                .flex_1()
+                .min_h_0()
+                .overflow_y_scroll()
+                .px(px(inset))
+                .pt(px(44.))
+                .pb(px(24.))
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap(px(16.))
+                        .max_w(px(1180.))
+                        .child(header)
+                        .children(problem)
+                        .child(cards),
+                ),
+            &self.theme,
+        )
     }
 
     /// What a server's line under its name says, and in which ink: its mode and state, and while

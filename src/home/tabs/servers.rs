@@ -1,9 +1,5 @@
-//! The Servers tab: the profile's server list (`servers.dat`) and the servers this computer
-//! hosts, as cards under small headings, as the Worlds tab draws its own. The header's actions
-//! are Host a server (the dialog that creates one) and Add server (a
-//! dialog that saves an address, or joins it once without saving: quick join); the cards
-//! (`crate::join`, `crate::servers_page`) have Join or Start and a "…" menu, and a saved
-//! server's tick for the bar's Remove.
+//! The profile's Servers tab: the saved list (`servers.dat`) and featured multiplayer servers.
+//! Add server saves an address or joins it once. Host a server opens the Hosting page.
 use super::*;
 use crate::join::{featured, glides, hidden, section, twin_shown, Featured};
 use crate::widgets::button::{icon_only, Look, Size, Style};
@@ -19,16 +15,13 @@ const HOST_ICON: &str = "server-stack";
 type Listed = (usize, (Server, Option<Arc<gpui::Image>>));
 
 impl Launcher {
-    /// The servers that are the player's own: saved ones (not those shown under Featured) and
-    /// hosted ones. What the Servers section counts.
-    pub(super) fn own_server_count(&mut self) -> usize {
-        let saved = self
-            .multiplayer
+    /// The saved servers counted by the Servers section, excluding featured twins.
+    pub(super) fn own_server_count(&self) -> usize {
+        self.multiplayer
             .list
             .iter()
             .filter(|(server, _)| !twin_shown(&server.ip, &self.multiplayer.hidden))
-            .count();
-        saved + self.hosted_count()
+            .count()
     }
 
     pub(super) fn home_servers(
@@ -59,7 +52,7 @@ impl Launcher {
             .enumerate()
             .filter(|(_, (server, _))| !twin_shown(&server.ip, &self.multiplayer.hidden))
             .collect();
-        let count = kept.len() + listed.len() + self.hosted_count();
+        let count = kept.len() + listed.len();
         let none_saved = listed.is_empty();
         let shown: Vec<usize> = kept
             .iter()
@@ -79,9 +72,8 @@ impl Launcher {
         let order: Rc<Vec<String>> = Rc::new(found.iter().map(|i| i.to_string()).collect());
         // A server the search hides drops out of the ticks.
         self.multiplayer.picks.retain(&order);
-        let hosted = self.hosted_section(&query, cx);
         let featured_cards = self.featured_list(kept, &shown, cx);
-        let nothing = shown.is_empty() && found.is_empty() && hosted.is_none();
+        let nothing = shown.is_empty() && found.is_empty();
         let items = if nothing && !(query.is_empty() && none_saved) {
             search::no_matches(Tab::Servers, cx)
         } else {
@@ -93,7 +85,7 @@ impl Launcher {
                 let cards = self.saved_server_list(listed, &query, &order, cx);
                 items = items.child(section(tr("Your servers"), cards));
             }
-            items.children(hosted)
+            items
         };
         let pick_bar = self.server_pick_bar(&order, cx);
         self.home_set_bar(pick_bar);
@@ -111,7 +103,7 @@ impl Launcher {
         let host =
             crate::home::tabs::action("home-servers-host", tr("Host a server"), HOST_ICON, compact)
                 .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    this.open_host_create(cx);
+                    this.show_hosting_list();
                     cx.notify();
                 }));
         let add =
@@ -166,7 +158,6 @@ impl Launcher {
             .tooltip(crate::widgets::tooltip::tip(tr("Refresh")))
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                 this.refresh_servers();
-                this.refresh_hosted();
                 cx.notify();
             }))
     }
@@ -318,7 +309,7 @@ impl Launcher {
         cards
     }
 
-    /// Goes to Home with the Servers tab showing: where the servers are joined from and hosted.
+    /// Goes to the profile's multiplayer Servers tab.
     pub(crate) fn show_saved_servers(&mut self) {
         self.ui.home.tabs.selected = Tab::Servers;
         self.navigate(Page::Home);
@@ -329,11 +320,8 @@ impl Launcher {
         self.ui.home.tabs.selected == Tab::Servers
     }
 
-    /// Escape on the Servers tab: closes a menu or dialog (the Create dialog, a hosted server's
-    /// menu), or clears its ticks. True when it did.
+    /// Escape on the Servers tab closes a multiplayer menu or dialog, or clears its ticks.
     pub(crate) fn servers_escape(&mut self) -> bool {
-        self.ui.page == Page::Home
-            && self.home_on_servers()
-            && (self.hosting_escape() || self.join_escape())
+        self.ui.page == Page::Home && self.home_on_servers() && self.join_escape()
     }
 }

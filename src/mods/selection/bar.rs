@@ -1,29 +1,21 @@
-//! The bar under a list while rows are ticked: how many, a Select all / Clear toggle, and the
-//! buttons for what applies to them. A card of its own, as wide as the list's cards and lifted
-//! off the panel's edge; it rises in on the quick curve, and is simply there under reduced
+//! The bar under a list while rows are ticked: how many (a chip that clears them), Select all
+//! while some are left, and quiet buttons for what applies to them. A borderless card as wide as
+//! the list's cards, lifted off the panel's edge, its corners as the player set them; it rises in on the quick curve, and is simply there under reduced
 //! motion.
 use crate::paint::palette;
 use crate::tokens;
-use crate::widgets::button::{danger, secondary};
-use crate::widgets::focus::Reach as _;
+use crate::widgets::button::{button, Look, Size, Style};
+use crate::widgets::focus::{c, mix, Reach as _};
 use gpui::{
-    div, prelude::*, px, rgb, AnimationExt, AnyElement, Div, ElementId, FontWeight, SharedString,
-    Stateful,
+    div, prelude::*, px, rgb, AnimationExt, AnyElement, App, ClickEvent, Div, ElementId,
+    FontWeight, SharedString, Stateful, Window,
 };
-use sunrise_launcher::i18n::trf;
+use sunrise_launcher::i18n::{tr, trf};
 
-/// The bar's own text button (Select all, Clear). The caller adds its click.
-pub(crate) fn link(id: impl Into<ElementId>, label: impl Into<SharedString>) -> Stateful<Div> {
-    div()
-        .id(id)
-        .reach()
-        .flex_none()
-        .cursor_pointer()
-        .underline()
-        .text_size(px(tokens::SMALL))
-        .text_color(rgb(palette().muted))
-        .hover(|s| s.text_color(rgb(palette().text)))
-        .child(label.into())
+/// The bar's Select all, shown while some rows of the list are still unticked. The caller adds
+/// its click.
+pub(crate) fn select_all(id: impl Into<ElementId>) -> Stateful<Div> {
+    button(id, tr("Select all"), Look::new(Style::Ghost, Size::Small))
 }
 
 /// One of the bar's buttons. Not `usable`, it is drawn dim and takes no Tab stop: the caller
@@ -34,10 +26,32 @@ pub(crate) fn action(
     usable: bool,
     destructive: bool,
 ) -> Stateful<Div> {
+    action_with(id, label, None, usable, destructive)
+}
+
+/// [`action`] with a line icon before its label. A destructive one always wears the bin.
+pub(crate) fn action_with(
+    id: impl Into<ElementId>,
+    label: impl Into<SharedString>,
+    icon: Option<&'static str>,
+    usable: bool,
+    destructive: bool,
+) -> Stateful<Div> {
+    let look = Look::new(Style::Ghost, Size::Small);
+    let look = match (destructive, icon) {
+        (true, _) => look.icon("delete-02"),
+        (false, Some(icon)) => look.icon(icon),
+        (false, None) => look,
+    };
+    let button = button(id, label, look);
+    // A quiet red word that fills faintly under the pointer: the bar offers it, never urges it.
     let button = if destructive {
-        danger(id, label)
+        let danger = c(palette().danger);
+        button
+            .text_color(danger)
+            .hover(move |s| s.bg(danger.opacity(0.14)))
     } else {
-        secondary(id, label)
+        button
     };
     if usable {
         button
@@ -46,8 +60,46 @@ pub(crate) fn action(
     }
 }
 
-/// The bar: "{count} selected", the toggle, then `actions` on the right.
-pub(crate) fn bar(count: usize, toggle: Stateful<Div>, actions: Vec<AnyElement>) -> AnyElement {
+/// How many are ticked, as one chip that clears them all, with a × to say so.
+fn count_chip(
+    count: usize,
+    clear: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+) -> Stateful<Div> {
+    let p = palette();
+    div()
+        .id("selection-clear")
+        .reach()
+        .flex()
+        .flex_none()
+        .items_center()
+        .gap(px(8.))
+        .h(px(28.))
+        .pl(px(12.))
+        .pr(px(8.))
+        .rounded(tokens::r(tokens::R_CONTROL))
+        .bg(c(p.hover))
+        .hover(move |s| s.bg(mix(c(p.hover), c(p.text), 0.08)))
+        .cursor_pointer()
+        .text_size(px(tokens::LABEL))
+        .font_weight(FontWeight::SEMIBOLD)
+        .text_color(c(p.text))
+        .child(crate::selectable::selectable(trf(
+            "{count} selected",
+            &[("count", &count.to_string())],
+        )))
+        .child(crate::widgets::icons::line("cancel-01", 14., c(p.muted)))
+        .tooltip(crate::widgets::tooltip::tip(tr("Clear")))
+        .on_click(clear)
+}
+
+/// The bar: the count (a click clears it), Select all while some rows are left, then `actions`
+/// on the right.
+pub(crate) fn bar(
+    count: usize,
+    clear: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
+    select_all: Option<Stateful<Div>>,
+    actions: Vec<AnyElement>,
+) -> AnyElement {
     div()
         .id("selection-bar")
         .flex_none()
@@ -60,27 +112,15 @@ pub(crate) fn bar(count: usize, toggle: Stateful<Div>, actions: Vec<AnyElement>)
                 .flex()
                 .flex_wrap()
                 .items_center()
-                .gap(px(10.))
-                .pl(px(16.))
-                .pr(px(8.))
+                .gap(px(6.))
+                .px(px(8.))
                 .py(px(8.))
-                .min_h(px(52.))
+                .min_h(px(48.))
                 .rounded(tokens::r(tokens::R_CARD))
-                .border_1()
-                .border_color(rgb(palette().line))
                 .bg(rgb(palette().raised))
                 .shadow_md()
-                .child(
-                    div()
-                        .flex_none()
-                        .text_size(px(tokens::LABEL))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(crate::selectable::selectable(trf(
-                            "{count} selected",
-                            &[("count", &count.to_string())],
-                        ))),
-                )
-                .child(toggle)
+                .child(count_chip(count, clear))
+                .children(select_all)
                 .child(div().flex_1())
                 .children(actions),
         )

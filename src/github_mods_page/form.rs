@@ -159,8 +159,9 @@ fn pick_list(pick: &Pick, cx: &mut Context<Launcher>) -> Stateful<Div> {
         )
 }
 
-/// A pick's failure: its line in danger, and the details behind a button that opens them.
-fn pick_error(pick: &Pick, error: &FormError, cx: &mut Context<Launcher>) -> Div {
+/// A failed step: its line in danger, and the error's own words right under it, wrapped to
+/// the sheet's width (they usually say what to do, such as closing the game).
+fn form_error(error: &FormError) -> Div {
     div()
         .flex()
         .flex_col()
@@ -169,62 +170,11 @@ fn pick_error(pick: &Pick, error: &FormError, cx: &mut Context<Launcher>) -> Div
             div()
                 .text_size(px(tokens::LABEL))
                 .text_color(c(palette().danger))
-                .child(error.line.clone()),
+                .child(crate::selectable::selectable(error.line.clone())),
         )
         .children((!error.detail.is_empty()).then(|| {
-            div().flex().child(
-                secondary(
-                    "github-pick-details",
-                    crate::mods::refused::details_label(pick.details),
-                )
-                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                    if let Stage::Pick(pick) = &mut this.github.stage {
-                        pick.details ^= true;
-                    }
-                    cx.notify();
-                })),
-            )
+            crate::mods::refused::details_box("github-add-error-detail", error.detail.clone())
         }))
-        .children((pick.details && !error.detail.is_empty()).then(|| {
-            crate::mods::refused::details_box("github-pick-error-detail", error.detail.clone())
-        }))
-}
-
-/// A failed step's line in danger, and the details behind a button that opens them.
-fn form_error(error: &FormError, expanded: bool, cx: &mut Context<Launcher>) -> Div {
-    let mut line = div()
-        .flex()
-        .items_center()
-        .justify_between()
-        .gap(px(8.))
-        .child(
-            div()
-                .text_size(px(tokens::LABEL))
-                .text_color(c(palette().danger))
-                .child(error.line.clone()),
-        )
-        .children((!error.detail.is_empty()).then(|| {
-            secondary(
-                "github-add-details",
-                crate::mods::refused::details_label(expanded),
-            )
-            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                match &mut this.github.stage {
-                    Stage::Failed { expanded, .. } | Stage::InstallFailed(_, expanded) => {
-                        *expanded ^= true
-                    }
-                    _ => (),
-                }
-                cx.notify();
-            }))
-        }));
-    if expanded {
-        line = line.child(crate::mods::refused::details_box(
-            "github-add-error-detail",
-            error.detail.clone(),
-        ));
-    }
-    line
 }
 
 impl Launcher {
@@ -400,7 +350,6 @@ impl Launcher {
     fn failed_body(&mut self, cx: &mut Context<Self>) -> Div {
         let Stage::Failed {
             error,
-            expanded,
             from_choose: true,
         } = &self.github.stage
         else {
@@ -411,7 +360,7 @@ impl Launcher {
             .flex()
             .flex_col()
             .child(sheets::title(tr("Add from source").into()))
-            .child(form_error(error, *expanded, cx))
+            .child(form_error(error))
             .child(
                 div()
                     .flex()
@@ -465,7 +414,7 @@ impl Launcher {
             .child(muted(&pick.input.subtitle()).truncate())
             .child(banner(Tone::Warning, tr(github_mods::WARNING), None).mt(px(4.)))
             .child(pick_list(pick, cx))
-            .children(pick.error.as_ref().map(|error| pick_error(pick, error, cx)));
+            .children(pick.error.as_ref().map(form_error));
         (body, None, next)
     }
 
@@ -554,7 +503,7 @@ impl Launcher {
     ) -> (Div, bool, bool) {
         let resolving = self.github.busy();
         let checked_failure = match &self.github.stage {
-            Stage::InstallFailed(failure, _) => Some(failure.as_ref()),
+            Stage::InstallFailed(failure) => Some(failure.as_ref()),
             _ => None,
         };
         let body = div().flex().flex_col();
@@ -585,14 +534,12 @@ impl Launcher {
             );
         }
         let error = match &self.github.stage {
-            Stage::Failed {
-                error, expanded, ..
-            } => Some((error, expanded)),
-            Stage::InstallFailed(failure, expanded) => Some((&failure.error, expanded)),
+            Stage::Failed { error, .. } => Some(error),
+            Stage::InstallFailed(failure) => Some(&failure.error),
             _ => None,
         };
-        if let Some((error, expanded)) = error {
-            body = body.child(form_error(error, *expanded, cx));
+        if let Some(error) = error {
+            body = body.child(form_error(error));
         }
         (body, resolving, checked_failure.is_some())
     }

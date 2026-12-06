@@ -7,10 +7,13 @@ use std::rc::Rc;
 pub(super) use crate::widgets::focus::c;
 
 pub(super) fn muted(text: impl Into<SharedString>) -> Div {
+    muted_label().child(text.into())
+}
+
+fn muted_label() -> Div {
     div()
         .text_size(px(tokens::SMALL))
         .text_color(c(palette().muted))
-        .child(text.into())
 }
 
 /// `muted` text a reader may want to copy: an error, a reason, a note.
@@ -44,13 +47,31 @@ pub(super) fn tile_columns(width: f32) -> usize {
     (((width + 12.) / 236.).floor() as usize).clamp(1, 4)
 }
 
-/// What a tile says of its mod: the project id (for the fallback artwork), name, author and
-/// summary.
+/// What a tile says of its project, and the search words to highlight in its text.
 pub(super) struct TileText<'a> {
     pub project: &'a str,
     pub name: &'a str,
     pub author: &'a str,
     pub summary: &'a str,
+    pub words: &'a [String],
+}
+
+pub(super) fn highlighted_match(text: &str, words: &[String]) -> AnyElement {
+    let ranges = super::model::discover_v2::match_ranges(text, words);
+    if ranges.is_empty() {
+        return text.to_owned().into_any_element();
+    }
+    // Marked as a find-in-page marks it: a soft accent behind the letters, which keep their
+    // colour and weight, so the line neither changes width nor loses contrast.
+    let p = palette();
+    let highlight = gpui::HighlightStyle {
+        color: Some(c(p.text)),
+        background_color: Some(c(p.accent).opacity(0.32)),
+        ..Default::default()
+    };
+    gpui::StyledText::new(text.to_owned())
+        .with_highlights(ranges.into_iter().map(|range| (range, highlight)))
+        .into_any_element()
 }
 
 /// One mod in Discover's grid: artwork beside its name and author, two lines of what it is, then
@@ -64,13 +85,19 @@ pub(super) fn browse_tile(
     control: Option<AnyElement>,
     note: Option<String>,
 ) -> Stateful<Div> {
-    let TileText {
-        project,
-        name,
-        author,
-        summary,
-    } = text;
-    let head = tile_head(picture, project, name, author);
+    browse_tile_with_ports(id, picture, text, foot, control, note, 0)
+}
+
+pub(super) fn browse_tile_with_ports(
+    id: impl Into<ElementId>,
+    picture: Option<impl Into<gpui::ImageSource>>,
+    text: TileText<'_>,
+    foot: Div,
+    control: Option<AnyElement>,
+    note: Option<String>,
+    alternatives: usize,
+) -> Stateful<Div> {
+    let head = tile_head(picture, &text, alternatives);
     let lines = 2. * tokens::LABEL * 1.45;
     div()
         .id(id)
@@ -98,7 +125,7 @@ pub(super) fn browse_tile(
                 .text_color(c(palette().muted))
                 .line_clamp(2)
                 .text_ellipsis()
-                .child(summary.to_owned()),
+                .child(highlighted_match(text.summary, text.words)),
         )
         .children(note.map(|note| {
             muted(note.clone())
@@ -123,16 +150,20 @@ pub(super) fn browse_tile(
 /// A tile's head: the artwork beside the name over the author.
 fn tile_head(
     picture: Option<impl Into<gpui::ImageSource>>,
-    project: &str,
-    name: &str,
-    author: &str,
+    text: &TileText<'_>,
+    alternatives: usize,
 ) -> Div {
+    let port_mark = match alternatives {
+        0 => None,
+        1 => Some(tr("+1 port").to_owned()),
+        count => Some(trf("+{count} ports", &[("count", &count.to_string())])),
+    };
     div()
         .flex()
         .items_center()
         .gap(px(12.))
         .min_w_0()
-        .child(tile(picture, project, name, 44.))
+        .child(tile(picture, text.project, text.name, 44.))
         .child(
             div()
                 .flex_1()
@@ -146,9 +177,21 @@ fn tile_head(
                         .font_weight(FontWeight::SEMIBOLD)
                         .line_clamp(2)
                         .text_ellipsis()
-                        .child(name.to_owned()),
+                        .child(highlighted_match(text.name, text.words)),
                 )
-                .child(muted(author.to_owned()).truncate()),
+                .child(
+                    div()
+                        .flex()
+                        .items_baseline()
+                        .gap(px(6.))
+                        .child(
+                            muted_label()
+                                .min_w_0()
+                                .truncate()
+                                .child(highlighted_match(text.author, text.words)),
+                        )
+                        .children(port_mark.map(|mark| muted(mark).flex_none())),
+                ),
         )
 }
 

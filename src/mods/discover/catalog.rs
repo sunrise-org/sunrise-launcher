@@ -10,18 +10,25 @@ impl Launcher {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         if let V2Catalog::Failed(error) = &self.mods_state.v2_catalog {
-            let error = error.to_string();
+            let body = self.registry_failed(error, cx);
             return self
-                .discover_shell(KindTab::Mods, None, cx)
-                .child(self.registry_failed(&error, cx))
+                .discover_shell(KindTab::Mods, None, body, cx)
                 .into_any_element();
         }
         if matches!(self.mods_state.v2_catalog, V2Catalog::Ready { .. }) {
-            let search = self.discover_search(KindTab::Mods, focus, window, cx);
-            return self.discover_ready(search, cx).into_any_element();
+            let search_focus = self.discover_search_focus(focus, window, cx);
+            let search = self.discover_search(KindTab::Mods, focus, window, search_focus.field, cx);
+            let body = self.discover_ready(cx);
+            return self
+                .discover_shell(
+                    KindTab::Mods,
+                    Some(band_search(search, search_focus.field)),
+                    body,
+                    cx,
+                )
+                .into_any_element();
         }
-        self.discover_shell(KindTab::Mods, None, cx)
-            .child(self.registry_loading())
+        self.discover_shell(KindTab::Mods, None, self.registry_loading(), cx)
             .into_any_element()
     }
 
@@ -54,115 +61,65 @@ impl Launcher {
     }
 
     /// The registry is read: the notices, the filter row, the list and its empty states.
-    fn discover_ready(&mut self, search: Stateful<Div>, cx: &mut Context<Self>) -> Div {
-        let (cards, collections, categories) = match &self.mods_state.v2_catalog {
-            V2Catalog::Ready {
-                cards,
-                collections,
-                categories,
-                ..
-            } => (cards.clone(), collections.clone(), categories.clone()),
-            _ => return self.discover_shell(KindTab::Mods, None, cx),
+    fn discover_ready(&mut self, cx: &mut Context<Self>) -> Div {
+        let V2Catalog::Ready {
+            cards,
+            collections,
+            categories,
+            ..
+        } = &self.mods_state.v2_catalog
+        else {
+            return div();
         };
+        let (cards, collections, categories) =
+            (cards.clone(), collections.clone(), categories.clone());
         let f = self.mods_state.filters.clone();
         let matching = discover_v2::discover(&cards, &f);
         // The count line counts every mod that matches, the ones a collection card holds too, and
-        // each in-game mod ID once: two ports of one mod are one mod, as the list groups them.
+        // each in-game mod ID once.
         let (matched, fitting_shown) = discover_v2::distinct_mod_count(&cards, &matching);
-        let other_shown = matched.saturating_sub(fitting_shown);
-        let mut shown = matching;
-        discover_v2::fold_members(&mut shown, &collections, &f);
-        let total = shown.len();
-        let hidden_other_builds = discover_v2::hidden_other_build_count(&cards, &f);
-        let profile_name = self
-            .selected_instance()
-            .map(|i| i.name.clone())
-            .unwrap_or_else(|| tr("Default").to_owned());
+        let profile_name = self.adding_to_name();
         let build_label = self
             .selected_exact_build()
             .as_deref()
             .map(crate::sheets::build_name);
-
-        let (category_items, category_picks) =
-            menu_parts(category_options(&categories, f.category.as_ref()));
-        let category_menu = self.discover_menu(
-            "alt-category-menu",
-            Menu::Category,
-            category_items,
-            category_picks,
-            Some(220.),
-            cx,
-        );
-        let sort_now = f.sort;
-        let (sort_items, sort_picks) = menu_parts(sort_options(sort_now));
-        let sort_menu = self.discover_menu(
-            "alt-sort-menu",
-            Menu::Sort,
-            sort_items,
-            sort_picks,
-            None,
-            cx,
-        );
         let wide = self.discover_sidebar_shown();
-        // Wide, the search stands in the page's band and the sort at the head of the results;
-        // narrow, both are in the filter row.
-        let (band, filter_row, head_sort) = if wide {
-            (Some(band_search(search)), None, Some(sort_menu))
-        } else {
-            let row = self.filter_bar(
-                category_menu,
-                f.show_all,
-                |this| {
-                    this.mods_state.filters.show_all = !this.mods_state.filters.show_all;
-                    this.mods_state.limit = 0;
-                },
-                sort_menu,
-                cx,
-            );
-            (Some(band_search(search)), Some(row), None)
-        };
-        let page = self.discover_shell(KindTab::Mods, band, cx);
-        let mut body = div()
+        let (filter_row, head_sort) = self.discover_filters(&categories, &f, wide, cx);
+        let mut results = div()
             .flex_1()
             .min_w_0()
             .min_h_0()
             .flex()
             .flex_col()
             .gap(px(14.))
-            .children(filter_row)
             .children(self.discover_notices(cx));
         let count = (matched > 0).then(|| {
             count_line(CountLine {
                 total: matched,
                 fitting: fitting_shown,
-                other: other_shown,
+                other: matched.saturating_sub(fitting_shown),
                 show_all: f.show_all,
                 profile: &profile_name,
                 build: build_label.as_deref(),
             })
         });
-        body = match head_sort {
-            Some(sort) => body.child(results_head(count.map(IntoElement::into_any_element), sort)),
-            None => body.children(count),
+        results = match head_sort {
+            Some(sort) => {
+                results.child(results_head(count.map(IntoElement::into_any_element), sort))
+            }
+            None => results.children(count),
         };
-        let (grid, ungrouped_cards) = self.discover_list(&shown, &cards, cx);
-        // Competing ports sharing an in-game ID render as alternatives, never as one install.
-        let port_groups = self.discover_port_groups();
-        let profile_target = self.adding_to_name();
-        let empty = self.discover_empty_state(
-            &f,
-            hidden_other_builds,
-            !cards.is_empty(),
-            &profile_target,
-            cx,
-        );
-        let results = self.with_port_groups(grid, ungrouped_cards, &port_groups, cx);
-        let shown_collections = discover_v2::discover_collections(&collections, &cards, &f);
-        let results = self.with_collections(results, &collections, &shown_collections, &cards, cx);
-        let shown_total = total.max(port_groups.len()).max(shown_collections.len());
-        let body = body.child(self.discover_results(results, shown_total, "discover", empty, cx));
+        let results = results.child(self.discover_tiles(&cards, &collections, &f, matching, cx));
         if !wide {
-            return page.child(body);
+            return div()
+                .flex_1()
+                .min_w_0()
+                .min_h_0()
+                .flex()
+                .flex_col()
+                .gap(px(14.))
+                .children(filter_row)
+                .child(results);
         }
         let all_matching = discover_v2::discover(
             &cards,
@@ -173,15 +130,84 @@ impl Launcher {
         );
         let all = discover_v2::distinct_mod_count(&cards, &all_matching).0;
         let counts = discover_v2::category_counts(&cards, &categories, &f);
-        page.child(
-            div()
-                .flex_1()
-                .min_h_0()
-                .flex()
-                .gap(px(20.))
-                .child(self.discover_sidebar(all, counts, cx))
-                .child(body),
-        )
+        div()
+            .flex_1()
+            .min_h_0()
+            .flex()
+            .gap(px(20.))
+            .child(self.discover_sidebar(all, counts, cx))
+            .child(results)
+    }
+
+    /// Wide windows put the sort at the head of the results; narrow ones use the filter row.
+    fn discover_filters(
+        &self,
+        categories: &[String],
+        f: &discover_v2::V2Filters,
+        wide: bool,
+        cx: &mut Context<Self>,
+    ) -> (Option<Div>, Option<Div>) {
+        let (sort_items, sort_picks) = menu_parts(sort_options(f.sort));
+        let sort = self.discover_menu(
+            "alt-sort-menu",
+            Menu::Sort,
+            sort_items,
+            sort_picks,
+            None,
+            cx,
+        );
+        if wide {
+            return (None, Some(sort));
+        }
+        let (items, picks) = menu_parts(category_options(categories, f.category.as_ref()));
+        let category = self.discover_menu(
+            "alt-category-menu",
+            Menu::Category,
+            items,
+            picks,
+            Some(220.),
+            cx,
+        );
+        let row = self.filter_bar(
+            category,
+            f.show_all,
+            |this| {
+                this.mods_state.filters.show_all = !this.mods_state.filters.show_all;
+                this.mods_state.limit = 0;
+            },
+            sort,
+            cx,
+        );
+        (Some(row), None)
+    }
+
+    fn discover_tiles(
+        &mut self,
+        cards: &[discover_v2::V2Card],
+        collections: &[discover_v2::V2Collection],
+        f: &discover_v2::V2Filters,
+        mut shown: Vec<usize>,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        discover_v2::fold_members(&mut shown, collections, f);
+        let installed = self.discover_installed_projects();
+        let tiles = super::super::ports::preferred_port_tiles(cards, &shown, &installed);
+        let words = discover_v2::query_words(&f.text);
+        let sorted = discover_v2::sort_discover(cards, f, &words, tiles.keys().copied());
+        let grid = self.discover_list(&sorted, cards, &tiles, &words, cx);
+        let profile_target = self.adding_to_name();
+        let empty = self.discover_empty_state(
+            f,
+            discover_v2::hidden_other_build_count(cards, f),
+            !cards.is_empty(),
+            &profile_target,
+            cx,
+        );
+        let shown_collections = discover_v2::discover_collections(collections, cards, f);
+        let results =
+            self.with_collections(grid, collections, &shown_collections, cards, &words, cx);
+        let shown_total = sorted.len().max(shown_collections.len());
+        self.discover_results(results, shown_total, "discover", empty, cx)
     }
 
     /// Notices above the list: a stale or cached registry, a fit check that stopped, a build the
@@ -200,18 +226,18 @@ impl Launcher {
         } = &self.mods_state.v2_catalog
         {
             if let Some(warning) = stale_warning {
-                out.push(registry_notice(
+                out.extend(self.registry_notice(
+                    ("registry-stale", "alt-v2-stale-dismiss"),
                     warning.clone(),
-                    "alt-v2-refresh",
-                    tr("Refresh"),
+                    ("alt-v2-refresh", tr("Refresh")),
                     |this| this.ensure_v2_catalog(true),
                     cx,
                 ));
             } else if *from_cache {
-                out.push(registry_notice(
+                out.extend(self.registry_notice(
+                    ("registry-offline", "alt-v2-offline-dismiss"),
                     tr("Showing the saved registry list while offline."),
-                    "alt-v2-offline-retry",
-                    tr("Try again"),
+                    ("alt-v2-offline-retry", tr("Try again")),
                     |this| this.ensure_v2_catalog(true),
                     cx,
                 ));
@@ -236,10 +262,10 @@ impl Launcher {
                     ("error", error),
                 ],
             );
-            out.push(registry_notice(
+            out.extend(self.registry_notice(
+                ("local-fit", "alt-local-fit-dismiss"),
                 line,
-                "alt-local-fit-retry",
-                tr("Try again"),
+                ("alt-local-fit-retry", tr("Try again")),
                 |this| this.retry_local_fit(),
                 cx,
             ));
@@ -247,36 +273,31 @@ impl Launcher {
         out
     }
 
-    /// The cards for `shown`, one to a row, culled so a long list draws only the rows near the view.
-    /// Also returns how many cards are not grouped as ports.
+    /// Cull rows outside the viewport after taking one tile per mod and applying the page limit.
     fn discover_list(
         &mut self,
         shown: &[usize],
         cards: &[discover_v2::V2Card],
+        alternatives: &std::collections::HashMap<usize, usize>,
+        words: &[String],
         cx: &mut Context<Self>,
-    ) -> (Div, usize) {
+    ) -> Div {
         let limit = self.mods_state.limit.max(PAGE).min(shown.len());
-        let port_groups = self.discover_port_groups();
-        let grouped_ids = super::super::ports::grouped_project_ids(&port_groups);
-        let visible: Vec<(usize, usize)> = shown
-            .iter()
-            .take(limit)
-            .enumerate()
-            .filter(|&(_, &i)| !grouped_ids.contains(&cards[i].id))
-            .map(|(n, &i)| (n, i))
-            .collect();
+        let visible = &shown[..limit];
         let cull = self.mods.discover_list.clone();
         cull.items({
             use std::hash::{Hash, Hasher};
             let mut hash = std::collections::hash_map::DefaultHasher::new();
-            for &(_, i) in &visible {
+            words.hash(&mut hash);
+            for &i in visible {
                 cards[i].id.hash(&mut hash);
+                alternatives[&i].hash(&mut hash);
             }
             hash.finish()
         });
         let scroll = crate::widgets::scrolls::scrolls("discover");
         let cols = tile_columns(self.discover_list_width());
-        let grid = cull.column(
+        cull.column(
             &scroll,
             visible.len().div_ceil(cols),
             12.,
@@ -285,24 +306,29 @@ impl Launcher {
                 let start = row_idx * cols;
                 let end = (start + cols).min(visible.len());
                 let mut row = div().grid().grid_cols(cols as u16).gap(px(12.));
-                for &(n, i) in &visible[start..end] {
-                    row = row.child(self.discover_card(n, i, cards, cx));
+                for (offset, &i) in visible[start..end].iter().enumerate() {
+                    row = row.child(self.discover_card(
+                        start + offset,
+                        &cards[i],
+                        alternatives[&i],
+                        words,
+                        cx,
+                    ));
                 }
                 row
             },
-        );
-        (grid, visible.len())
+        )
     }
 
     /// One registry mod's card: its artwork and facts, its control, and what it opens.
     fn discover_card(
         &mut self,
         n: usize,
-        i: usize,
-        cards: &[discover_v2::V2Card],
+        card_data: &discover_v2::V2Card,
+        alternatives: usize,
+        words: &[String],
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
-        let card_data = &cards[i];
         let id = card_data.id.clone();
         // Icons are loaded strictly from verified content-addressed pages/<id>/<sha256>.<png|jpg>.
         // Screenshots are never fetched on Discover.
@@ -325,7 +351,7 @@ impl Launcher {
             (None, Some(reason)) => muted(reason).truncate(),
             (None, None) => div(),
         };
-        let mut card_el = browse_tile(
+        let mut card_el = browse_tile_with_ports(
             ("alt-card", n),
             mod_artwork(picture, package),
             TileText {
@@ -333,10 +359,12 @@ impl Launcher {
                 name: &card_data.name,
                 author: &card_data.authors,
                 summary: &card_data.summary,
+                words,
             },
             foot,
             control,
             issue,
+            alternatives,
         );
         if card_data.fit.faded() {
             card_el = card_el.opacity(0.62);
@@ -531,36 +559,70 @@ fn count_line(count: CountLine<'_>) -> Div {
     div().flex().flex_none().child(note(line))
 }
 
-/// A card-shaped notice above the list: its text in the warning colour, and one action.
-fn registry_notice(
-    text: impl Into<SharedString>,
-    id: &'static str,
-    label: &'static str,
-    action: fn(&mut Launcher),
-    cx: &mut Context<Launcher>,
-) -> AnyElement {
-    card()
-        .px(px(12.))
-        .py(px(8.))
-        .flex()
-        .items_center()
-        .justify_between()
-        .gap(px(10.))
-        .child(
-            div()
-                .flex_1()
-                .min_w_0()
-                .text_size(px(tokens::SMALL))
-                .text_color(c(palette().warning))
-                .child(text.into()),
+impl Launcher {
+    /// A card-shaped notice above the list: its text in the warning colour, one action, and a
+    /// quiet dismiss button. Returns `None` once the player has dismissed this `key` and text.
+    fn registry_notice(
+        &self,
+        dismiss: (&'static str, &'static str),
+        text: impl Into<SharedString>,
+        button: (&'static str, &'static str),
+        action: fn(&mut Launcher),
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let (key, dismiss_id) = dismiss;
+        let (id, label) = button;
+        let text: SharedString = text.into();
+        if self.ui.dismissed.hides(key, &text) {
+            return None;
+        }
+        let dismissed = text.clone();
+        let close = crate::widgets::button::icon_only(
+            dismiss_id,
+            crate::widgets::button::Look::new(
+                crate::widgets::button::Style::Ghost,
+                crate::widgets::button::Size::Small,
+            )
+            .icon("cancel-01"),
         )
-        .child(
-            secondary(id, label).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                action(this);
-                cx.notify();
-            })),
+        .tooltip(crate::widgets::tooltip::tip(tr("Dismiss")))
+        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+            this.ui.dismissed.hide(key, dismissed.clone());
+            cx.notify();
+        }));
+        Some(
+            card()
+                .px(px(12.))
+                .py(px(8.))
+                .flex()
+                .items_center()
+                .justify_between()
+                .gap(px(10.))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_size(px(tokens::SMALL))
+                        .text_color(c(palette().warning))
+                        .child(text),
+                )
+                .child(
+                    div()
+                        .flex_none()
+                        .flex()
+                        .items_center()
+                        .gap(px(6.))
+                        .child(secondary(id, label).on_click(cx.listener(
+                            move |this, _: &ClickEvent, _, cx| {
+                                action(this);
+                                cx.notify();
+                            },
+                        )))
+                        .child(close),
+                )
+                .into_any_element(),
         )
-        .into_any_element()
+    }
 }
 
 /// The category options: "All categories", then each category of the registry.

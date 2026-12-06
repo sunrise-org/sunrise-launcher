@@ -106,15 +106,6 @@ impl Selection {
         self.anchor = None;
     }
 
-    /// The "Select all" / "Clear" toggle: everything shown, or nothing when all of it is ticked.
-    pub(crate) fn toggle_all(&mut self, order: &[String]) {
-        if self.all_of(order) {
-            self.clear();
-        } else {
-            self.select_all(order);
-        }
-    }
-
     pub(crate) fn clear(&mut self) {
         self.chosen.clear();
         self.anchor = None;

@@ -2,6 +2,47 @@
 use super::*;
 
 #[test]
+fn match_ranges_marks_each_occurrence_in_text_order() {
+    let ranges = match_ranges("Motion Blur and slow motion", &query_words("blur MOT"));
+    assert_eq!(ranges, vec![0..3, 7..11, 21..24]);
+}
+
+#[test]
+fn match_ranges_merges_overlapping_and_adjacent_occurrences() {
+    let ranges = match_ranges("Banana split", &query_words("ana ban splitit split"));
+    assert_eq!(ranges, vec![0..6, 7..12]);
+
+    let ranges = match_ranges("MotionBlur", &query_words("motion blur"));
+    assert_eq!(ranges.len(), 1);
+    assert_eq!(ranges[0], 0..10);
+}
+
+#[test]
+fn match_ranges_keeps_original_unicode_byte_boundaries() {
+    let text = "İ ẞÉ ΟΣ";
+    let ranges = match_ranges(text, &query_words("İ ßé ος"));
+    assert_eq!(ranges, vec![0..2, 3..8, 9..13]);
+    let matches: Vec<_> = ranges.into_iter().map(|range| &text[range]).collect();
+    assert_eq!(matches, ["İ", "ẞÉ", "ΟΣ"]);
+}
+
+#[test]
+fn match_ranges_marks_nothing_for_a_single_letter() {
+    assert!(match_ranges("Banana split", &query_words("a")).is_empty());
+    assert_eq!(
+        match_ranges("Banana split", &query_words("a sp")),
+        vec![7..9]
+    );
+}
+
+#[test]
+fn match_ranges_ignores_empty_and_missing_words() {
+    assert!(match_ranges("Motion Blur", &query_words("  ")).is_empty());
+    assert!(match_ranges("Motion Blur", &[String::new()]).is_empty());
+    assert!(match_ranges("Motion Blur", &query_words("shaders")).is_empty());
+}
+
+#[test]
 fn category_counts_ignore_the_category_pick_and_follow_fit_and_search() {
     let build = "26.3-0.1.0";
     let release = |c| vec![make_release("1.0.0", "2026-11-22", build, &[build], &[], c)];

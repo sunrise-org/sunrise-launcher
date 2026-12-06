@@ -65,6 +65,11 @@ impl Launcher {
                     .child(note(error.clone()))
                     // An installed mod the registry no longer lists can still be removed here.
                     .children(controls.map(|controls| controls.max_w(px(320.))))
+                    .children(
+                        open_id
+                            .as_deref()
+                            .and_then(|id| self.other_ports_card(id, installed_row, busy, cx)),
+                    )
                     .into_any_element();
             }
             Some(Ok(vp)) => (**vp).clone(),
@@ -352,7 +357,7 @@ impl Launcher {
                 .into_any_element()
         };
 
-        let side = self.project_side(&vp, primary_control, installed_id, controls, cx);
+        let side = self.project_side(&vp, primary_control, installed_id, controls, busy, cx);
 
         self.project_layout(
             "project",

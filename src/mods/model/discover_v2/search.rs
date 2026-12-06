@@ -1,5 +1,6 @@
 //! Discover's search: the sort, the filters, matching a query and ranking cards.
 use super::*;
+use std::ops::Range;
 
 /// How Discover orders matching mods.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -39,8 +40,50 @@ pub(in crate::mods) struct V2Filters {
     pub(in crate::mods) sort: V2Sort,
 }
 
-pub(super) fn query_words(text: &str) -> Vec<String> {
+pub(in crate::mods) fn query_words(text: &str) -> Vec<String> {
     text.split_whitespace().map(str::to_lowercase).collect()
+}
+
+/// All case-insensitive matches as merged byte ranges in the original text. A word of one
+/// letter marks nothing: it would light up most of the page.
+pub(in crate::mods) fn match_ranges(text: &str, words: &[String]) -> Vec<Range<usize>> {
+    let words: Vec<_> = words
+        .iter()
+        .filter(|word| word.chars().nth(1).is_some())
+        .map(|word| word.to_lowercase())
+        .collect();
+    if words.is_empty() {
+        return Vec::new();
+    }
+
+    // Use the catalogue's lowercase spelling, including contextual Greek sigma. Map each
+    // lowercase byte to its original character because lowercasing can expand a character.
+    let lowercase = text.to_lowercase();
+    let original: Vec<_> = text
+        .char_indices()
+        .flat_map(|(start, ch)| {
+            let len = ch.to_lowercase().map(char::len_utf8).sum();
+            std::iter::repeat_n(start..start + ch.len_utf8(), len)
+        })
+        .collect();
+    let mut ranges: Vec<Range<usize>> = Vec::new();
+    for (start, _) in lowercase.char_indices() {
+        let Some(len) = words
+            .iter()
+            .filter(|word| lowercase[start..].starts_with(word.as_str()))
+            .map(String::len)
+            .max()
+        else {
+            continue;
+        };
+        let range = original[start].start..original[start + len - 1].end;
+        if let Some(last) = ranges.last_mut().filter(|last| range.start <= last.end) {
+            last.end = last.end.max(range.end);
+        } else {
+            ranges.push(range);
+        }
+    }
+    ranges
 }
 
 pub(super) fn card_matches_query(card: &V2Card, words: &[String]) -> bool {
@@ -100,8 +143,7 @@ fn relevance_score(card: &V2Card, full_query: &str, words: &[String]) -> u32 {
 /// Indices into `cards` matching `filters`, ordered by `filters.sort`.
 pub(in crate::mods) fn discover(cards: &[V2Card], filters: &V2Filters) -> Vec<usize> {
     let words = query_words(&filters.text);
-    let full_query = filters.text.trim().to_lowercase();
-    let mut scored: Vec<(usize, u32)> = cards
+    let matching = cards
         .iter()
         .enumerate()
         .filter(|(_, c)| filters.show_all || c.fit.fits())
@@ -112,9 +154,22 @@ pub(in crate::mods) fn discover(cards: &[V2Card], filters: &V2Filters) -> Vec<us
                 .is_none_or(|k| c.categories.contains(k))
         })
         .filter(|(_, c)| card_matches_query(c, &words))
-        .map(|(i, c)| (i, relevance_score(c, &full_query, &words)))
-        .collect();
+        .map(|(i, _)| i);
+    sort_discover(cards, filters, &words, matching)
+}
 
+/// Sorts visible cards by the selected tile's own metadata.
+pub(in crate::mods) fn sort_discover(
+    cards: &[V2Card],
+    filters: &V2Filters,
+    words: &[String],
+    matching: impl IntoIterator<Item = usize>,
+) -> Vec<usize> {
+    let full_query = filters.text.trim().to_lowercase();
+    let mut scored: Vec<_> = matching
+        .into_iter()
+        .map(|i| (i, relevance_score(&cards[i], &full_query, words)))
+        .collect();
     scored.sort_by(|&(ai, ascore), &(bi, bscore)| {
         let (a, b) = (&cards[ai], &cards[bi]);
         match filters.sort {
@@ -149,8 +204,7 @@ pub(in crate::mods) fn discover(cards: &[V2Card], filters: &V2Filters) -> Vec<us
 }
 
 /// How many mods `matching` holds, and how many of those fit the selected build. A project
-/// counts once per in-game mod ID: two ports of one mod are one mod to the player, as the list
-/// groups them.
+/// counts once per in-game mod ID, even when several ports match.
 pub(in crate::mods) fn distinct_mod_count(cards: &[V2Card], matching: &[usize]) -> (usize, usize) {
     let mut fits: HashMap<&str, bool> = HashMap::new();
     for &i in matching {

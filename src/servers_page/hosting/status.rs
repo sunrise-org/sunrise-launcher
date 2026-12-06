@@ -1,7 +1,7 @@
 //! A server's live status: its address, console and players.
 use super::widgets::*;
 use super::*;
-use crate::widgets::feedback::{banner, Tone};
+use crate::widgets::feedback::{dismissible, Tone};
 
 /// The LAN address a listener is reached at, when the address card shows a local one: the
 /// listener's own IP, or this machine's LAN IP when it listens on every interface.
@@ -200,9 +200,22 @@ impl Launcher {
                     |this, _| this.find_server_public_address(),
                 ));
             if lookup == PublicLookup::Failed {
-                panel = panel.child(banner(Tone::Danger, tr(
-                    "Could not find your public IP. Check your internet connection and try again.",
-                ), None));
+                panel = panel.child(dismissible(
+                    Tone::Danger,
+                    tr(
+                        "Could not find your public IP. Check your internet connection and try again.",
+                    ),
+                    None,
+                    "host-public-lookup-dismiss",
+                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                        if this.servers.public_lookup_in_flight.is_none()
+                            && this.servers.public_lookup == PublicLookup::Failed
+                        {
+                            this.servers.public_lookup = PublicLookup::Idle;
+                        }
+                        cx.notify();
+                    }),
+                ));
             }
             if let Some(port) = public_port {
                 panel = panel.child(hint(trf(
@@ -462,7 +475,18 @@ impl Launcher {
                 })
                 .h(px(tokens::FIELD)),
             )
-            .children(refused.map(|e| banner(Tone::Danger, tr(e), None)));
+            .children(refused.map(|e| {
+                dismissible(
+                    Tone::Danger,
+                    tr(e),
+                    None,
+                    "host-add-player-invalid-dismiss",
+                    cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.servers.invalid = None;
+                        cx.notify();
+                    }),
+                )
+            }));
         allowed.push(add);
         let mut people: Vec<(String, String)> = whitelist.clone();
         for op in &ops {

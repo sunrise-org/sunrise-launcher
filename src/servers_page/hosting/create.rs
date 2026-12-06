@@ -7,7 +7,7 @@ use crate::sheets::{modal_frame, title};
 use crate::widgets::button::link;
 use crate::widgets::check::{checkbox, Tick};
 use crate::widgets::dropdown::{Dropdown, Item};
-use crate::widgets::feedback::{banner, Tone};
+use crate::widgets::feedback::{banner, dismissible, Tone};
 use crate::widgets::field::field_box;
 
 /// Closes the dialog. A server being made carries on in the background (the status bar shows
@@ -365,7 +365,16 @@ impl Launcher {
                     ))),
             )
         } else if let Some(p) = &self.servers.problem {
-            Some(div().child(banner(Tone::Danger, p.message.clone(), None)))
+            Some(div().child(dismissible(
+                Tone::Danger,
+                p.message.clone(),
+                None,
+                "host-create-problem-dismiss",
+                cx.listener(|this, _: &ClickEvent, _, cx| {
+                    this.servers.dismiss_problem(None);
+                    cx.notify();
+                }),
+            )))
         } else if eula_missing {
             Some(div().child(banner(
                 Tone::Danger,

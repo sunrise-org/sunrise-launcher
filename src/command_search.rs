@@ -8,10 +8,8 @@
 //!
 //! It is a sheet (`Sheet::Search`), so the frame's rule for layers holds: it takes the keyboard
 //! when it opens and gives it back to whatever had it. Typing goes to the field from anywhere
-//! in it; the arrows move through the rows across groups, Enter opens one, Escape closes.
-//!
-//! It grew from 1.0.x's palette (`glass_palette.rs`): bounded results, the same keys. It no
-//! longer starts the game, installs or removes anything: it only goes to places.
+//! in it; the arrows move through the rows across groups, Enter opens one, Shift+Enter plays
+//! a profile or world, and Escape closes.
 use super::*;
 use crate::frame::Page;
 use crate::line_edit::{self, Key, LineEdit};
@@ -26,7 +24,9 @@ use std::sync::Arc;
 use sunrise_launcher::packs::Kind as PackKind;
 
 mod listing;
-use listing::{destinations, keys, results, shortcuts, Art, Entry, Group, Target};
+mod overlay;
+mod play;
+use listing::{destinations, keys, results, shortcuts, Art, Entry, Group, Shortcut, Target};
 #[cfg(test)]
 use listing::{rank, COMMON_SETTINGS, PER_GROUP, SETTINGS_ROWS, SHOWN};
 
@@ -42,6 +42,7 @@ pub(crate) enum Press {
     /// The search took it and stays open.
     Stay,
     Open(Target),
+    Play(Target),
     Close,
     /// Not the search's: a shortcut.
     Pass,
@@ -102,7 +103,12 @@ impl Search {
     /// A key pressed anywhere in the search. The arrows move through the rows, round the ends;
     /// Tab stays; the rest is the field's (`field` hands it the key), whose Enter opens the row
     /// the keyboard is on and whose Escape closes.
-    pub(crate) fn press(&mut self, key: &str, field: impl FnOnce(&mut LineEdit) -> Key) -> Press {
+    fn press(
+        &mut self,
+        key: &str,
+        modifiers: gpui::Modifiers,
+        field: impl FnOnce(&mut LineEdit) -> Key,
+    ) -> Press {
         let rows = self.shown.len();
         match key {
             "down" if rows > 0 => self.index = (self.index + 1) % rows,
@@ -110,9 +116,10 @@ impl Search {
             "down" | "up" | "tab" => {}
             _ => match field(&mut self.query) {
                 Key::Enter => {
-                    if let Some(entry) = self.rows().nth(self.index) {
-                        return Press::Open(entry.target.clone());
-                    }
+                    return play::enter_action(
+                        self.rows().nth(self.index).map(|entry| &entry.target),
+                        modifiers,
+                    );
                 }
                 Key::Escape => return Press::Close,
                 Key::Edited => self.list(),
@@ -138,23 +145,7 @@ impl Launcher {
             quiet: false,
             keywords: &[],
         }));
-        all.extend(self.worlds.list.iter().map(|world| {
-            Entry {
-                group: Group::Worlds,
-                label: world.name.clone(),
-                hint: tr(world.mode).to_string(),
-                target: Target::World,
-                art: Art::World(
-                    world.icon.clone(),
-                    world
-                        .last_played
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .map_or(0, |d| d.as_secs()),
-                ),
-                quiet: false,
-                keywords: &[],
-            }
-        }));
+        all.extend(self.search_world_entries());
         let registry = self.registry_for_search();
         let by_id: std::collections::HashMap<String, (String, String)> = registry
             .iter()
@@ -216,6 +207,29 @@ impl Launcher {
         all
     }
 
+    fn search_world_entries(&self) -> impl Iterator<Item = Entry> + '_ {
+        self.worlds.home.iter().flat_map(|home| {
+            self.worlds.list.iter().map(move |world| Entry {
+                group: Group::Worlds,
+                label: world.name.clone(),
+                hint: tr(world.mode).to_string(),
+                target: Target::World {
+                    home: home.clone(),
+                    folder: world.folder.clone(),
+                },
+                art: Art::World(
+                    world.icon.clone(),
+                    world
+                        .last_played
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .map_or(0, |d| d.as_secs()),
+                ),
+                quiet: false,
+                keywords: &[],
+            })
+        })
+    }
+
     fn search_worlds(&self) -> (Option<PathBuf>, usize) {
         (self.worlds.home.clone(), self.worlds.list.len())
     }
@@ -259,7 +273,7 @@ impl Launcher {
             }
             Target::SavedServers => self.show_saved_servers(),
             Target::HostServer => {
-                self.show_saved_servers();
+                self.navigate(Page::Hosting);
                 self.open_host_create(cx);
             }
             Target::SettingsRow(section, row) => {
@@ -273,7 +287,7 @@ impl Launcher {
                 self.check_updates(UpdateCheck::ManualLauncher);
             }
             Target::SignIn => self.start_sign_in(),
-            Target::World => self.show_worlds_tab(),
+            Target::World { .. } => self.show_worlds_tab(),
             Target::Mod(title) => {
                 if !self.open_mod_named(&title) {
                     self.show_home_tab(crate::home::tabs::Collection::Mods);
@@ -338,7 +352,9 @@ impl Launcher {
                             .text_color(rgb(p.chrome_muted))
                             .child(tr("Find anything")),
                     )
-                    .child(crate::widgets::field::key_chip(keys("K"))),
+                    .child(crate::widgets::field::key_chip(keys(Shortcut::Command(
+                        "K",
+                    )))),
             )
             .on_click(cx.listener(|this, _, _, cx| {
                 this.toggle_search();
@@ -348,7 +364,7 @@ impl Launcher {
             field.tooltip(crate::widgets::tooltip::tip(format!(
                 "{} ({})",
                 tr("Find anything"),
-                keys("K")
+                keys(Shortcut::Command("K"))
             )))
         } else {
             field
@@ -421,184 +437,7 @@ impl Launcher {
             self.search.list();
             self.search.index = index.min(self.search.shown.len().saturating_sub(1));
         }
-        let rows: Vec<Entry> = self.search.rows().cloned().collect();
-        let index = self.search.index;
-
-        let field = search_box(
-            true,
-            Some(SharedString::from(tr("Esc"))),
-            line_edit::content(
-                &self.search.query,
-                &self.theme,
-                true,
-                false,
-                false,
-                "Search pages, profiles, worlds, mods, settings and shortcuts…",
-            ),
-        )
-        .id("search-field")
-        .flex_none()
-        .gap(px(12.))
-        .h(px(tokens::FIELD))
-        .px(px(12.))
-        .cursor_text()
-        .text_size(px(tokens::BODY));
-        let field = line_edit::mouse(field, cx, |this: &mut Launcher| &mut this.search.query);
-
-        let mut list = div()
-            .id("search-results")
-            .flex()
-            .flex_col()
-            .min_h_0()
-            .overflow_y_scroll()
-            .track_scroll(&self.search.scroll)
-            .px(px(8.))
-            .pb(px(8.));
-        let mut group = None;
-        for (n, entry) in rows.into_iter().enumerate() {
-            if group != Some(entry.group) {
-                group = Some(entry.group);
-                list = list.child(
-                    div()
-                        .flex_none()
-                        .px(px(8.))
-                        .pt(px(10.))
-                        .pb(px(4.))
-                        .text_size(px(tokens::SMALL))
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .text_color(rgb(palette().muted))
-                        .child(tr(entry.group.heading())),
-                );
-            }
-            let target = entry.target.clone();
-            list = list.child(
-                div()
-                    .id(ElementId::named_usize("search-row", n))
-                    .flex_none()
-                    .flex()
-                    .items_center()
-                    .gap(px(12.))
-                    .h(px(ROW_H))
-                    .px(px(10.))
-                    .rounded(crate::tokens::r(crate::tokens::R_CONTROL))
-                    .cursor_pointer()
-                    .when(n == index, |d| d.bg(rgb(palette().selected)))
-                    .child(self.search_art(&entry.art, &entry.label))
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .font_weight(FontWeight::MEDIUM)
-                            .child(entry.label),
-                    )
-                    .child(
-                        div()
-                            .flex_none()
-                            .text_size(px(tokens::SMALL))
-                            .text_color(rgb(palette().muted))
-                            // A shortcut's key reads as a key.
-                            .when(entry.group == Group::Shortcuts, |d| {
-                                d.px(px(6.))
-                                    .py(px(2.))
-                                    .rounded(crate::tokens::r(crate::tokens::R_SMALL))
-                                    .bg(rgb(palette().field))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                            })
-                            .child(entry.hint),
-                    )
-                    .on_mouse_move(cx.listener(move |this, _, _, cx| {
-                        if this.search.index != n {
-                            this.search.index = n;
-                            cx.notify();
-                        }
-                    }))
-                    .on_click(cx.listener(move |this, _, _, cx| {
-                        this.search_go(target.clone(), cx);
-                        cx.notify();
-                    })),
-            );
-        }
-        let top = (self.window_height * 0.12).max(16.);
-        let card = div()
-            .w(px(WIDTH))
-            .max_w_full()
-            .max_h(px((self.window_height - top - 32.).max(0.)))
-            .flex()
-            .flex_col()
-            .rounded(crate::tokens::r(crate::tokens::R_PANEL))
-            // The same faint edge as the menus and sheets, not the strong outline.
-            .border_1()
-            .border_color(palette().input_edge())
-            .bg(rgb(palette().raised))
-            .text_color(rgb(palette().text))
-            .shadow_lg()
-            .overflow_hidden()
-            .on_mouse_down(MouseButton::Left, |_: &MouseDownEvent, _, cx| {
-                cx.stop_propagation()
-            })
-            .child(div().flex_none().p(px(8.)).child(field))
-            .child(list)
-            .child(
-                div()
-                    .flex_none()
-                    .px(px(16.))
-                    .pt(px(4.))
-                    .pb(px(10.))
-                    .text_size(px(tokens::SMALL))
-                    .text_color(rgb(palette().muted))
-                    .child(tr("↑ ↓ to move · Enter to open · Esc to close")),
-            );
-        div()
-            .id("search")
-            .absolute()
-            .inset_0()
-            .occlude()
-            .flex()
-            .justify_center()
-            .items_start()
-            .pt(px(top))
-            .px(px(16.))
-            .bg(palette().scrim())
-            .on_scroll(|_, _, cx| cx.stop_propagation())
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, _: &MouseDownEvent, _, cx| {
-                    this.close_sheet();
-                    cx.notify();
-                }),
-            )
-            // On the layer, which has the keyboard: typing reaches the field from anywhere.
-            .on_key_down(cx.listener(|this, ev: &KeyDownEvent, _, cx| {
-                let pressed = this.search.press(ev.keystroke.key.as_str(), |field| {
-                    line_edit::handle(field, ev, cx)
-                });
-                match pressed {
-                    Press::Pass => return,
-                    Press::Open(target) => this.search_go(target, cx),
-                    Press::Close => this.close_sheet(),
-                    Press::Stay => {
-                        // The row the keyboard is on shows; a heading above each group is a
-                        // child of the list too.
-                        let s = &this.search;
-                        let headings = s
-                            .rows()
-                            .take(s.index + 1)
-                            .fold((0, None), |(count, last), entry| {
-                                if last == Some(entry.group) {
-                                    (count, last)
-                                } else {
-                                    (count + 1, Some(entry.group))
-                                }
-                            })
-                            .0;
-                        s.scroll.scroll_to_item(s.index + headings);
-                    }
-                }
-                cx.stop_propagation();
-                cx.notify();
-            }))
-            .child(card)
+        self.search_overlay(cx)
     }
 }
 
@@ -611,7 +450,7 @@ mod tests {
             group,
             label: label.into(),
             hint: String::new(),
-            target: Target::World,
+            target: Target::Page(Page::Home),
             art: Art::Glyph("box"),
             quiet: false,
             keywords: &[],
@@ -667,7 +506,8 @@ mod tests {
                 "Home",
                 "Discover",
                 "Servers",
-                "Servers › Host a server",
+                "Hosting",
+                "Hosting › Host a server",
                 "Skins",
                 "Settings",
                 "Sunrise",
@@ -689,7 +529,7 @@ mod tests {
             assert_eq!(first.group, Group::Navigate);
             assert_eq!(first.label, "Discover");
             assert!(matches!(
-                search.press("enter", |_| Key::Enter),
+                search.press("enter", gpui::Modifiers::default(), |_| Key::Enter),
                 Press::Open(Target::Page(Page::Discover))
             ));
         }
@@ -724,7 +564,10 @@ mod tests {
             .iter()
             .map(|&i| entries[i].hint.as_str())
             .collect();
-        assert_eq!(shown, [keys("K"), keys("B")]);
+        assert_eq!(
+            shown,
+            [keys(Shortcut::Command("K")), keys(Shortcut::Command("B"))]
+        );
         // Found by name too, and each does what its key does.
         let i = results(&entries, "sidebar")[0];
         assert!(entries[i].target == Target::Sidebar);
@@ -834,19 +677,20 @@ mod tests {
     fn nothing_retired_is_listed() {
         let places: Vec<String> = destinations().into_iter().map(|e| e.label).collect();
         assert_eq!(
-            places[..6],
+            places[..7],
             [
                 "Home",
                 "Discover",
                 "Servers",
-                "Servers › Host a server",
+                "Hosting",
+                "Hosting › Host a server",
                 "Skins",
                 "Settings"
             ]
         );
         assert_eq!(
             places.len(),
-            6 + Section::ALL.len() + SETTINGS_ROWS.len() + COMMON_SETTINGS
+            7 + Section::ALL.len() + SETTINGS_ROWS.len() + COMMON_SETTINGS
         );
         let entries = sample();
         for gone in [
@@ -874,7 +718,9 @@ mod tests {
     /// A key as the window sends it, the field reading it without a clipboard.
     fn press(search: &mut Search, key: &str) -> Press {
         let typed = (key.chars().count() == 1).then_some(key);
-        search.press(key, |field| field.key(key, typed, false, false))
+        search.press(key, gpui::Modifiers::default(), |field| {
+            field.key(key, typed, false, false)
+        })
     }
 
     fn on(search: &Search) -> &str {

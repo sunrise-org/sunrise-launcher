@@ -1,4 +1,4 @@
-//! What opens over the hosted servers on Home's Servers tab: a card's "…" menu (Start or Stop,
+//! What opens over the Hosting list: a card's "…" menu (Start or Stop,
 //! Open, Open console, Settings, Open folder, Copy address, Rename…, Delete…), the name field
 //! Rename… opens and the question before Delete… moves a server to the trash.
 use super::widgets::start_off_reason;
