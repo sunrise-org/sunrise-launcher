@@ -372,6 +372,12 @@ impl SecretStore for Layered {
     fn persistent(&self) -> bool {
         true
     }
+    fn lock_file(&self) -> Option<PathBuf> {
+        self.keychain.lock_file()
+    }
+    fn operations(&self) -> &Mutex<()> {
+        self.keychain.operations()
+    }
 }
 
 /// The OS keychain if it answers, else why not.

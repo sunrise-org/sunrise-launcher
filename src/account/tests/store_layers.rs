@@ -214,3 +214,40 @@ fn an_unreadable_keychain_is_retryable_without_any_write() {
     assert_eq!(status.state, session::State::Retry);
     assert!(!status.message.contains("locked-keychain-details"));
 }
+
+#[test]
+fn a_layered_store_uses_its_keychains_account_lock() {
+    struct Locking(Arc<MemoryStore>);
+    impl SecretStore for Locking {
+        fn get(&self, key: &str) -> Result<Option<String>, StoreError> {
+            self.0.get(key)
+        }
+        fn set(&self, key: &str, secret: &str) -> Result<(), StoreError> {
+            self.0.set(key, secret)
+        }
+        fn delete(&self, key: &str) -> Result<(), StoreError> {
+            self.0.delete(key)
+        }
+        fn persistent(&self) -> bool {
+            true
+        }
+        fn lock_file(&self) -> Option<PathBuf> {
+            Some(PathBuf::from("account-session.lock"))
+        }
+        fn operations(&self) -> &Mutex<()> {
+            self.0.operations()
+        }
+    }
+    let path = secrets_file("layered-lock");
+    let inner = Arc::new(MemoryStore::default());
+    let layered = Layered::new(
+        Box::new(Locking(inner.clone())),
+        FileStore::new(path.clone()),
+    );
+    assert_eq!(
+        layered.lock_file(),
+        Some(PathBuf::from("account-session.lock"))
+    );
+    assert!(std::ptr::eq(layered.operations(), inner.operations()));
+    remove_secrets_dir(&path);
+}
