@@ -29,7 +29,7 @@ pub(super) enum AccountCmd {
 
 /// `account …`: names and UUIDs only; tokens are never printed.
 pub(super) fn account_command(action: AccountCmd, as_json: bool) -> Result<(), Error> {
-    let mut accounts = Accounts::load();
+    let accounts = Accounts::load();
     let find = |accounts: &Accounts, who: &str| {
         accounts
             .find(who)
@@ -137,8 +137,7 @@ pub(super) fn account_command(action: AccountCmd, as_json: bool) -> Result<(), E
             );
             let ms = account::wait_for_sign_in(&ep, &client_id, &code, &|| false)?;
             let (signed_in, secrets) = account::finish_sign_in(&ep, ms)?;
-            accounts.add(account::store(), signed_in.clone(), &secrets)?;
-            accounts.save()?;
+            Accounts::add_saved(account::store(), signed_in.clone(), &secrets)?;
             println!("Signed in as {}.", signed_in.name);
             if let Some(said) = account::no_keychain() {
                 eprintln!("{said}");
@@ -146,14 +145,12 @@ pub(super) fn account_command(action: AccountCmd, as_json: bool) -> Result<(), E
         }
         AccountCmd::SignOut { who } => {
             let a = find(&accounts, &who)?;
-            accounts.remove(account::store(), &a.uuid)?;
-            accounts.save()?;
+            Accounts::remove_saved(account::store(), &a.uuid)?;
             println!("Signed out {}.", a.name);
         }
         AccountCmd::Select { who } => {
             let a = find(&accounts, &who)?;
-            accounts.play_as(&a.uuid)?;
-            accounts.save()?;
+            Accounts::switch(&a.uuid)?;
             println!("The game plays as {}.", a.name);
         }
     }

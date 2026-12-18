@@ -35,18 +35,23 @@ impl Accounts {
             .unwrap_or_default()
     }
     pub(crate) fn save_to(&self, path: &Path) -> Result<(), String> {
-        if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-        }
+        let dir = path
+            .parent()
+            .filter(|dir| !dir.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
         let text = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
         // A new file renamed over the old one: a crash or a full disk mid-write leaves the old list,
-        // not an empty file that reads as no accounts at all.
-        let tmp = path.with_extension(format!("json.{}.tmp", std::process::id()));
-        if let Err(e) = std::fs::write(&tmp, text + "\n").and_then(|()| std::fs::rename(&tmp, path))
-        {
-            let _ = std::fs::remove_file(&tmp);
-            return Err(e.to_string());
-        }
+        // not an empty file that reads as no accounts at all. The unique temporary name keeps two
+        // saves in this process from writing and renaming the same file.
+        let mut temp = tempfile::Builder::new()
+            .prefix(".accounts-")
+            .suffix(".tmp")
+            .tempfile_in(dir)
+            .map_err(|e| e.to_string())?;
+        std::io::Write::write_all(&mut temp, (text + "\n").as_bytes())
+            .map_err(|e| e.to_string())?;
+        temp.persist(path).map_err(|e| e.error.to_string())?;
         Ok(())
     }
     /// Saves what a launch renewed (names, skins) into `accounts.json` as it is now, under the
@@ -127,6 +132,29 @@ impl Accounts {
         self.keep_sign_in(store, account, secrets)
     }
 
+    /// Keep a new or renewed account and its secrets, saving `accounts.json` as it is now under
+    /// the accounts' lock: an account signed in or out while the browser flow was open stays so.
+    pub fn add_saved(
+        store: &dyn SecretStore,
+        account: Account,
+        secrets: &Secrets,
+    ) -> Result<Self, String> {
+        Self::add_saved_to(store, &Self::path(), account, secrets)
+    }
+
+    pub(crate) fn add_saved_to(
+        store: &dyn SecretStore,
+        path: &Path,
+        account: Account,
+        secrets: &Secrets,
+    ) -> Result<Self, String> {
+        let _operation = session::lock(store)?;
+        let mut accounts = Self::load_from(path);
+        accounts.keep_sign_in(store, account, secrets)?;
+        accounts.save_to(path)?;
+        Ok(accounts)
+    }
+
     pub(super) fn keep_sign_in(
         &mut self,
         store: &dyn SecretStore,
@@ -167,9 +195,14 @@ impl Accounts {
     /// Switches who plays to `uuid`, on disk: the list as it is saved now with that account
     /// selected, saved again. The window keeps what this returns.
     pub fn switch(uuid: &str) -> Result<Self, String> {
-        Self::switch_in(&Self::path(), uuid)
+        Self::switch_in(store(), &Self::path(), uuid)
     }
-    pub(crate) fn switch_in(path: &Path, uuid: &str) -> Result<Self, String> {
+    pub(crate) fn switch_in(
+        store: &dyn SecretStore,
+        path: &Path,
+        uuid: &str,
+    ) -> Result<Self, String> {
+        let _operation = session::lock(store)?;
         let mut accounts = Self::load_from(path);
         accounts.play_as(uuid)?;
         accounts.save_to(path)?;
@@ -197,9 +230,15 @@ impl Accounts {
 
     /// Reorders `uuid` by `delta` on disk and returns the saved list.
     pub fn reorder(uuid: &str, delta: isize) -> Result<Self, String> {
-        Self::reorder_in(&Self::path(), uuid, delta)
+        Self::reorder_in(store(), &Self::path(), uuid, delta)
     }
-    pub(crate) fn reorder_in(path: &Path, uuid: &str, delta: isize) -> Result<Self, String> {
+    pub(crate) fn reorder_in(
+        store: &dyn SecretStore,
+        path: &Path,
+        uuid: &str,
+        delta: isize,
+    ) -> Result<Self, String> {
+        let _operation = session::lock(store)?;
         let mut accounts = Self::load_from(path);
         if accounts.move_account(uuid, delta) {
             accounts.save_to(path)?;
@@ -217,12 +256,34 @@ impl Accounts {
     /// Sign out: the secrets leave the keychain, the account the list.
     pub fn remove(&mut self, store: &dyn SecretStore, uuid: &str) -> Result<(), String> {
         let _operation = session::lock(store)?;
+        self.remove_locked(store, uuid)
+    }
+
+    fn remove_locked(&mut self, store: &dyn SecretStore, uuid: &str) -> Result<(), String> {
         store.delete(uuid)?;
         self.accounts.retain(|a| a.uuid != uuid);
         if self.selected.as_deref() == Some(uuid) {
             self.selected = None;
         }
         Ok(())
+    }
+
+    /// Sign out and save `accounts.json` as it is now, under the accounts' lock: an account
+    /// signed in or out meanwhile stays so.
+    pub fn remove_saved(store: &dyn SecretStore, uuid: &str) -> Result<Self, String> {
+        Self::remove_saved_to(store, &Self::path(), uuid)
+    }
+
+    pub(crate) fn remove_saved_to(
+        store: &dyn SecretStore,
+        path: &Path,
+        uuid: &str,
+    ) -> Result<Self, String> {
+        let _operation = session::lock(store)?;
+        let mut accounts = Self::load_from(path);
+        accounts.remove_locked(store, uuid)?;
+        accounts.save_to(path)?;
+        Ok(accounts)
     }
 }
 
