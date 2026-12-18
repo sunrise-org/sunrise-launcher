@@ -295,6 +295,22 @@ pub(crate) fn forget_settings_cache(data: &Path) {
     }
 }
 
+/// Drops every field whose value `Settings` can't read, one at a time: a malformed or newer
+/// value loses only itself, not the rest of the file. Unknown fields stay for serde to ignore.
+fn drop_unreadable(fields: &mut serde_json::Map<String, serde_json::Value>) {
+    let mut invalid = Vec::new();
+    for (key, value) in fields.iter() {
+        let mut one = serde_json::Map::new();
+        one.insert(key.clone(), value.clone());
+        if serde_json::from_value::<Settings>(serde_json::Value::Object(one)).is_err() {
+            invalid.push(key.clone());
+        }
+    }
+    for key in invalid {
+        fields.remove(&key);
+    }
+}
+
 impl Settings {
     pub fn load() -> Self {
         Self::load_cached_from(&data_dir())
@@ -342,72 +358,12 @@ impl Settings {
             .ok()
             .filter(serde_json::Value::is_object)
             .unwrap_or_else(|| serde_json::json!({}));
-        // No accent saved: the theme's own (Dawn's for a new install).
-        let accent_saved = value.get("accent").is_some();
         if let Some(fields) = value.as_object_mut() {
-            // An appearance from a newer launcher is Dark, not a reason to lose every setting.
-            if fields
-                .get("appearance")
-                .is_some_and(|a| serde_json::from_value::<Appearance>(a.clone()).is_err())
-            {
-                fields.remove("appearance");
-            }
-            if fields
-                .get("while_playing")
-                .is_some_and(|w| serde_json::from_value::<WhilePlaying>(w.clone()).is_err())
-            {
-                fields.remove("while_playing");
-            }
-            // A layout from a newer launcher is rows.
-            if fields
-                .get("world_layout")
-                .is_some_and(|l| serde_json::from_value::<WorldLayout>(l.clone()).is_err())
-            {
-                fields.remove("world_layout");
-            }
-            if fields
-                .get("game_architecture")
-                .is_some_and(|a| serde_json::from_value::<GameArchitecture>(a.clone()).is_err())
-            {
-                fields.remove("game_architecture");
-            }
-            if fields.get("accent").is_some_and(|a| {
-                serde_json::from_value::<crate::themes::Accent>(a.clone()).is_err()
-            }) {
-                fields.remove("accent");
-            }
-            // A glass or blur that isn't a number is the default, not a reason to lose the rest.
-            for key in ["glass", "blur"] {
-                if fields.get(key).is_some_and(|v| !v.is_number()) {
-                    fields.remove(key);
-                }
-            }
-            // A boolean flag that isn't yes or no falls back to false, not a reason to lose the rest.
-            for key in ["sidebar_expanded", "horizon_import_prompted"] {
-                if fields.get(key).is_some_and(|v| !v.is_boolean()) {
-                    fields.remove(key);
-                }
-            }
-            // A bad dismissal should only restore the full update control.
-            if fields
-                .get("dismissed_launcher_update")
-                .is_some_and(|value| !value.is_string())
-            {
-                fields.remove("dismissed_launcher_update");
-            }
-            if fields.get("source_mod_grants").is_some_and(|grants| {
-                serde_json::from_value::<Vec<SourceModGrant>>(grants.clone()).is_err()
-            }) {
-                fields.remove("source_mod_grants");
-            }
             look_settings::tidy(fields);
-            // A language this launcher doesn't have yet follows the system's.
-            if fields.get("language").is_some_and(|l| {
-                serde_json::from_value::<Option<crate::i18n::Language>>(l.clone()).is_err()
-            }) {
-                fields.remove("language");
-            }
+            drop_unreadable(fields);
         }
+        // No valid accent saved: the theme's own (Dawn's for a new install).
+        let accent_saved = value.get("accent").is_some();
         let mut settings: Self = serde_json::from_value(value).unwrap_or_default();
         if !accent_saved {
             settings.accent =
