@@ -152,6 +152,7 @@ impl Launcher {
         }
         while let Ok(msg) = self.rx.try_recv() {
             changed = true;
+            self.note_question(&msg, cx);
             match msg {
                 Msg::Keychain(_)
                 | Msg::Owner(_)
@@ -190,7 +191,7 @@ impl Launcher {
                 | Msg::JarConsent { .. }
                 | Msg::JarClient { .. }
                 | Msg::Line(_, _)
-                | Msg::ClientObservationLost(_) => self.on_session_message(msg, window, cx),
+                | Msg::ClientObservationLost(_) => self.on_session_message(msg, cx),
                 Msg::SwitchProgress(_)
                 | Msg::SwitchDetail(_)
                 | Msg::SwitchQuestion(_, _)
@@ -278,6 +279,11 @@ impl Launcher {
         if changed {
             cx.notify();
         }
+        self.tick_windowless(
+            backend::self_update_allowed(),
+            app::background::install_on_quit,
+            cx,
+        );
     }
 }
 

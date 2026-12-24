@@ -13,12 +13,25 @@ use instances::{DeleteError, Instance};
 /// A native close or Quit must not abandon a folder in the middle of the move.
 #[derive(Default)]
 struct MoveInFlight {
+    /// The window was closed while the profile moved: it closes after, as its X would.
+    close_requested: bool,
+    /// Quit was asked for: the launcher quits after.
     quit_requested: bool,
 }
 
 impl Global for MoveInFlight {}
 
+/// A window close while a profile moves waits for the move. Says whether it waits.
 pub(super) fn defer_shutdown(cx: &mut App) -> bool {
+    if !cx.has_global::<MoveInFlight>() {
+        return false;
+    }
+    cx.global_mut::<MoveInFlight>().close_requested = true;
+    true
+}
+
+/// [`defer_shutdown`] for Quit.
+pub(super) fn defer_quit(cx: &mut App) -> bool {
     if !cx.has_global::<MoveInFlight>() {
         return false;
     }
@@ -88,8 +101,12 @@ impl Launcher {
                 this.finish_profile_delete(&id, &name, result);
                 let movement = cx.remove_global::<MoveInFlight>();
                 // A failed move or save leaves its result on screen, even after a close request.
-                if movement.quit_requested && this.ui.sheets.profile_action.is_none() {
-                    App::defer(cx, crate::shut_down);
+                if this.ui.sheets.profile_action.is_none() {
+                    if movement.quit_requested {
+                        App::defer(cx, crate::shut_down);
+                    } else if movement.close_requested {
+                        this.close_window_later(cx);
+                    }
                 }
                 cx.notify();
             });

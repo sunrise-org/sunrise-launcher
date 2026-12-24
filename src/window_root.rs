@@ -25,8 +25,17 @@ impl Shell {
         Self::with_startup_checks(window, cx, false)
     }
 
-    /// The launcher it draws, for tests that drive the window as it opens.
-    #[cfg(test)]
+    /// A window for a launcher that kept running without one while its game ran.
+    pub(crate) fn around(
+        launcher: Entity<Launcher>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        launcher.update(cx, |launcher, cx| launcher.attach_window(window, cx));
+        Self { launcher }
+    }
+
+    /// The launcher it draws.
     pub(crate) fn launcher(&self) -> Entity<Launcher> {
         self.launcher.clone()
     }

@@ -1,9 +1,11 @@
 //! The GUI bridge: preparation off the UI thread, one consent for the complete missing set.
-use gpui::{AnyWindowHandle, AppContext, Context, PromptLevel};
+use gpui::{AppContext, Context, PromptLevel};
 use std::{
+    collections::VecDeque,
     path::PathBuf,
     process::Command,
     sync::mpsc::{self, Sender},
+    time::Duration,
 };
 use sunrise_launcher::{
     backend::Msg,
@@ -55,12 +57,93 @@ pub fn with_consent<T>(tx: &Sender<Msg>, prepare: impl FnOnce(Permission<'_>) ->
     prepare(Permission::Ask(&ask))
 }
 
-pub fn consent(
-    window: AnyWindowHandle,
-    jars: Vec<JarRef>,
-    reply: Sender<bool>,
-    cx: &mut Context<crate::Launcher>,
-) {
+/// How long a question whose prompt went without an answer waits before it's shown again.
+const ASK_AGAIN: Duration = Duration::from_secs(2);
+
+/// Jar download questions from Play and a hosted server's start, asked one at a time: GPUI keeps one prompt per window.
+#[derive(Default)]
+pub(crate) struct Consents {
+    waiting: VecDeque<(Vec<JarRef>, Sender<bool>)>,
+    /// The number of the showing of the first question under way: only its own prompt answers it.
+    shown: Option<u64>,
+    showings: u64,
+}
+
+impl Consents {
+    /// Whether a question waits for the player.
+    pub(crate) fn waiting(&self) -> bool {
+        !self.waiting.is_empty()
+    }
+}
+
+impl crate::Launcher {
+    /// A worker's question, asked in its turn. Without a window it waits for one (`app::background` brings it back).
+    pub(crate) fn ask_consent(
+        &mut self,
+        jars: Vec<JarRef>,
+        reply: Sender<bool>,
+        cx: &mut Context<Self>,
+    ) {
+        self.consents.waiting.push_back((jars, reply));
+        self.show_consent(cx);
+    }
+
+    /// Shows the first waiting question, unless one is showing or there's no window.
+    pub(crate) fn show_consent(&mut self, cx: &mut Context<Self>) {
+        if self.consents.shown.is_some() {
+            return;
+        }
+        let Some((jars, _)) = self.consents.waiting.front() else {
+            return;
+        };
+        let (message, detail) = describe(jars);
+        let Ok(answer) = cx.update_window(self.window, |_, window, cx| {
+            window.prompt(
+                PromptLevel::Warning,
+                &message,
+                Some(&detail),
+                &[tr("Cancel"), tr("Download jars")],
+                cx,
+            )
+        }) else {
+            return;
+        };
+        self.consents.showings += 1;
+        let showing = self.consents.showings;
+        self.consents.shown = Some(showing);
+        cx.spawn(async move |this, cx| {
+            let answer = answer.await.ok();
+            let _ = this.update(cx, |launcher, cx| {
+                launcher.consent_answered(showing, answer, cx)
+            });
+        })
+        .detach();
+    }
+
+    /// The prompt of `showing` ended: with the player's choice, or without one, and then it's asked again.
+    fn consent_answered(&mut self, showing: u64, answer: Option<usize>, cx: &mut Context<Self>) {
+        if self.consents.shown != Some(showing) {
+            return;
+        }
+        self.consents.shown = None;
+        let Some(button) = answer else {
+            // Lost, not declined: its window closed, another prompt took its place, or the system's dialog failed.
+            cx.spawn(async move |this, cx| {
+                cx.background_executor().timer(ASK_AGAIN).await;
+                let _ = this.update(cx, |launcher, cx| launcher.show_consent(cx));
+            })
+            .detach();
+            return;
+        };
+        if let Some((_, waiting)) = self.consents.waiting.pop_front() {
+            let _ = waiting.send(button == 1);
+        }
+        self.show_consent(cx);
+    }
+}
+
+/// The question's text and its detail, one paragraph per jar.
+fn describe(jars: &[JarRef]) -> (String, String) {
     let message = trf(
         "Download {count} original Java jars from Modrinth?",
         &[("count", &jars.len().to_string())],
@@ -77,22 +160,5 @@ pub fn consent(
             ],
         ));
     }
-    match cx.update_window(window, |_, window, cx| {
-        window.prompt(
-            PromptLevel::Warning,
-            &message,
-            Some(&detail),
-            &[tr("Cancel"), tr("Download jars")],
-            cx,
-        )
-    }) {
-        Ok(answer) => cx
-            .spawn(async move |_, _| {
-                let _ = reply.send(matches!(answer.await, Ok(1)));
-            })
-            .detach(),
-        Err(_) => {
-            let _ = reply.send(false);
-        }
-    }
+    (message, detail)
 }

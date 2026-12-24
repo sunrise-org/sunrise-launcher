@@ -230,15 +230,10 @@ impl Launcher {
         }
     }
 
-    pub(super) fn on_session_message(
-        &mut self,
-        msg: Msg,
-        window: gpui::AnyWindowHandle,
-        cx: &mut Context<Self>,
-    ) {
+    pub(super) fn on_session_message(&mut self, msg: Msg, cx: &mut Context<Self>) {
         match msg {
             Msg::Session(session) => self.handle_game_session(session),
-            Msg::JarConsent { jars, reply } => jar_launch::consent(window, jars, reply, cx),
+            Msg::JarConsent { jars, reply } => self.ask_consent(jars, reply, cx),
             Msg::JarClient {
                 run,
                 account: accepted,
