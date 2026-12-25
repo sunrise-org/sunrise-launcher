@@ -1929,8 +1929,95 @@ fn a_new_install_is_dawn_and_an_unknown_accent_keeps_the_rest() {
     let future = Settings::parse(r#"{"accent": "plaid", "game_args": "--x"}"#);
     assert_eq!(
         (future.accent, future.game_args.as_str()),
-        (Accent::VIOLET, "--x")
+        (
+            crate::themes::starting_accent(None, &Default::default()),
+            "--x"
+        )
     );
+}
+
+#[test]
+fn malformed_settings_values_drop_only_their_own_field() {
+    let base = r#"
+        "selected": "account",
+        "minecraft_dir": "/games/minecraft",
+        "theme": "nord",
+        "game_args": "--x"
+    "#;
+    for (key, bad) in [
+        ("selected", "123"),
+        ("instance", "false"),
+        ("minecraft_dir", "5"),
+        ("server_dir", "[]"),
+        ("prune_old_versions", r#""sometimes""#),
+        ("keep_versions", "-1"),
+        ("skip_opening", r#""yes""#),
+        ("cat", r#""off""#),
+        ("desktop_entry", r#""yes""#),
+        ("game_args", "42"),
+        ("proxy", "7"),
+        ("appearance", r#""sepia""#),
+        ("ping_notice_seen", "1"),
+        ("ping_off", r#""no""#),
+        ("owner_notice_seen", "[]"),
+        ("while_playing", r#""fade""#),
+        ("world_layout", r#""carousel""#),
+        ("theme", "123"),
+        ("glass", r#""frosty""#),
+        ("blur", "true"),
+        ("panel_opacity", "101"),
+        ("performance", r#""fast""#),
+        ("background", "7"),
+        ("dismissed_launcher_update", "42"),
+        ("language", r#""tlh""#),
+        ("source_mod_grants", "123"),
+        ("theme_accents", "[1]"),
+        ("reduce_motion", r#""yes""#),
+        ("corner_radius", "999"),
+        ("scenery", r#""on""#),
+        ("sidebar_expanded", r#""yes""#),
+        ("horizon_import_prompted", "1"),
+    ] {
+        let text = format!("{{{base}, {key:?}: {bad}}}");
+        let settings = Settings::parse(&text);
+        if key != "selected" {
+            assert_eq!(
+                settings.selected.as_deref(),
+                Some("account"),
+                "{key}: {text}"
+            );
+        }
+        if key != "minecraft_dir" {
+            assert_eq!(
+                settings.minecraft_dir.as_deref(),
+                Some(std::path::Path::new("/games/minecraft")),
+                "{key}: {text}"
+            );
+        }
+        if key != "theme" {
+            assert_eq!(settings.theme.as_deref(), Some("nord"), "{key}: {text}");
+        }
+        if key != "game_args" {
+            assert_eq!(settings.game_args, "--x", "{key}: {text}");
+        }
+    }
+}
+
+#[test]
+fn malformed_accent_falls_back_to_the_themes_own_accent() {
+    for theme in [None, Some("dawn"), Some("twilight"), Some("nord")] {
+        let text = match theme {
+            Some(id) => format!(r#"{{"theme": {id:?}, "accent": "plaid", "game_args": "--x"}}"#),
+            None => r#"{"accent": "plaid", "game_args": "--x"}"#.to_owned(),
+        };
+        let settings = Settings::parse(&text);
+        assert_eq!(
+            settings.accent,
+            crate::themes::starting_accent(theme, &Default::default()),
+            "{text}"
+        );
+        assert_eq!(settings.game_args, "--x", "{text}");
+    }
 }
 
 #[test]
